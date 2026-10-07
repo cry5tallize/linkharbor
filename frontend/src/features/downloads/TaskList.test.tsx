@@ -157,4 +157,16 @@ describe('task list commands and filters', () => {
       }),
     );
   });
+
+  it('shows native directory errors when opening a history record fails', async () => {
+    vi.mocked(queryDownloadHistory).mockResolvedValue(
+      page([task('完成的笔记', DownloadState.Succeeded)]),
+    );
+    vi.mocked(openDownloadDirectory).mockRejectedValueOnce(
+      new Error('无法打开下载目录：路径不存在'),
+    );
+    renderTasks('/history', true);
+    fireEvent.click(await screen.findByRole('button', { name: '打开笔记目录：完成的笔记' }));
+    expect(await screen.findByText('无法打开下载目录：路径不存在')).toBeInTheDocument();
+  });
 });

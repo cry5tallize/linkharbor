@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -385,6 +386,12 @@ func (s *Service) findExisting(ctx context.Context, t Task, i Item) (Result, boo
 			return Result{}, false, err
 		}
 		for _, file := range files {
+			// Older plans used .bin for images with no explicit format. A new
+			// image download must produce its usable extension instead of
+			// silently reusing the legacy filename from history.
+			if i.Kind == MediaImage && strings.EqualFold(filepath.Ext(file.Result.RelativePath), ".bin") && !strings.EqualFold(filepath.Ext(i.RelativePath), ".bin") {
+				continue
+			}
 			if s.executor.Verify(ctx, file.Result, t.Config.Dedup.StrictHash) {
 				result := file.Result
 				result.SkipReason = SkipHistory

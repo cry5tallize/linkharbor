@@ -106,8 +106,8 @@ func URLs(primary string, other ...string) []string {
 	}
 	return out
 }
-func extension(format string, urls []string, fallback string) string {
-	format = strings.ToLower(strings.TrimPrefix(format, "."))
+func knownExtension(format string) string {
+	format = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(format), "."))
 	if format == "jpeg" {
 		format = "jpg"
 	}
@@ -116,12 +116,27 @@ func extension(format string, urls []string, fallback string) string {
 			return format
 		}
 	}
-	if len(urls) > 0 {
-		u, _ := url.Parse(urls[0])
-		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(u.Path)), ".")
-		for _, allowed := range []string{"jpg", "jpeg", "png", "webp", "avif", "gif", "mp4", "webm", "mov", "flv"} {
-			if ext == allowed {
-				return ext
+	return ""
+}
+func extension(format string, urls []string, fallback string) string {
+	if ext := knownExtension(format); ext != "" {
+		return ext
+	}
+	for _, raw := range urls {
+		u, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		if ext := knownExtension(filepath.Ext(u.Path)); ext != "" {
+			return ext
+		}
+		// XHS image URLs encode the format in a CDN transform such as
+		// !nd_dft_wlteh_webp_3, without a conventional file extension.
+		if _, transform, ok := strings.Cut(u.Path, "!"); ok {
+			for _, token := range strings.Split(transform, "_") {
+				if ext := knownExtension(token); ext != "" {
+					return ext
+				}
 			}
 		}
 	}
@@ -156,6 +171,8 @@ func BuildPlan(detail notes.Detail, c Config, raw []byte) (Plan, error) {
 		}
 		ext := extension(rep.Format, urls, "bin")
 		switch kind {
+		case MediaImage:
+			ext = extension(rep.Format, urls, "webp")
 		case MediaVideo, MediaMotion:
 			ext = extension(rep.Format, urls, "mp4")
 		case MediaPretty, MediaRaw, MediaManifest:

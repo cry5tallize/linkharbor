@@ -5,12 +5,10 @@ import (
 	"errors"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/filemanager"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"io/fs"
-	"net/url"
-	"path/filepath"
-	"strings"
 	"sync/atomic"
 )
 
@@ -56,14 +54,7 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewAccountService(runtime)),
 			application.NewService(bridge.NewNoteService(runtime)),
 			application.NewService(bridge.NewParsingService(runtime)),
-			application.NewService(bridge.NewDownloadService(runtime, func(path string) error {
-				path = filepath.ToSlash(path)
-				if !strings.HasPrefix(path, "/") {
-					path = "/" + path
-				}
-				u := url.URL{Scheme: "file", Path: path}
-				return wails.Browser.OpenURL(u.String())
-			})),
+			application.NewService(bridge.NewDownloadService(runtime, filemanager.OpenDirectory)),
 			application.NewService(bridge.NewFileService(chooseDirectory)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},

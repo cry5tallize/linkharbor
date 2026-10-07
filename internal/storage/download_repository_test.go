@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -189,6 +190,69 @@ func TestDownloadNotesConcurrentItemsSerialAndHistoryCoverage(t *testing.T) {
 		t.Fatal("history lost after restart")
 	}
 }
+
+func TestImageDownloadDoesNotReuseLegacyBinFilename(t *testing.T) {
+	store := openTestStore(t)
+	body, err := base64.StdEncoding.DecodeString("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/webp")
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+	detail := saveDownloadNote(t, store, notes.Payload{Raw: []byte(`{}`), Note: xhsapi.Note{
+		ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Type: "normal", Title: "图片", User: xhsapi.NoteUser{ID: "author", Nickname: "作者"},
+		Images: []xhsapi.NoteImageInfo{{Variants: []xhsapi.ImageVariant{{Scene: "WebDft", URL: server.URL + "/image!nd_dft_wlteh_webp_3"}}}},
+	}})
+	config := downloads.Defaults(t.TempDir())
+	config.Media.Pretty, config.Media.Manifest = false, false
+	legacy, err := downloads.BuildPlan(detail, config, nil)
+	if err != nil || len(legacy.Items) != 1 {
+		t.Fatalf("legacy plan = %+v, error = %v", legacy, err)
+	}
+	legacy.Items[0].RelativePath = strings.TrimSuffix(legacy.Items[0].RelativePath, ".webp") + ".bin"
+	service, err := downloads.NewService(context.Background(), store, mediahttp.New(), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	if err = store.CreateDownloadTask(context.Background(), "legacy-task", "legacy-request", legacy); err != nil {
+		t.Fatal(err)
+	}
+	waitDownload(t, service, "legacy-task", downloads.Succeeded)
+
+	fixed, err := service.CreateTask(context.Background(), downloads.CreateTask{RequestID: "fixed", SnapshotID: detail.Snapshot.ID, Config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDownload(t, service, fixed.ID, downloads.Succeeded)
+	items, err := service.Items(context.Background(), fixed.ID)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items = %+v, error = %v", items, err)
+	}
+	if items[0].State != downloads.ItemSucceeded || filepath.Ext(items[0].Result.RelativePath) != ".webp" {
+		t.Fatalf("new task reused the legacy .bin file: %+v", items[0])
+	}
+	actual, err := os.ReadFile(filepath.Join(config.Output.Directory, items[0].Result.RelativePath))
+	if err != nil || string(actual) != string(body) {
+		t.Fatal("WebP output was not saved correctly", err)
+	}
+	if _, err = os.Stat(filepath.Join(config.Output.Directory, legacy.Items[0].RelativePath)); err != nil {
+		t.Fatal("legacy file was changed", err)
+	}
+	duplicate, err := service.CreateTask(context.Background(), downloads.CreateTask{RequestID: "duplicate-webp", SnapshotID: detail.Snapshot.ID, Config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDownload(t, service, duplicate.ID, downloads.Succeeded)
+	reused, err := service.Items(context.Background(), duplicate.ID)
+	if err != nil || len(reused) != 1 || reused[0].State != downloads.ItemSkipped || filepath.Ext(reused[0].Result.RelativePath) != ".webp" {
+		t.Fatalf("valid WebP history was not reused: %+v, %v", reused, err)
+	}
+}
+
 func TestDownloadPauseResumeAndCancelCleanIO(t *testing.T) {
 	store := openTestStore(t)
 	started := make(chan struct{}, 8)
