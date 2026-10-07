@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, DatePicker, Input, InputNumber, Popover, Select, Switch } from 'antd';
 import {
   ArrowRightOutlined,
@@ -30,12 +30,16 @@ type Props = {
   accounts: Account[];
   onCreated: (job: CollectionJob) => void;
 };
+let savedDrafts = { notes: '', users: '' };
 export function InputComposer({ mode, onMode, defaults, accounts, onCreated }: Props) {
   const { message } = App.useApp();
   const client = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const request = useRef({ key: '', id: '' });
-  const [drafts, setDrafts] = useState({ notes: '', users: '' });
+  const [drafts, setDrafts] = useState(savedDrafts);
+  useEffect(() => {
+    savedDrafts = drafts;
+  }, [drafts]);
   const [accountID, setAccountID] = useState('');
   const [config, setConfig] = useState(defaults);
   const [userLimit, setUserLimit] = useState(100);

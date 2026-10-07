@@ -27,3 +27,7 @@ class TestResizeObserver {
   disconnect() {}
 }
 vi.stubGlobal('ResizeObserver', TestResizeObserver);
+
+// jsdom cannot measure pseudo-element scrollbars used by Ant Design drawers.
+const getComputedStyle = window.getComputedStyle.bind(window);
+window.getComputedStyle = (element) => getComputedStyle(element);

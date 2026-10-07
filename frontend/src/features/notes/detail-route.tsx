@@ -65,7 +65,7 @@ export function Component() {
   const [prettyOpen, setPrettyOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const result = useQuery({
-    queryKey: ['note-detail', id, snapshotID],
+    queryKey: snapshotID ? ['note-snapshot', snapshotID] : ['note-detail', id],
     staleTime: snapshotID ? Infinity : 0,
     queryFn: ({ signal }) => (snapshotID ? getSnapshot(snapshotID, signal) : getNote(id, signal)),
   });

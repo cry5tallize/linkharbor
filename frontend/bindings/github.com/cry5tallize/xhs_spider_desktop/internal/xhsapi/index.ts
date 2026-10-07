@@ -10,6 +10,7 @@ export type {
     NoteTag,
     NoteUser,
     NoteVideoInfo,
+    SearchCard,
     VideoImageInfo,
     VideoMediaSource,
     VideoMetadata,

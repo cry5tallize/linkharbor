@@ -49,6 +49,10 @@ export function GetDefaultConfig(): $CancellablePromise<downloads$0.Config> {
     return $Call.ByID(586874101);
 }
 
+export function GetPreview(id: string): $CancellablePromise<downloads$0.TaskPreview> {
+    return $Call.ByID(3909015526, id);
+}
+
 export function GetTask(id: string): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(1800166727, id);
 }
@@ -67,6 +71,10 @@ export function ListTasks(i: downloads$0.ListInput): $CancellablePromise<downloa
 
 export function OpenDirectory(id: string): $CancellablePromise<void> {
     return $Call.ByID(3856535493, id);
+}
+
+export function OpenFile(taskID: string, itemID: string): $CancellablePromise<void> {
+    return $Call.ByID(1475583224, taskID, itemID);
 }
 
 export function Pause(id: string): $CancellablePromise<downloads$0.Task> {

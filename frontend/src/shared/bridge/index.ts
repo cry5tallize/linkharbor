@@ -6,6 +6,8 @@ import * as AccountService from '../../../bindings/github.com/cry5tallize/xhs_sp
 import * as NoteService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/noteservice';
 import * as DownloadService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/downloadservice';
 import * as ParsingService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/parsingservice';
+import * as SearchService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/searchservice';
+import type { SearchInput, SearchPageInput, SearchSelection } from '../contracts';
 import type { StartCollection, CollectionItemQuery } from '../contracts';
 import type {
   DownloadConfig,
@@ -104,6 +106,12 @@ export const queryDownloadHistory = (input: DownloadListInput, signal?: AbortSig
   withSignal(DownloadService.QueryHistory(input), signal);
 export const getDownloadTask = (id: string, signal?: AbortSignal) =>
   withSignal(DownloadService.GetTask(id), signal);
+export const getDownloadPreview = (id: string, signal?: AbortSignal) =>
+  withSignal(DownloadService.GetPreview(id), signal);
+export const openDownloadFile = (taskID: string, itemID: string) =>
+  withSignal(DownloadService.OpenFile(taskID, itemID));
+export const downloadMediaURL = (taskID: string, itemID: string, thumbnail = false) =>
+  `/download-media/${encodeURIComponent(taskID)}/${encodeURIComponent(itemID)}${thumbnail ? '?thumb=1' : ''}`;
 export const listDownloadItems = (id: string, signal?: AbortSignal) =>
   withSignal(DownloadService.ListTaskItems(id), signal);
 export const pauseDownload = (id: string) => withSignal(DownloadService.Pause(id));
@@ -119,6 +127,12 @@ export const subscribeDownloads = (listener: (batch: DownloadEventBatch) => void
   Events.On('downloads:changed', (event) => listener(event.data));
 export const getCollectionDefaults = (signal?: AbortSignal) =>
   withSignal(ParsingService.GetDefaultConfig(), signal);
+export const startSearch = (input: SearchInput, signal?: AbortSignal) =>
+  withSignal(SearchService.Start(input), signal);
+export const nextSearchPage = (input: SearchPageInput, signal?: AbortSignal) =>
+  withSignal(SearchService.Next(input), signal);
+export const prepareSearchNotes = (input: SearchSelection) =>
+  withSignal(SearchService.Prepare(input));
 export const startCollection = (input: StartCollection) => withSignal(ParsingService.Start(input));
 export const listCollections = (signal?: AbortSignal) => withSignal(ParsingService.List(), signal);
 export const getCollection = (id: string, signal?: AbortSignal) =>

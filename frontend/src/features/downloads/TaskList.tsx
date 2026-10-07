@@ -8,17 +8,30 @@ import {
   FilterOutlined,
   FolderOpenOutlined,
   HistoryOutlined,
-  InfoCircleOutlined,
   MoreOutlined,
   PauseOutlined,
   CaretRightOutlined,
   ReloadOutlined,
   SearchOutlined,
   StopOutlined,
+  PlayCircleOutlined,
+  EyeOutlined,
 } from '@ant-design/icons';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { DownloadState, type DownloadTask, type DownloadListInput } from '@/shared/contracts';
+import {
+  DownloadState,
+  MediaKind,
+  type DownloadTask,
+  type DownloadListInput,
+} from '@/shared/contracts';
+import { NoteCover } from '@/shared/components/NoteCover';
+import { useDebounced } from '@/shared/hooks/use-debounced';
 import {
   PageHeading,
   FilterTabs,
@@ -34,12 +47,23 @@ import {
   cancelDownload,
   retryDownload,
   openDownloadDirectory,
+  downloadMediaURL,
 } from './api';
 import { states } from './labels';
-import { useDownloadProgress, overlayProgress, isActiveDownload } from './progress-store';
+import {
+  useDownloadConnection,
+  useDownloadStructure,
+  useTaskProgress,
+  useTaskSpeed,
+  progressStore,
+  overlayProgress,
+  isActiveDownload,
+} from './progress-store';
 import { formatBytes, formatTime } from '@/features/notes/labels';
 import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
+import { DownloadMetrics } from './DownloadMetrics';
+import { LocalVideoCover } from './LocalVideoCover';
 
 const taskTime = (task: DownloadTask) =>
   task.finished_at_ms || task.started_at_ms || task.created_at_ms;
@@ -53,16 +77,35 @@ const dateLabel = (time: number) => {
 };
 
 function TaskRecord({
-  task,
+  task: initialTask,
   history,
   onOpen,
   actions,
 }: {
   task: DownloadTask;
   history: boolean;
-  onOpen: () => void;
+  onOpen: (fileID?: string) => void;
   actions: ReactNode;
 }) {
+  const task = useTaskProgress(initialTask);
+  const speed = useTaskSpeed(task.id);
+  const preview = initialTask.preview;
+  const image = preview?.files?.find((file) => file.kind === MediaKind.MediaImage);
+  const video = preview?.files?.find(
+    (file) => file.kind === MediaKind.MediaVideo || file.kind === MediaKind.MediaMotion,
+  );
+  const contentSummary = preview
+    ? [
+        [preview.images, '张图片'],
+        [preview.videos, '个视频'],
+        [preview.motions, '段实况'],
+        [preview.texts, '份正文'],
+      ]
+        .filter(([count]) => Number(count) > 0)
+        .map(([count, label]) => count + ' ' + label)
+        .join(' · ')
+    : '';
+  const eta = runningETA(task, speed);
   const running = task.state === DownloadState.Running;
   const failed = [DownloadState.Failed, DownloadState.Partial, DownloadState.Interrupted].includes(
     task.state,
@@ -77,23 +120,41 @@ function TaskRecord({
   const tone = failed ? 'danger' : completed ? 'success' : running ? 'primary' : 'neutral';
   return (
     <article className={'transfer-row ' + (history ? 'archive-row' : 'queue-row')}>
-      <span className={'transfer-icon tone-' + tone} aria-hidden="true">
-        {failed ? (
-          <CloseCircleOutlined />
-        ) : completed ? (
-          <CheckCircleOutlined />
-        ) : history ? (
-          <FileTextOutlined />
+      <button
+        type="button"
+        className="transfer-cover"
+        aria-label={'预览下载内容：' + (task.title || task.note_id)}
+        onClick={() => onOpen()}
+      >
+        {!image && video ? (
+          <LocalVideoCover
+            taskID={task.id}
+            fileID={video.id}
+            coverURL={preview?.cover_url || ''}
+            title={task.title}
+          />
         ) : (
-          <DownloadOutlined />
+          <NoteCover
+            src={image ? downloadMediaURL(task.id, image.id, true) : preview?.cover_url || ''}
+            title={task.title}
+          />
         )}
-      </span>
+        <span className={'transfer-cover-status tone-' + tone}>
+          {failed ? (
+            <CloseCircleOutlined />
+          ) : completed ? (
+            <CheckCircleOutlined />
+          ) : (
+            <DownloadOutlined />
+          )}
+        </span>
+      </button>
       <div className="transfer-identity">
         <button
           type="button"
           className="workspace-title-button"
           title={task.title || undefined}
-          onClick={onOpen}
+          onClick={() => onOpen()}
         >
           {task.title || '无标题笔记'}
         </button>
@@ -124,6 +185,49 @@ function TaskRecord({
                 : task.failed_items + ' 个文件未完成')}
           </p>
         )}
+        {contentSummary && (
+          <p className="transfer-content-summary">
+            {contentSummary}
+            {!!preview?.reused && ' · ' + preview.reused + ' 项历史复用'}
+          </p>
+        )}
+        {history && !!preview?.files?.length && (
+          <div className="transfer-thumbnails">
+            {preview.files.map((file) => (
+              <Tooltip
+                title={
+                  file.kind === MediaKind.MediaImage
+                    ? '查看图片'
+                    : file.kind === MediaKind.MediaMotion
+                      ? '播放实况'
+                      : '播放视频'
+                }
+                key={file.id}
+              >
+                <button
+                  type="button"
+                  aria-label={'预览文件：' + file.id}
+                  onClick={() => onOpen(file.id)}
+                >
+                  {file.kind === MediaKind.MediaImage ? (
+                    <img
+                      src={downloadMediaURL(task.id, file.id, true)}
+                      alt="已保存图片"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <PlayCircleOutlined />
+                  )}
+                </button>
+              </Tooltip>
+            ))}
+            {preview.images + preview.videos + preview.motions > preview.files.length && (
+              <small>
+                +{preview.images + preview.videos + preview.motions - preview.files.length}
+              </small>
+            )}
+          </div>
+        )}
       </div>
       <div className="transfer-summary">
         {history || completed ? (
@@ -136,6 +240,12 @@ function TaskRecord({
             <small>
               {done} 个文件{task.failed_items > 0 ? ' · ' + task.failed_items + ' 个未完成' : ''}
             </small>
+            {history && preview?.active_millis != null && preview.active_millis > 0 && (
+              <small title="排除排队和暂停，包含下载等待与重试">
+                {formatDuration(preview.active_millis)} · 平均{' '}
+                {formatBytes(Math.round(task.transferred_bytes / (preview.active_millis / 1000)))}/s
+              </small>
+            )}
           </>
         ) : failed ? (
           <>
@@ -171,6 +281,11 @@ function TaskRecord({
                 status={running ? 'active' : 'normal'}
               />
             </Tooltip>
+            {running && (
+              <small className="transfer-speed">
+                {formatBytes(Math.round(speed))}/s{eta ? ' · 当前文件剩余 ' + eta : ''}
+              </small>
+            )}
           </>
         )}
       </div>
@@ -178,12 +293,24 @@ function TaskRecord({
     </article>
   );
 }
+function formatDuration(milliseconds: number) {
+  const seconds = Math.max(1, Math.ceil(milliseconds / 1000));
+  return seconds < 60
+    ? seconds + ' 秒'
+    : Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒';
+}
+function runningETA(task: DownloadTask, speed: number) {
+  return task.state === DownloadState.Running && task.current_total && speed > 0
+    ? formatDuration((Math.max(0, task.current_total - task.current_bytes) / speed) * 1000)
+    : '';
+}
 
 export function TaskList({ history = false }: { history?: boolean }) {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const live = useDownloadProgress();
+  const connected = useDownloadConnection();
+  useDownloadStructure();
   const { params, update } = usePageFilters();
   const stateParam = Number(params.get('state') || 0);
   const state = (
@@ -191,11 +318,25 @@ export function TaskList({ history = false }: { history?: boolean }) {
   ) as DownloadState;
   const noteID = params.get('note') || '';
   const search = params.get('q') || '';
+  const settledSearch = useDebounced(search.trim());
+  const batchID = params.get('batch') || '';
   const period = ['7', '30'].includes(params.get('period') || '') ? params.get('period')! : 'all';
-  const [detailID, setDetailID] = useState<string | null>(null);
+  const [detailID, setDetailID] = useState<string | null>(params.get('task'));
+  const [fileID, setFileID] = useState<string>();
   const [redownload, setRedownload] = useState<DownloadTask | null>(null);
+  const periodDays = period === '7' ? 7 : period === '30' ? 30 : 0;
+  const cutoff =
+    history && periodDays ? new Date().setHours(0, 0, 0, 0) - (periodDays - 1) * 86400000 : 0;
   const query = useInfiniteQuery({
-    queryKey: [history ? 'download-history' : 'downloads', state, noteID],
+    queryKey: [
+      history ? 'download-history' : 'downloads',
+      state,
+      noteID,
+      settledSearch,
+      cutoff,
+      batchID,
+    ],
+    placeholderData: keepPreviousData,
     staleTime: 0,
     initialPageParam: {
       limit: 50,
@@ -204,6 +345,9 @@ export function TaskList({ history = false }: { history?: boolean }) {
       state,
       note_id: noteID,
       author_id: '',
+      search: settledSearch,
+      since_ms: cutoff,
+      batch_id: batchID,
     } as DownloadListInput,
     queryFn: ({ pageParam, signal }) =>
       (history ? queryDownloadHistory : listDownloadTasks)(pageParam, signal),
@@ -216,9 +360,12 @@ export function TaskList({ history = false }: { history?: boolean }) {
             state,
             note_id: noteID,
             author_id: '',
+            search: settledSearch,
+            since_ms: cutoff,
+            batch_id: batchID,
           }
         : undefined,
-    refetchInterval: live.connected
+    refetchInterval: connected
       ? false
       : (q) =>
           q.state.data?.pages.some((page) =>
@@ -253,17 +400,12 @@ export function TaskList({ history = false }: { history?: boolean }) {
   const rows =
     query.data?.pages
       .flatMap((page) => page.items ?? [])
-      .map((task) => overlayProgress(task, live.tasks)) ?? [];
-  const periodDays = period === '7' ? 7 : period === '30' ? 30 : 0;
-  const cutoff = periodDays ? new Date().setHours(0, 0, 0, 0) - (periodDays - 1) * 86400000 : 0;
+      .map((task) => ({
+        ...overlayProgress(task, progressStore.snapshot().tasks),
+        preview: task.preview,
+      })) ?? [];
   const filtered = rows.filter(
-    (task) =>
-      [task.title, task.author_name, task.note_id]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase()) &&
-      (!history || !cutoff || taskTime(task) >= cutoff) &&
-      (state === DownloadState.Unknown || task.state === state),
+    (task) => query.isPlaceholderData || state === DownloadState.Unknown || task.state === state,
   );
   const groups = new Map<string, DownloadTask[]>();
   if (history)
@@ -298,20 +440,34 @@ export function TaskList({ history = false }: { history?: boolean }) {
         key={task.id}
         task={task}
         history={history}
-        onOpen={() => setDetailID(task.id)}
+        onOpen={(fileID) => {
+          setFileID(fileID);
+          setDetailID(task.id);
+        }}
         actions={
           <>
             {history ? (
-              <Button
-                size="small"
-                icon={<FolderOpenOutlined />}
-                aria-label={'打开笔记目录：' + (task.title || task.note_id)}
-                loading={open.isPending && open.variables === task.id}
-                disabled={open.isPending}
-                onClick={() => open.mutate(task.id)}
-              >
-                打开文件夹
-              </Button>
+              <>
+                <Tooltip title="预览已保存内容">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<EyeOutlined />}
+                    aria-label={'查看下载内容：' + (task.title || task.note_id)}
+                    onClick={() => setDetailID(task.id)}
+                  />
+                </Tooltip>
+                <Button
+                  size="small"
+                  icon={<FolderOpenOutlined />}
+                  aria-label={'打开笔记目录：' + (task.title || task.note_id)}
+                  loading={open.isPending && open.variables === task.id}
+                  disabled={open.isPending}
+                  onClick={() => open.mutate(task.id)}
+                >
+                  打开文件夹
+                </Button>
+              </>
             ) : pausable ? (
               <Button
                 size="small"
@@ -390,7 +546,8 @@ export function TaskList({ history = false }: { history?: boolean }) {
                 ],
                 onClick: ({ key }) => {
                   if (key === 'detail') setDetailID(task.id);
-                  if (key === 'note') void navigate('/notes/' + task.note_id);
+                  if (key === 'note')
+                    void navigate('/notes/' + task.note_id + '?snapshot=' + task.snapshot_id);
                   if (key === 'redownload') setRedownload(task);
                   if (key === 'retry') action.mutate({ id: task.id, kind: 'retry' });
                   if (key === 'cancel') cancel(task);
@@ -410,9 +567,19 @@ export function TaskList({ history = false }: { history?: boolean }) {
     );
   };
   const clearFilters = () =>
-    update({ state: undefined, note: undefined, q: undefined, period: undefined });
+    update({
+      state: undefined,
+      note: undefined,
+      q: undefined,
+      period: undefined,
+      batch: undefined,
+    });
   const hasFilters =
-    state !== DownloadState.Unknown || !!noteID || !!search || (history && !!periodDays);
+    state !== DownloadState.Unknown ||
+    !!noteID ||
+    !!search ||
+    !!batchID ||
+    (history && !!periodDays);
   const quickStates = history
     ? [DownloadState.Unknown, DownloadState.Succeeded, DownloadState.Failed]
     : [
@@ -422,7 +589,8 @@ export function TaskList({ history = false }: { history?: boolean }) {
         DownloadState.Failed,
         DownloadState.Succeeded,
       ];
-  const advanced = !!noteID || (history && !!periodDays) || !quickStates.includes(state);
+  const advanced =
+    !!noteID || !!batchID || (history && !!periodDays) || !quickStates.includes(state);
   return (
     <div
       className={'page workspace-page calm-page ' + (history ? 'history-page' : 'downloads-page')}
@@ -450,6 +618,7 @@ export function TaskList({ history = false }: { history?: boolean }) {
           </>
         }
       />
+      {!history && <DownloadMetrics />}
       <div className="calm-toolbar">
         <FilterTabs
           value={String(state)}
@@ -469,11 +638,6 @@ export function TaskList({ history = false }: { history?: boolean }) {
             allowClear
             value={search}
             onChange={(event) => update({ q: event.target.value || undefined })}
-            suffix={
-              <Tooltip title="搜索当前已加载的记录">
-                <InfoCircleOutlined className="search-hint" />
-              </Tooltip>
-            }
           />
           <Popover
             trigger="click"
@@ -519,7 +683,6 @@ export function TaskList({ history = false }: { history?: boolean }) {
                         { value: '30', label: '最近 30 天' },
                       ]}
                     />
-                    <small>时间筛选用于已加载的记录。</small>
                   </label>
                 )}
                 {hasFilters && <Button onClick={clearFilters}>清除筛选</Button>}
@@ -538,6 +701,11 @@ export function TaskList({ history = false }: { history?: boolean }) {
       </div>
       {advanced && (
         <div className="active-filter-line">
+          {batchID && (
+            <Tag closable onClose={() => update({ batch: undefined })}>
+              本次批量下载
+            </Tag>
+          )}
           {noteID && (
             <Tag closable onClose={() => update({ note: undefined })}>
               笔记 {noteID}
@@ -554,6 +722,11 @@ export function TaskList({ history = false }: { history?: boolean }) {
             </Tag>
           )}
         </div>
+      )}
+      {query.isPlaceholderData && (
+        <span className="download-filter-updating" role="status">
+          正在更新记录…
+        </span>
       )}
       {query.isError && (
         <Alert
@@ -608,7 +781,14 @@ export function TaskList({ history = false }: { history?: boolean }) {
           </Button>
         </div>
       )}
-      <TaskDrawer id={detailID} onClose={() => setDetailID(null)} />
+      <TaskDrawer
+        id={detailID}
+        fileID={fileID}
+        onClose={() => {
+          setDetailID(null);
+          setFileID(undefined);
+        }}
+      />
       {redownload && (
         <CreateDownloadDrawer
           open

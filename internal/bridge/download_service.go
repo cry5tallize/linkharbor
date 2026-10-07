@@ -89,6 +89,31 @@ func (s *DownloadService) CreateTask(ctx context.Context, i downloads.CreateTask
 func (s *DownloadService) GetTask(ctx context.Context, id string) (downloads.Task, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Task, error) { return d.GetTask(ctx, id) })
 }
+func (s *DownloadService) GetPreview(ctx context.Context, id string) (downloads.TaskPreview, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.TaskPreview, error) {
+		return d.Preview(ctx, id)
+	})
+}
+func (s *DownloadService) OpenFile(ctx context.Context, taskID, itemID string) error {
+	return s.backend.WithDownloads(ctx, func(ctx context.Context, d *downloads.Service) error {
+		item, err := d.File(ctx, taskID, itemID)
+		if err != nil {
+			return err
+		}
+		file, err := openResult(item.Result)
+		if err != nil {
+			return errors.New("文件不存在或不可访问")
+		}
+		file.Close()
+		if s.openDirectory == nil {
+			return errors.New("当前环境不支持打开文件")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return s.openDirectory(filepath.Join(item.Result.Root, item.Result.RelativePath))
+	})
+}
 func (s *DownloadService) ListTaskItems(ctx context.Context, id string) ([]downloads.Item, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.Item, error) { return d.Items(ctx, id) })
 }

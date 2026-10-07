@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Checkbox, Collapse, Skeleton, Space, Tag } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Checkbox,
+  Collapse,
+  Drawer,
+  Skeleton,
+  Space,
+  Tag,
+  Tooltip,
+} from 'antd';
 import {
   ArrowRightOutlined,
   PauseOutlined,
@@ -7,9 +18,10 @@ import {
   ReloadOutlined,
   StopOutlined,
   EditOutlined,
-  CheckSquareOutlined,
-  CloseOutlined,
   LinkOutlined,
+  DownloadOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -48,6 +60,7 @@ import { collectionActive, collectionStates, collectionItemLabels } from './labe
 const usable = (item: CollectionItem) =>
   !!item.snapshot_id &&
   [CollectionItemState.Complete, CollectionItemState.Incomplete].includes(item.state);
+const workspaceSelections = new Map<string, Set<string>>();
 export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string }) {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
@@ -358,8 +371,16 @@ function WorkspaceResults({
 }) {
   const client = useQueryClient();
   const [focusedID, setFocusedID] = useState('');
-  const [selecting, setSelecting] = useState(false);
-  const [selection, setSelection] = useState(new Set<string>());
+  const [selection, setSelection] = useState(
+    () => workspaceSelections.get(jobID) || new Set<string>(),
+  );
+  const [downloadIDs, setDownloadIDs] = useState<string[]>([]);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  useEffect(() => {
+    workspaceSelections.set(jobID, selection);
+    if (workspaceSelections.size > 16)
+      workspaceSelections.delete(workspaceSelections.keys().next().value!);
+  }, [jobID, selection]);
   const [filter, setFilter] = useState<'all' | 'success' | 'failed'>('all');
   const items = useInfiniteQuery({
     queryKey: ['collection-items', jobID],
@@ -402,10 +423,14 @@ function WorkspaceResults({
   );
   const selected = successful.filter((item) => selection.has(item.snapshot_id));
   const autoSingle = rows.length === 1 && successful.length === 1 && !items.hasNextPage && !active;
-  const focus =
-    successful.find((item) => item.snapshot_id === focusedID) ||
-    (autoSingle ? successful[0] : undefined);
-  const targets = selecting ? selected : focus ? [focus] : [];
+  const focus = successful.find((item) => item.snapshot_id === focusedID);
+  const targets = autoSingle
+    ? [successful[0]]
+    : successful.filter((item) => downloadIDs.includes(item.snapshot_id));
+  const openDownload = (ids: string[]) => {
+    setDownloadIDs(ids);
+    setDownloadOpen(true);
+  };
   const hint = {
     images: targets.some(
       (item) => item.image_count > item.live_photo_count && item.raw_kind !== 'video',
@@ -483,20 +508,20 @@ function WorkspaceResults({
             ))}
           </div>
           <Button
-            type="text"
-            icon={selecting ? <CloseOutlined /> : <CheckSquareOutlined />}
-            onClick={() => {
-              setSelecting((value) => !value);
-              setSelection(new Set());
-              setFocusedID('');
-            }}
+            icon={<DownloadOutlined />}
+            disabled={!successful.length}
+            onClick={() => openDownload(successful.slice(0, 200).map((item) => item.snapshot_id))}
           >
-            {selecting ? '取消选择' : '批量选择'}
+            下载已加载结果（{Math.min(successful.length, 200)}）
           </Button>
         </div>
       )}
-      {selecting && (
-        <div className="selection-toolbar">
+      {rows.length > 1 && (
+        <div
+          className="selection-toolbar parse-batch-toolbar"
+          role="region"
+          aria-label="批量下载操作"
+        >
           <Checkbox
             aria-label="全选解析结果"
             checked={
@@ -509,11 +534,24 @@ function WorkspaceResults({
             }
             onChange={(event) => chooseAll(event.target.checked)}
           >
-            全选
+            全选当前结果
           </Checkbox>
           <span>
             已选 {selected.length} 条{selection.size >= 200 && ' · 单次最多 200 条'}
           </span>
+          {selection.size > 0 && (
+            <Button type="text" size="small" onClick={() => setSelection(new Set())}>
+              清除选择
+            </Button>
+          )}
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            disabled={!selected.length}
+            onClick={() => openDownload(selected.map((item) => item.snapshot_id))}
+          >
+            下载所选 {selected.length} 条
+          </Button>
         </div>
       )}
       {items.isError && (
@@ -524,14 +562,10 @@ function WorkspaceResults({
           action={<Button onClick={() => void items.refetch()}>重试</Button>}
         />
       )}
-      <div className={'parse-result-layout' + (targets.length ? ' has-download' : '')}>
+      <div className={'parse-result-layout' + (autoSingle ? ' has-download' : '')}>
         <div className="parse-result-content">
-          {focus ? (
-            <NotePreview
-              key={focus.snapshot_id}
-              snapshotID={focus.snapshot_id}
-              onBack={!autoSingle ? () => setFocusedID('') : undefined}
-            />
+          {autoSingle ? (
+            <NotePreview key={successful[0].snapshot_id} snapshotID={successful[0].snapshot_id} />
           ) : items.isPending || (active && !rows.length) ? (
             <div className="parse-results-loading">
               <Skeleton active paragraph={{ rows: 4 }} />
@@ -553,22 +587,13 @@ function WorkspaceResults({
                       <button
                         type="button"
                         className="parse-result-cover"
-                        disabled={
-                          !valid ||
-                          (selecting && selection.size >= 200 && !selection.has(item.snapshot_id))
-                        }
-                        aria-label={
-                          (selecting ? '选择结果：' : '预览笔记：') + (item.title || item.note_id)
-                        }
-                        onClick={() =>
-                          selecting
-                            ? choose(item, !selection.has(item.snapshot_id))
-                            : setFocusedID(item.snapshot_id)
-                        }
+                        disabled={!valid}
+                        aria-label={'预览笔记：' + (item.title || item.note_id)}
+                        onClick={() => setFocusedID(item.snapshot_id)}
                       >
                         <NoteCover src={item.cover_url} title={item.title || item.note_id} />
                       </button>
-                      {selecting && valid && (
+                      {valid && (
                         <Checkbox
                           className="note-card-checkbox"
                           aria-label={'选择解析笔记：' + (item.title || item.note_id)}
@@ -581,11 +606,7 @@ function WorkspaceResults({
                         type="button"
                         className="workspace-title-button"
                         disabled={!valid}
-                        onClick={() =>
-                          selecting
-                            ? choose(item, !selection.has(item.snapshot_id))
-                            : setFocusedID(item.snapshot_id)
-                        }
+                        onClick={() => setFocusedID(item.snapshot_id)}
                       >
                         {item.title || item.note_id}
                       </button>
@@ -600,6 +621,23 @@ function WorkspaceResults({
                             (valid ? '未知作者' : collectionItemLabels[item.state])}
                         </span>
                       </div>
+                      {valid && (
+                        <div className="parse-card-download">
+                          <span>
+                            {item.raw_kind === 'video' ? '视频' : item.image_count + ' 张图片'}
+                            {item.has_live_photo && ' · 实况'}
+                          </span>
+                          <Tooltip title="下载这条笔记">
+                            <Button
+                              size="small"
+                              type="text"
+                              icon={<DownloadOutlined />}
+                              aria-label={'下载解析笔记：' + (item.title || item.note_id)}
+                              onClick={() => openDownload([item.snapshot_id])}
+                            />
+                          </Tooltip>
+                        </div>
+                      )}
                       {item.failure && <p className="parse-card-error">{item.failure.message}</p>}
                       {item.skip_reason && !valid && (
                         <p className="workspace-muted">{item.skip_reason}</p>
@@ -626,7 +664,7 @@ function WorkspaceResults({
               />
             )
           )}
-          {items.hasNextPage && !focus && (
+          {items.hasNextPage && !autoSingle && (
             <div className="load-more">
               <Button loading={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>
                 加载更多结果
@@ -634,10 +672,78 @@ function WorkspaceResults({
             </div>
           )}
         </div>
-        {targets.length > 0 && (
-          <DownloadPanel snapshotIDs={targets.map((item) => item.snapshot_id)} hints={hint} />
+        {autoSingle && targets.length > 0 && (
+          <DownloadPanel
+            draftKey={'parse:' + jobID}
+            snapshotIDs={targets.map((item) => item.snapshot_id)}
+            hints={hint}
+          />
         )}
       </div>
+      <Drawer
+        title="笔记预览"
+        open={!!focus && !autoSingle}
+        onClose={() => setFocusedID('')}
+        size={760}
+        destroyOnHidden
+      >
+        {focus && (
+          <>
+            <div className="parse-preview-navigation">
+              <Tooltip title="上一条笔记">
+                <Button
+                  icon={<LeftOutlined />}
+                  aria-label="上一条解析笔记"
+                  disabled={successful.indexOf(focus) === 0}
+                  onClick={() =>
+                    setFocusedID(successful[successful.indexOf(focus) - 1].snapshot_id)
+                  }
+                />
+              </Tooltip>
+              <span>
+                {successful.indexOf(focus) + 1} / {successful.length}
+              </span>
+              <Tooltip title="下一条笔记">
+                <Button
+                  icon={<RightOutlined />}
+                  aria-label="下一条解析笔记"
+                  disabled={successful.indexOf(focus) === successful.length - 1}
+                  onClick={() =>
+                    setFocusedID(successful[successful.indexOf(focus) + 1].snapshot_id)
+                  }
+                />
+              </Tooltip>
+              <Checkbox
+                checked={selection.has(focus.snapshot_id)}
+                disabled={selection.size >= 200 && !selection.has(focus.snapshot_id)}
+                onChange={(event) => choose(focus, event.target.checked)}
+              >
+                选择这条
+              </Checkbox>
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={() => {
+                  openDownload([focus.snapshot_id]);
+                  setFocusedID('');
+                }}
+              >
+                下载这条
+              </Button>
+            </div>
+            <NotePreview key={focus.snapshot_id} snapshotID={focus.snapshot_id} />
+          </>
+        )}
+      </Drawer>
+      <Drawer
+        title={targets.length > 1 ? '批量下载 · ' + targets.length + ' 条笔记' : '下载笔记'}
+        size={520}
+        open={downloadOpen}
+        onClose={() => setDownloadOpen(false)}
+      >
+        {downloadIDs.length > 0 && (
+          <DownloadPanel draftKey={'parse:' + jobID} snapshotIDs={downloadIDs} hints={hint} />
+        )}
+      </Drawer>
     </section>
   );
 }

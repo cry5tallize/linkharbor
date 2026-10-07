@@ -15,14 +15,34 @@ export function DownloadEventSync() {
       busy = false,
       force = false;
     let pending: DownloadEventBatch[] = [];
+    const dirty = new Set<string>();
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const invalidate = (tasks: DownloadTask[]) => {
       const old = progressStore.snapshot().tasks;
-      const changed = tasks.filter((task) => old.get(task.id)?.revision !== task.revision);
+      const changed = tasks.filter((task) => {
+        const previous = old.get(task.id);
+        return (
+          !previous ||
+          previous.state !== task.state ||
+          previous.successful_items !== task.successful_items ||
+          previous.skipped_items !== task.skipped_items ||
+          previous.failed_items !== task.failed_items
+        );
+      });
       if (changed.length) {
-        void client.invalidateQueries({ queryKey: ['downloads'] });
-        void client.invalidateQueries({ queryKey: ['download-history'] });
-        for (const task of changed)
-          void client.invalidateQueries({ queryKey: ['download-items', task.id] });
+        for (const task of changed) dirty.add(task.id);
+        if (!refreshTimer)
+          refreshTimer = setTimeout(() => {
+            refreshTimer = undefined;
+            void client.invalidateQueries({ queryKey: ['downloads'] });
+            void client.invalidateQueries({ queryKey: ['download-history'] });
+            for (const id of dirty) {
+              void client.invalidateQueries({ queryKey: ['download-items', id] });
+              void client.invalidateQueries({ queryKey: ['download-task', id] });
+              void client.invalidateQueries({ queryKey: ['download-preview-result', id] });
+            }
+            dirty.clear();
+          }, 300);
       }
     };
     const apply = (batch: DownloadEventBatch) => {
@@ -48,6 +68,7 @@ export function DownloadEventSync() {
           sequence = current.sequence;
           ready = true;
           force = false;
+          progressStore.reset();
           progressStore.merge(current.tasks ?? [], true, true);
           void client.invalidateQueries({ queryKey: ['downloads'] });
           void client.invalidateQueries({ queryKey: ['download-history'] });
@@ -93,9 +114,12 @@ export function DownloadEventSync() {
     const timer = setInterval(() => {
       void sync();
     }, 5000);
+    const speedTimer = setInterval(() => progressStore.tick(), 1000);
     return () => {
       controller.abort();
       clearInterval(timer);
+      clearInterval(speedTimer);
+      clearTimeout(refreshTimer);
       off();
       progressStore.merge([], false);
     };

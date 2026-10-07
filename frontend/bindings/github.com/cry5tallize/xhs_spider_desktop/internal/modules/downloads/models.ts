@@ -230,6 +230,9 @@ export interface ListInput {
     "state": State;
     "note_id": string;
     "author_id": string;
+    "search"?: string;
+    "since_ms"?: number;
+    "batch_id"?: string;
 }
 
 export enum LiveMode {
@@ -389,6 +392,11 @@ export interface SavePreset {
     "config": Config;
 }
 
+export interface SavedPreviewFile {
+    "id": string;
+    "kind": MediaKind;
+}
+
 export interface Selection {
     "video": VideoSelection;
     "motion"?: VideoSelection | null;
@@ -457,6 +465,19 @@ export interface Task {
     "finished_at_ms": number | null;
     "updated_at_ms": number;
     "revision": number;
+    "preview"?: TaskPreview | null;
+}
+
+export interface TaskPreview {
+    "cover_url": string;
+    "images": number;
+    "videos": number;
+    "motions": number;
+    "texts": number;
+    "extras": number;
+    "reused": number;
+    "files": SavedPreviewFile[] | null;
+    "active_millis": number | null;
 }
 
 export enum VideoMode {

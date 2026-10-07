@@ -14,7 +14,7 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
   const [playing, setPlaying] = useState(false);
   const [playingMotion, setPlayingMotion] = useState<number>();
   const query = useQuery({
-    queryKey: ['parse-preview', snapshotID],
+    queryKey: ['note-snapshot', snapshotID],
     queryFn: ({ signal }) => getSnapshot(snapshotID, signal),
     staleTime: Infinity,
   });

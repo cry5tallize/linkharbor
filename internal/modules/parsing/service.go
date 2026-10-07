@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type activeJob struct {
@@ -47,6 +49,23 @@ func NewService(parent context.Context, r Repository, a AccountSource, secrets S
 	return s, nil
 }
 func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
+	return s.start(ctx, input, 0)
+}
+func (s *Service) StartRefs(ctx context.Context, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
+	if len(refs) < 1 || len(refs) > 200 {
+		return Job{}, errors.New("每次最多解析200条搜索笔记")
+	}
+	links := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if !objectID.MatchString(ref.ID) || len(ref.Token) > 4096 || len(ref.Source) > 128 {
+			return Job{}, errors.New("搜索笔记访问参数无效")
+		}
+		query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
+		links = append(links, "https://www.xiaohongshu.com/explore/"+ref.ID+"?"+query.Encode())
+	}
+	return s.start(ctx, Start{RequestID: requestID, AccountID: account, Mode: ModeNotes, Text: strings.Join(links, "\n"), Config: Defaults()}, version)
+}
+func (s *Service) start(ctx context.Context, input Start, expectedVersion int64) (Job, error) {
 	input.RequestID = strings.TrimSpace(input.RequestID)
 	if input.RequestID == "" || len(input.RequestID) > 128 {
 		return Job{}, errors.New("请求 ID 无效")
@@ -104,6 +123,9 @@ func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
 	}
 	if len(pool) == 0 {
 		return Job{}, errors.New("没有可用解析账号")
+	}
+	if expectedVersion != 0 && fixed.CredentialVersion != expectedVersion {
+		return Job{}, errors.New("搜索账号凭据已改变，请重新搜索")
 	}
 	at := time.Now().UnixMilli()
 	j := Job{ID: rand.Text(), Mode: input.Mode, State: Queued, Config: input.Config, CreatedAtMS: at, UpdatedAtMS: at, Revision: 1}

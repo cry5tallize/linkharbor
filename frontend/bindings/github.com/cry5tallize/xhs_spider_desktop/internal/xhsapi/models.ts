@@ -108,6 +108,20 @@ export interface NoteVideoInfo {
     "extra"?: { [_ in string]?: json$0.RawMessage } | null;
 }
 
+/**
+ * Search cards are summaries, not feed details or downloadable media snapshots.
+ */
+export interface SearchCard {
+    "id": string;
+    "title": string;
+    "kind": string;
+    "cover_url": string;
+    "author_id": string;
+    "author_name": string;
+    "author_avatar": string;
+    "likes": string;
+}
+
 export interface VideoImageInfo {
     "first_frame_file_id"?: string;
     "thumbnail_file_id"?: string;

@@ -3,13 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"sync/atomic"
+
 	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/filemanager"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"io/fs"
-	"sync/atomic"
 )
 
 // Construction is side-effect-free until Wails selects the single instance.
@@ -54,10 +55,11 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewAccountService(runtime)),
 			application.NewService(bridge.NewNoteService(runtime)),
 			application.NewService(bridge.NewParsingService(runtime)),
+			application.NewService(bridge.NewSearchService(runtime)),
 			application.NewService(bridge.NewDownloadService(runtime, filemanager.OpenDirectory)),
 			application.NewService(bridge.NewFileService(chooseDirectory)),
 		},
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: bridge.DownloadMediaHandler(runtime, application.AssetFileServerFS(assets))},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: instanceID,
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
@@ -72,7 +74,7 @@ func Run(assets fs.FS) (err error) {
 		Windows: application.WindowsOptions{WebviewUserDataPath: runtime.paths.WebviewDirectory},
 	})
 	mainWindow.Store(wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "main", Title: Name, Width: 1440, Height: 900, MinWidth: 1280, MinHeight: 720,
+		Name: "main", Title: Name, Width: 1280, Height: 720, MinWidth: 1280, MinHeight: 720,
 		Frameless: true, URL: "/", BackgroundColour: application.NewRGB(246, 247, 251),
 	}))
 	return wails.Run()

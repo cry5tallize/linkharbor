@@ -9,8 +9,9 @@ import {
   UserOutlined,
   SettingOutlined,
   PlusOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import icon from '@/assets/icon.webp';
 import { AccountStatus, DownloadState } from '@/shared/contracts';
@@ -18,6 +19,8 @@ import { listAccounts } from '@/features/accounts/api';
 import { progressStore } from '@/features/downloads/progress-store';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { useBootstrap } from '../bootstrap-context';
+import { preloadRoute } from '../route-preload';
+import { pageTarget } from '../navigation-state';
 
 const downloadCount = () =>
   [...progressStore.snapshot().tasks.values()].filter((task) =>
@@ -32,6 +35,7 @@ const sections = [
   [
     { path: '/', label: '工作空间', icon: <AppstoreOutlined /> },
     { path: '/parse', label: '解析笔记', icon: <LinkOutlined /> },
+    { path: '/search', label: '搜索笔记', icon: <SearchOutlined /> },
     { path: '/notes', label: '笔记库', icon: <FileImageOutlined /> },
   ],
   [
@@ -40,6 +44,7 @@ const sections = [
   ],
 ];
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
+  const location = useLocation();
   const bootstrap = useBootstrap();
   const activeDownloads = useSyncExternalStore(progressStore.subscribe, downloadCount, () => 0);
   const accounts = useQuery({
@@ -83,8 +88,14 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
             {section.map((item) => (
               <Tooltip key={item.path} title={collapsed ? item.label : undefined} placement="right">
                 <NavLink
-                  to={item.path}
+                  to={
+                    location.pathname === item.path
+                      ? item.path + location.search
+                      : pageTarget(item.path)
+                  }
                   end={item.path === '/'}
+                  onPointerEnter={() => preloadRoute(item.path)}
+                  onFocus={() => preloadRoute(item.path)}
                   aria-label={item.label}
                   className={({ isActive }) => 'sidebar-nav-link' + (isActive ? ' is-active' : '')}
                 >

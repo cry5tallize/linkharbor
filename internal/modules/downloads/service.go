@@ -24,6 +24,9 @@ type Repository interface {
 	ActiveDownloadTasks(context.Context) ([]Task, error)
 	ClaimDownloadTask(context.Context) (Task, error)
 	DownloadItems(context.Context, string) ([]Item, error)
+	GetDownloadItem(context.Context, string) (Item, error)
+	DownloadPreviews(context.Context, []string) (map[string]TaskPreview, error)
+	RecordDownloadDuration(context.Context, string, int64) error
 	StartDownloadItem(context.Context, Task, Item) error
 	CheckpointDownload(context.Context, Task, Item) error
 	SaveDownloadAttempt(context.Context, Attempt) error
@@ -50,6 +53,7 @@ type activeTask struct {
 	stop       State
 	done       chan struct{}
 	checkpoint time.Time
+	started    time.Time
 }
 type Service struct {
 	mu                     sync.Mutex
@@ -220,7 +224,7 @@ func (s *Service) dispatch() {
 			return
 		}
 		ctx, cancel := context.WithCancel(s.ctx)
-		a := &activeTask{task: t, cancel: cancel, stop: Interrupted, done: make(chan struct{})}
+		a := &activeTask{task: t, cancel: cancel, stop: Interrupted, done: make(chan struct{}), started: time.Now()}
 		s.active[t.ID] = a
 		s.workers.Add(1)
 		s.hub.Publish(t, true)
@@ -237,6 +241,7 @@ func (s *Service) execute(ctx context.Context, a *activeTask) {
 		s.signal()
 	}()
 	err := s.run(ctx, a)
+	s.recordDuration(a)
 	if ctx.Err() != nil || err != nil {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -366,11 +371,47 @@ func (s *Service) run(ctx context.Context, a *activeTask) error {
 			state = Partial
 		}
 	}
+	s.recordDuration(a)
 	if err = s.repository.FinishDownloadTask(ctx, t.ID, state, nil); err != nil {
 		return err
 	}
 	s.publishCurrent(ctx, t.ID)
 	return nil
+}
+func (s *Service) recordDuration(a *activeTask) {
+	a.mu.Lock()
+	elapsed := time.Since(a.started).Milliseconds()
+	a.started = a.started.Add(time.Duration(elapsed) * time.Millisecond)
+	a.mu.Unlock()
+	if elapsed <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.repository.RecordDownloadDuration(ctx, a.task.ID, elapsed); err != nil {
+		slog.Error("record download duration", "error", err)
+	}
+}
+func (s *Service) Preview(ctx context.Context, id string) (TaskPreview, error) {
+	previews, err := s.repository.DownloadPreviews(ctx, []string{id})
+	if err != nil {
+		return TaskPreview{}, err
+	}
+	preview, ok := previews[id]
+	if !ok {
+		return TaskPreview{}, ErrNotFound
+	}
+	return preview, nil
+}
+func (s *Service) File(ctx context.Context, taskID, itemID string) (Item, error) {
+	i, err := s.repository.GetDownloadItem(ctx, itemID)
+	if err != nil {
+		return i, err
+	}
+	if i.TaskID != taskID || (i.State != ItemSucceeded && i.State != ItemSkipped) || i.Result.Root == "" || i.Result.RelativePath == "" {
+		return Item{}, ErrNotFound
+	}
+	return i, nil
 }
 func asFailure(err error) *Failure {
 	var f *Failure
@@ -430,6 +471,7 @@ func (s *Service) progress(ctx context.Context, a *activeTask, p Progress) {
 	}
 }
 func (s *Service) checkpoint(a *activeTask) {
+	s.recordDuration(a)
 	a.mu.Lock()
 	task, item := a.task, a.item
 	a.mu.Unlock()
@@ -509,7 +551,7 @@ func (s *Service) List(ctx context.Context, input ListInput, history bool) (Page
 	if input.Limit == 0 {
 		input.Limit = 50
 	}
-	if input.Limit < 1 || input.Limit > 200 || input.BeforeAtMS < 0 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.State < 0 || input.State > Interrupted {
+	if input.Limit < 1 || input.Limit > 200 || input.BeforeAtMS < 0 || input.SinceMS < 0 || len(input.Search) > 512 || len(input.BatchID) > 128 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.State < 0 || input.State > Interrupted {
 		return Page{}, errors.New("无效的下载查询参数")
 	}
 	return s.repository.ListDownloadTasks(ctx, input, history)

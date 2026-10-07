@@ -4,5 +4,8 @@ WHERE (?=0 OR (t.created_at_ms, t.id)<(?, ?))
   AND (?=0 OR t.state=?)
   AND (?='' OR t.note_id=?)
   AND (?='' OR t.author_user_id=?)
+  AND (?='' OR instr(lower(t.title || ' ' || t.author_name || ' ' || t.note_id),lower(?))>0)
+  AND (?=0 OR COALESCE(t.finished_at_ms,t.started_at_ms,t.created_at_ms)>=?)
+  AND (?='' OR t.batch_id=?)
 ORDER BY t.created_at_ms DESC, t.id DESC
 LIMIT ?;

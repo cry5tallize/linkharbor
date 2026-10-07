@@ -7,6 +7,7 @@ import * as DownloadService from "./downloadservice.js";
 import * as FileService from "./fileservice.js";
 import * as NoteService from "./noteservice.js";
 import * as ParsingService from "./parsingservice.js";
+import * as SearchService from "./searchservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
     AccountService,
@@ -15,5 +16,6 @@ export {
     FileService,
     NoteService,
     ParsingService,
+    SearchService,
     SettingsService
 };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Layout, Tooltip, Typography, theme } from 'antd';
 import {
   MenuFoldOutlined,
@@ -17,6 +17,10 @@ import {
   subscribeWindowState,
 } from '@/shared/bridge';
 import { Sidebar } from './Sidebar';
+import { useDelayedBusy } from '@/shared/hooks/use-delayed-busy';
+import { rememberPage } from '../navigation-state';
+
+const scrollPositions = new Map<string, number>();
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => {
@@ -64,10 +68,26 @@ export function AppShell() {
     }
   };
   const location = useLocation();
+  useEffect(() => {
+    rememberPage(location.pathname, location.search);
+  }, [location.pathname, location.search]);
   const navigation = useNavigation();
+  const showLoading = useDelayedBusy(navigation.state !== 'idle');
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = content.current;
+    if (!element) return;
+    const frame = requestAnimationFrame(() => {
+      element.scrollTop = scrollPositions.get(location.pathname) || 0;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      scrollPositions.set(location.pathname, element.scrollTop);
+    };
+  }, [location.pathname]);
   const { token } = theme.useToken();
   const selected =
-    ['/settings', '/accounts', '/parse', '/notes', '/downloads', '/history'].find(
+    ['/settings', '/accounts', '/parse', '/search', '/notes', '/downloads', '/history'].find(
       (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
     ) || '/';
   return (
@@ -113,6 +133,7 @@ export function AppShell() {
               '/settings': '设置',
               '/accounts': '账号管理',
               '/parse': '解析笔记',
+              '/search': '搜索笔记',
               '/notes': '笔记库',
               '/downloads': '下载任务',
               '/history': '下载历史',
@@ -146,8 +167,12 @@ export function AppShell() {
             </Tooltip>
           </div>
         </Layout.Header>
-        <Layout.Content className="page-content" aria-busy={navigation.state !== 'idle'}>
-          {navigation.state !== 'idle' && <div className="route-loading" />}
+        <Layout.Content
+          ref={content}
+          className="page-content"
+          aria-busy={navigation.state !== 'idle'}
+        >
+          {showLoading && <div className="route-loading" />}
           <Outlet />
         </Layout.Content>
       </Layout>

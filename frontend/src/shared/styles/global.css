@@ -1,6 +1,8 @@
 @import './workspace.css';
 @import './parse-workspace.css';
 @import './navigation-accounts.css';
+@import './download-experience.css';
+@import './search-workspace.css';
 
 html,
 body,

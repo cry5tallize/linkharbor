@@ -12,12 +12,41 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/secrets"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/testkit/parsefixture"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type groupAccounts struct{ store *Store }
 
 func (a groupAccounts) List(ctx context.Context) ([]accounts.Account, error) {
 	return a.store.ListAccounts(ctx)
+}
+func TestSearchSelectionBecomesPersistentEncryptedParseJob(t *testing.T) {
+	_, fixture, service := groupSetup(t)
+	id := fixture.Payloads[0].Note.ID
+	ctx := context.Background()
+	if _, err := service.StartRefs(ctx, "test", 2, "wrong-version", []xhsapi.NoteRef{{ID: id, Token: "secret"}}); err == nil {
+		t.Fatal("changed credential accepted")
+	}
+	job, err := service.StartRefs(ctx, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCollection(t, service, job.ID, parsing.Succeeded)
+	page, err := service.Items(ctx, parsing.ItemQuery{JobID: job.ID, Limit: 200})
+	if err != nil || len(page.Items) != 1 || page.Items[0].SnapshotID == "" || fixture.Count(id) != 1 {
+		t.Fatal(page, err)
+	}
+	sources, err := service.Sources(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sources[0].InputBlob), "private-search-token") {
+		t.Fatal("search token stored in plaintext")
+	}
+	again, err := service.StartRefs(ctx, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	if err != nil || again.ID != job.ID {
+		t.Fatal("duplicate parse job", err)
+	}
 }
 func (a groupAccounts) SessionAccount(ctx context.Context, id string) (accounts.Account, error) {
 	return a.store.GetAccount(ctx, id)

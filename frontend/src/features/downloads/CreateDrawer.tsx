@@ -22,6 +22,7 @@ export function CreateDownloadDrawer(props: Props) {
     >
       {props.open && (
         <DownloadPanel
+          draftKey={props.force ? undefined : 'download:' + (props.snapshotID || 'batch')}
           snapshotIDs={props.batchSnapshotIDs || [props.snapshotID]}
           initialConfig={props.initialConfig}
           force={props.force}

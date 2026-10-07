@@ -85,6 +85,7 @@ function renderTasks(path = '/downloads', history = false) {
 }
 
 beforeEach(() => {
+  progressStore.reset();
   vi.mocked(listDownloadTasks).mockResolvedValue(page([]));
   vi.mocked(queryDownloadHistory).mockResolvedValue(page([]));
 });
@@ -105,6 +106,9 @@ describe('task list commands and filters', () => {
           state: DownloadState.Paused,
           note_id: 'note-id',
           author_id: '',
+          search: '',
+          since_ms: 0,
+          batch_id: '',
         },
         expect.any(AbortSignal),
       ),

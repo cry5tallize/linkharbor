@@ -1,21 +1,26 @@
 import { createHashRouter } from 'react-router';
 import { AppShell } from './shell/AppShell';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
+import { loadRoute } from './route-preload';
+
+const lazyRoute = (path: string) => async () =>
+  (await loadRoute(path)) as { Component: import('react').ComponentType };
 
 export const router = createHashRouter([
   {
     Component: AppShell,
     ErrorBoundary: RouteErrorBoundary,
     children: [
-      { index: true, lazy: () => import('./welcome/route') },
-      { path: 'settings', lazy: () => import('@/features/settings/route') },
-      { path: 'accounts', lazy: () => import('@/features/accounts/route') },
-      { path: 'parse', lazy: () => import('@/features/notes/parse-route') },
-      { path: 'parse/collections/:id', lazy: () => import('@/features/parsing/result-route') },
-      { path: 'notes', lazy: () => import('@/features/notes/library-route') },
-      { path: 'notes/:id', lazy: () => import('@/features/notes/detail-route') },
-      { path: 'downloads', lazy: () => import('@/features/downloads/route') },
-      { path: 'history', lazy: () => import('@/features/history/route') },
+      { index: true, lazy: lazyRoute('/') },
+      { path: 'settings', lazy: lazyRoute('/settings') },
+      { path: 'accounts', lazy: lazyRoute('/accounts') },
+      { path: 'parse', lazy: lazyRoute('/parse') },
+      { path: 'search', lazy: lazyRoute('/search') },
+      { path: 'parse/collections/:id', lazy: lazyRoute('/parse/collections') },
+      { path: 'notes', lazy: lazyRoute('/notes') },
+      { path: 'notes/:id', lazy: lazyRoute('/notes/detail') },
+      { path: 'downloads', lazy: lazyRoute('/downloads') },
+      { path: 'history', lazy: lazyRoute('/history') },
     ],
   },
 ]);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -139,12 +139,12 @@ describe('parse workspace flow', () => {
       next_ordinal: 0,
     });
     renderWorkspace('/parse?job=job');
-    fireEvent.click(await screen.findByRole('button', { name: /批量选择/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '选择解析笔记：解析结果' }));
-    fireEvent.click(screen.getByRole('button', { name: '失败' }));
-    expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot');
-    fireEvent.click(screen.getByRole('button', { name: '全部结果' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: '选择解析笔记：第二笔记' }));
+    fireEvent.click(await screen.findByLabelText('选择解析笔记：解析结果'));
+    fireEvent.click(screen.getByText('失败', { selector: 'button' }));
+    expect(screen.getByText('下载所选 1 条').closest('button')).toBeEnabled();
+    fireEvent.click(screen.getByText('全部结果', { selector: 'button' }));
+    fireEvent.click(screen.getByLabelText('选择解析笔记：第二笔记'));
+    fireEvent.click(screen.getByText('下载所选 2 条'));
     expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot,snapshot2');
   });
   it('preserves drafts when switching between note links and user profiles', async () => {
@@ -159,6 +159,36 @@ describe('parse workspace flow', () => {
     expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toHaveValue(
       'https://xhslink.com/a/note',
     );
+    expect(startCollection).not.toHaveBeenCalled();
+  });
+  it('keeps the result grid and checked notes while previewing another note', async () => {
+    vi.mocked(getCollectionItems).mockResolvedValue({
+      items: [
+        fixtureItem,
+        {
+          ...fixtureItem,
+          id: 'preview-second',
+          snapshot_id: 'preview-second',
+          title: '预览第二条',
+          ordinal: 2,
+        },
+      ],
+      has_more: false,
+      next_ordinal: 0,
+    });
+    renderWorkspace('/parse?job=preview-selection');
+    fireEvent.click(await screen.findByLabelText('选择解析笔记：解析结果'));
+    const grid = document.querySelector('.parse-results-grid');
+    fireEvent.click(screen.getByLabelText('预览笔记：预览第二条'));
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(document.querySelector('.parse-results-grid')).toBe(grid);
+    expect(screen.getByLabelText('选择解析笔记：解析结果')).toBeChecked();
+    fireEvent.click(within(dialog).getByText('选择这条'));
+    fireEvent.click(within(dialog).getByLabelText('关闭'));
+    expect(screen.getByLabelText('选择解析笔记：预览第二条')).toBeChecked();
+    fireEvent.click(screen.getByText('下载所选 2 条'));
+    expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot,preview-second');
     expect(startCollection).not.toHaveBeenCalled();
   });
 });

@@ -108,6 +108,9 @@ func createDownloadTaskTx(ctx context.Context, tx *sql.Tx, id, request, batch st
 	if _, err := tx.ExecContext(ctx, query("downloads/create_task"), id, request, p.NoteID, p.SnapshotID, p.Title, nullString(p.AuthorID), p.AuthorName, nullString(p.AccountID), downloads.Queued, jsonText(p.Config), p.RelativeDirectory, p.Hash, outputKey(p.Config.Output.Directory), len(p.Items), at, at, nullString(batch), jsonText(p.LivePairs)); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, query("downloads/create_metrics"), id); err != nil {
+		return err
+	}
 	for _, item := range p.Items {
 		if _, err := tx.ExecContext(ctx, query("downloads/create_item"), rand.Text(), id, item.Sequence, item.Kind, item.AssetKey, item.Confidence, jsonText(item), item.Inline, at, at); err != nil {
 			return err
@@ -126,7 +129,7 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	if history {
 		name = "downloads/history"
 	}
-	rows, err := s.reader.QueryContext(ctx, query(name), input.BeforeAtMS, input.BeforeAtMS, input.BeforeID, input.State, input.State, input.NoteID, input.NoteID, input.AuthorID, input.AuthorID, input.Limit+1)
+	rows, err := s.reader.QueryContext(ctx, query(name), input.BeforeAtMS, input.BeforeAtMS, input.BeforeID, input.State, input.State, input.NoteID, input.NoteID, input.AuthorID, input.AuthorID, input.Search, input.Search, input.SinceMS, input.SinceMS, input.BatchID, input.BatchID, input.Limit+1)
 	if err != nil {
 		return downloads.Page{}, err
 	}
@@ -142,6 +145,9 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	if err = rows.Err(); err != nil {
 		return p, err
 	}
+	if err = rows.Close(); err != nil {
+		return p, err
+	}
 	if len(p.Items) > input.Limit {
 		p.HasMore = true
 		p.Items = p.Items[:input.Limit]
@@ -151,7 +157,47 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 			p.NextAtMS = *last.StartedAtMS
 		}
 	}
+	ids := make([]string, len(p.Items))
+	for i := range p.Items {
+		ids[i] = p.Items[i].ID
+	}
+	previews, err := s.DownloadPreviews(ctx, ids)
+	if err != nil {
+		return p, err
+	}
+	for i := range p.Items {
+		if preview, ok := previews[p.Items[i].ID]; ok {
+			p.Items[i].Preview = &preview
+		}
+	}
 	return p, nil
+}
+func (s *Store) RecordDownloadDuration(ctx context.Context, id string, milliseconds int64) error {
+	_, err := s.writer.ExecContext(ctx, query("downloads/record_duration"), milliseconds, id)
+	return err
+}
+func (s *Store) DownloadPreviews(ctx context.Context, ids []string) (map[string]downloads.TaskPreview, error) {
+	out := make(map[string]downloads.TaskPreview)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.reader.QueryContext(ctx, query("downloads/previews"), jsonText(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, files string
+		var p downloads.TaskPreview
+		if err := rows.Scan(&id, &p.CoverURL, &p.Images, &p.Videos, &p.Motions, &p.Texts, &p.Extras, &p.Reused, &files, &p.ActiveMillis); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(files), &p.Files); err != nil {
+			return nil, err
+		}
+		out[id] = p
+	}
+	return out, rows.Err()
 }
 func (s *Store) ActiveDownloadTasks(ctx context.Context) ([]downloads.Task, error) {
 	rows, err := s.reader.QueryContext(ctx, query("downloads/active"))

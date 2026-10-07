@@ -11,6 +11,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/datalock"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
@@ -40,6 +41,7 @@ type Runtime struct {
 	sessions      *xhsadapter.Sessions
 	downloads     *downloads.Service
 	parsing       *parsing.Service
+	search        *search.Service
 	collection    *xhsadapter.CollectionFetcher
 	parseFetcher  parsing.Fetcher
 	dataLock      *datalock.Lock
@@ -139,6 +141,7 @@ func (r *Runtime) Start(parent context.Context) error {
 		return errors.Join(err, executor.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
 	}
 	r.downloads.SetOutputDirectoryResolver(r.resolveOutputDirectory)
+	r.search = search.NewService(r.accounts, xhsadapter.SearchFetcher{Sessions: r.sessions})
 	r.store, r.settings, r.state = store, service, dto.StateReady
 	return nil
 }
@@ -180,6 +183,7 @@ func (r *Runtime) Close() error {
 		r.settings, r.accounts, r.notes, r.sessions, r.state = nil, nil, nil, nil, dto.StateClosed
 		r.downloads = nil
 		r.parsing = nil
+		r.search = nil
 		r.collection = nil
 		r.mu.Unlock()
 	})
@@ -256,6 +260,14 @@ func (r *Runtime) WithParsing(caller context.Context, call func(context.Context,
 	}
 	defer done()
 	return call(ctx, r.parsing)
+}
+func (r *Runtime) WithSearch(caller context.Context, call func(context.Context, *search.Service) error) error {
+	ctx, done, err := r.beginCommand(caller)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return call(ctx, r.search)
 }
 
 // SetDownloadEmitter is wired before Start; CLI runtimes leave it nil.

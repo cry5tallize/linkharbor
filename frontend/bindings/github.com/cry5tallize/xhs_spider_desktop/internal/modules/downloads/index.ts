@@ -48,7 +48,9 @@ export type {
     Representation,
     Result,
     SavePreset,
+    SavedPreviewFile,
     Selection,
     Task,
+    TaskPreview,
     VideoSelection
 } from "./models.js";

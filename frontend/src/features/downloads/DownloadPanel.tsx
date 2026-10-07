@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Collapse, Input, Modal, Select, Skeleton, Space, Tooltip } from 'antd';
 import {
   CheckCircleOutlined,
@@ -14,7 +14,13 @@ import { type DownloadConfig, type PlanPreview, MediaKind } from '@/shared/contr
 import { chooseOutputDirectory } from '@/shared/bridge';
 import { formatBytes } from '@/features/notes/labels';
 import { DownloadOptions, type MediaHints } from './DownloadOptions';
-import { AdvancedOptions } from './AdvancedOptions';
+const loadAdvancedOptions = () => import('./AdvancedOptions');
+const preloadAdvancedOptions = () => {
+  void loadAdvancedOptions().catch(() => undefined);
+};
+const AdvancedOptions = lazy(() =>
+  loadAdvancedOptions().then((module) => ({ default: module.AdvancedOptions })),
+);
 import { initialDownloadConfig, isContentFile } from './selection';
 import {
   getDownloadDefaults,
@@ -34,7 +40,9 @@ type Props = {
   force?: boolean;
   hints?: MediaHints;
   title?: string;
+  draftKey?: string;
 };
+const configDrafts = new Map<string, DownloadConfig>();
 type Settled = { key: string; ids: string[]; config: DownloadConfig };
 export function DownloadPanel(props: Props) {
   const defaults = useQuery({
@@ -66,11 +74,23 @@ function PanelContent({
   force,
   hints,
   title,
+  draftKey,
 }: Props & { defaults: DownloadConfig }) {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [config, setConfig] = useState(() => initialDownloadConfig(defaults, initialConfig, force));
+  const [config, setConfig] = useState(() =>
+    initialDownloadConfig(
+      defaults,
+      initialConfig || (draftKey ? configDrafts.get(draftKey) : undefined),
+      force,
+    ),
+  );
+  useEffect(() => {
+    if (!draftKey) return;
+    configDrafts.set(draftKey, config);
+    if (configDrafts.size > 16) configDrafts.delete(configDrafts.keys().next().value!);
+  }, [config, draftKey]);
   const [settled, setSettled] = useState<Settled | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -131,14 +151,16 @@ function PanelContent({
         config: input.config,
       });
     },
-    onSuccess: (_result, input) => {
+    onSuccess: (result, input) => {
       setSubmitted(input.key);
+      setSubmittedTarget('task_ids' in result ? '?batch=' + result.id : '?task=' + result.id);
       void client.invalidateQueries({ queryKey: ['downloads'] });
     },
     onError: (error: Error) => {
       void message.error(error.message);
     },
   });
+  const [submittedTarget, setSubmittedTarget] = useState('');
   const choose = useMutation({
     mutationFn: chooseOutputDirectory,
     onSuccess: (directory) => {
@@ -289,6 +311,8 @@ function PanelContent({
         <Button
           type="text"
           icon={<SettingOutlined />}
+          onPointerEnter={preloadAdvancedOptions}
+          onFocus={preloadAdvancedOptions}
           disabled={create.isPending}
           onClick={() => setAdvanced(true)}
         >
@@ -378,7 +402,7 @@ function PanelContent({
         <div className="download-submitted" role="status" aria-live="polite">
           <CheckCircleOutlined />
           已加入下载队列
-          <Button type="link" onClick={() => void navigate('/downloads')}>
+          <Button type="link" onClick={() => void navigate('/downloads' + submittedTarget)}>
             查看任务
           </Button>
         </div>
@@ -414,14 +438,18 @@ function PanelContent({
           ]}
         />
       )}
-      <AdvancedOptions
-        open={advanced}
-        onClose={() => setAdvanced(false)}
-        config={config}
-        snapshotID={single ? targets[0] : ''}
-        batch={!single}
-        onApply={change}
-      />
+      {advanced && (
+        <Suspense fallback={null}>
+          <AdvancedOptions
+            open={advanced}
+            onClose={() => setAdvanced(false)}
+            config={config}
+            snapshotID={single ? targets[0] : ''}
+            batch={!single}
+            onApply={change}
+          />
+        </Suspense>
+      )}
       <Modal
         title="保存下载预设"
         open={saveOpen}

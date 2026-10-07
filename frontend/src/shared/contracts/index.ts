@@ -56,6 +56,8 @@ export type {
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads/models';
 export type {
   Task as DownloadTask,
+  TaskPreview,
+  SavedPreviewFile,
   Item as DownloadItem,
   Config as DownloadConfig,
   Plan as DownloadPlan,
@@ -82,3 +84,10 @@ export type {
   Start as StartCollection,
   ItemQuery as CollectionItemQuery,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing/models';
+export type {
+  Input as SearchInput,
+  Page as SearchPage,
+  PageInput as SearchPageInput,
+  Selection as SearchSelection,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/search/models';
+export type { SearchCard } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi/models';
