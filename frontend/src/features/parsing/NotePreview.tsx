@@ -4,7 +4,7 @@ import { ArrowLeftOutlined, ExportOutlined, PlayCircleOutlined } from '@ant-desi
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { getSnapshot } from '@/features/notes/api';
-import { UserAvatar } from '@/shared/components/UserAvatar';
+import { AuthorLink } from '@/shared/components/AuthorLink';
 import { openAuthorProfile } from '@/shared/bridge';
 import { formatTime } from '@/features/notes/labels';
 
@@ -39,7 +39,6 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
   );
   const video = note.video?.streams?.find((stream) => stream.url || stream.master_url);
   const cover = images[0]?.variants?.find((variant) => variant.url)?.url;
-  const hasProfile = /^[a-f\d]{24}$/i.test(note.user.id);
   const showAuthor = () => {
     void openAuthorProfile(note.user.id).catch((error) => message.error(error.message));
   };
@@ -61,28 +60,14 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
       </div>
       <h2>{note.title || '无标题笔记'}</h2>
       <div className="parse-author">
-        <button
-          type="button"
-          className="author-avatar-link"
-          aria-label="打开作者主页"
-          disabled={!hasProfile}
-          onClick={showAuthor}
-        >
-          <UserAvatar
-            url={note.user.avatar_url}
-            name={note.user.nickname || '未知作者'}
+        <div>
+          <AuthorLink
+            userID={note.user.id}
+            name={note.user.nickname}
+            avatarURL={note.user.avatar_url}
+            accountID={snapshot.account_id}
             size={42}
           />
-        </button>
-        <div>
-          <button
-            type="button"
-            className="author-name-link"
-            disabled={!hasProfile}
-            onClick={showAuthor}
-          >
-            {note.user.nickname || '未知作者'}
-          </button>
           {note.user.id && (
             <Typography.Text
               className="parse-author-id"

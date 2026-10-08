@@ -5,7 +5,6 @@ import {
   LinkOutlined,
   FileImageOutlined,
   DownloadOutlined,
-  HistoryOutlined,
   UserOutlined,
   SettingOutlined,
   PlusOutlined,
@@ -36,12 +35,10 @@ const sections = [
     { path: '/', label: '工作空间', icon: <AppstoreOutlined /> },
     { path: '/parse', label: '解析笔记', icon: <LinkOutlined /> },
     { path: '/search', label: '搜索笔记', icon: <SearchOutlined /> },
+    { path: '/users', label: '用户空间', icon: <UserOutlined /> },
     { path: '/notes', label: '笔记库', icon: <FileImageOutlined /> },
   ],
-  [
-    { path: '/downloads', label: '下载任务', icon: <DownloadOutlined /> },
-    { path: '/history', label: '下载历史', icon: <HistoryOutlined /> },
-  ],
+  [{ path: '/downloads', label: '下载任务', icon: <DownloadOutlined /> }],
 ];
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const location = useLocation();
@@ -83,7 +80,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
         {sections.map((section, index) => (
           <div className="sidebar-nav-section" key={index}>
             {!collapsed && (
-              <div className="sidebar-section-label">{index === 0 ? '工作区' : '下载与记录'}</div>
+              <div className="sidebar-section-label">{index === 0 ? '工作区' : '下载'}</div>
             )}
             {section.map((item) => (
               <Tooltip key={item.path} title={collapsed ? item.label : undefined} placement="right">

@@ -1,1 +1,6 @@
-export { startSearch, nextSearchPage, prepareSearchNotes } from '@/shared/bridge';
+export {
+  startSearch,
+  nextSearchPage,
+  prepareSearchNotes,
+  getSearchCacheStats,
+} from '@/shared/bridge';

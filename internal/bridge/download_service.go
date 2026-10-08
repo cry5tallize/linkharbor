@@ -139,6 +139,11 @@ func (s *DownloadService) Resume(ctx context.Context, id string) (downloads.Task
 func (s *DownloadService) RetryFailed(ctx context.Context, id string) (downloads.Task, error) {
 	return s.Resume(ctx, id)
 }
+func (s *DownloadService) ApplyBatch(ctx context.Context, input downloads.BatchCommand) (downloads.BatchResult, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.BatchResult, error) {
+		return d.ApplyBatch(ctx, input)
+	})
+}
 func (s *DownloadService) GetActiveSnapshots(ctx context.Context) (downloads.ActiveSnapshot, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.ActiveSnapshot, error) {
 		return d.Active(ctx)

@@ -15,11 +15,11 @@ html {
   --ws-shadow: 0 4px 20px rgb(35 48 80 / 5%);
 }
 html[data-theme='dark'] {
-  --ws-surface: #191c23;
-  --ws-subtle: #20242d;
-  --ws-border: #2d3340;
-  --ws-text: #e7eaf2;
-  --ws-muted: #a0a8ba;
+  --ws-surface: #111113;
+  --ws-subtle: #19191c;
+  --ws-border: #29292c;
+  --ws-text: #ededf0;
+  --ws-muted: #a3a3af;
   --ws-primary: #91a2ff;
   --ws-primary-soft: #252e50;
   --ws-success: #73c9a2;

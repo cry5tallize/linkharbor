@@ -227,6 +227,56 @@
   text-align: center;
   font-size: 12px;
 }
+.search-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-border);
+}
+.search-pagination-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+.search-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.search-pagination-controls .ant-btn {
+  min-width: 104px;
+}
+.search-page-number {
+  width: 78px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-cache-details {
+  width: 330px;
+  max-width: calc(100vw - 48px);
+}
+.search-selection-bar {
+  scroll-margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .search-pagination {
+    flex-wrap: wrap;
+  }
+  .search-pagination-controls {
+    margin-left: auto;
+    gap: 8px;
+  }
+  .search-pagination-controls .ant-btn {
+    min-width: 88px;
+  }
+}
 .search-job-summary {
   display: flex;
   align-items: center;

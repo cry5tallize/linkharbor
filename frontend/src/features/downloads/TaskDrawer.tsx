@@ -1,22 +1,49 @@
+import { useState } from 'react';
 import {
   Alert,
+  App,
+  Button,
   Descriptions,
   Drawer,
   Empty,
-  Space,
   Skeleton,
-  Table,
   Tag,
   Tabs,
   Typography,
 } from 'antd';
-import { useQuery } from '@tanstack/react-query';
-import { ItemState, SkipReason } from '@/shared/contracts';
-import { getDownloadTask, getDownloadPreview, listDownloadItems } from './api';
+import {
+  EyeOutlined,
+  FileOutlined,
+  FolderOpenOutlined,
+  PauseOutlined,
+  CaretRightOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  DownloadState,
+  ItemState,
+  SkipReason,
+  MediaKind,
+  type DownloadTask,
+  type DownloadItem,
+  type TaskPreview,
+} from '@/shared/contracts';
+import {
+  getDownloadTask,
+  getDownloadPreview,
+  listDownloadItems,
+  openDownloadDirectory,
+  pauseDownload,
+  resumeDownload,
+  retryDownload,
+} from './api';
 import { states, itemLabels, mediaLabels } from './labels';
 import { useTaskProgress } from './progress-store';
 import { SavedMedia } from './SavedMedia';
 import { formatBytes, formatTime } from '@/features/notes/labels';
+import { AuthorLink } from '@/shared/components/AuthorLink';
+import { usePageFilters } from '@/shared/hooks/use-page-filters';
 
 function Contents({ id, fileID }: { id: string; fileID?: string }) {
   const detail = useQuery({
@@ -35,7 +62,25 @@ function Contents({ id, fileID }: { id: string; fileID?: string }) {
   });
   if (detail.isPending || items.isPending) return <Skeleton active paragraph={{ rows: 8 }} />;
   if (detail.isError || items.isError)
-    return <Alert type="error" title={detail.error?.message || items.error?.message} />;
+    return (
+      <Alert
+        type="error"
+        showIcon
+        title="无法加载任务"
+        description={detail.error?.message || items.error?.message}
+        action={
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              void detail.refetch();
+              void items.refetch();
+            }}
+          >
+            重试
+          </Button>
+        }
+      />
+    );
   return (
     <TaskContents
       task={detail.data}
@@ -45,35 +90,144 @@ function Contents({ id, fileID }: { id: string; fileID?: string }) {
     />
   );
 }
+
 function TaskContents({
   task: initialTask,
   items,
   preview,
   fileID,
 }: {
-  task: import('@/shared/contracts').DownloadTask;
-  items: import('@/shared/contracts').DownloadItem[];
-  preview?: import('@/shared/contracts').TaskPreview;
+  task: DownloadTask;
+  items: DownloadItem[];
+  preview?: TaskPreview;
   fileID?: string;
 }) {
   const task = useTaskProgress(initialTask);
+  const [tab, setTab] = useState('preview');
+  const { update } = usePageFilters();
+  const { message } = App.useApp();
+  const client = useQueryClient();
+  const command = useMutation({
+    mutationFn: (kind: 'pause' | 'resume' | 'retry') =>
+      ({ pause: pauseDownload, resume: resumeDownload, retry: retryDownload })[kind](task.id),
+    onSuccess: (current) => {
+      client.setQueryData(['download-task', task.id], current);
+      void client.invalidateQueries({ queryKey: ['downloads'] });
+      void client.invalidateQueries({ queryKey: ['download-items', task.id] });
+    },
+    onError: (error: Error) => void message.error(error.message),
+  });
+  const directory = useMutation({
+    mutationFn: () => openDownloadDirectory(task.id),
+    onError: (error: Error) => void message.error(error.message),
+  });
+  const pausable = [DownloadState.Queued, DownloadState.Running].includes(task.state);
+  const resumable = [DownloadState.Paused, DownloadState.Interrupted].includes(task.state);
+  const retryable = [DownloadState.Failed, DownloadState.Partial].includes(task.state);
+  const kind = pausable ? 'pause' : resumable ? 'resume' : 'retry';
+  const available = items.filter(
+    (item) =>
+      [ItemState.ItemSucceeded, ItemState.ItemSkipped].includes(item.state) &&
+      item.result.relative_path,
+  );
   return (
-    <>
-      <Typography.Title level={4}>{task.title || '无标题笔记'}</Typography.Title>
+    <div className="task-preview-content">
+      <header className="task-preview-heading">
+        <div>
+          <h2>{task.title || '无标题笔记'}</h2>
+          <AuthorLink
+            userID={task.author_id}
+            name={task.author_name || task.author_id}
+            accountID={task.account_id}
+          />
+        </div>
+        <Tag color={states[task.state]?.color}>{states[task.state]?.label}</Tag>
+      </header>
+      <div className="task-preview-summary">
+        <span>
+          {available.length} / {task.planned_items} 个文件已保存
+        </span>
+        <span>{formatBytes(task.completed_bytes)}</span>
+        {task.failed_items > 0 && (
+          <span className="task-preview-failure">{task.failed_items} 个未完成</span>
+        )}
+      </div>
+      {task.failure && (
+        <Alert
+          className="task-preview-alert"
+          type="warning"
+          showIcon
+          title={task.failure.message}
+        />
+      )}
       <Tabs
+        activeKey={tab}
+        onChange={setTab}
         destroyOnHidden
-        defaultActiveKey="preview"
         items={[
           {
             key: 'preview',
             label: '内容预览',
-            children: (
-              <SavedMedia
-                key={fileID || 'first'}
-                task={initialTask}
-                items={items}
-                initialFileID={fileID}
-              />
+            children: <SavedMedia task={task} items={items} initialFileID={fileID} />,
+          },
+          {
+            key: 'files',
+            label: `文件明细 ${items.length}`,
+            children: items.length ? (
+              <div className="task-file-list" aria-label="下载文件明细">
+                {items.map((item) => {
+                  const canPreview =
+                    available.some((file) => file.id === item.id) &&
+                    [
+                      MediaKind.MediaImage,
+                      MediaKind.MediaVideo,
+                      MediaKind.MediaMotion,
+                      MediaKind.MediaText,
+                    ].includes(item.kind);
+                  const name = (item.result.relative_path || item.relative_path)
+                    .split(/[\\/]/)
+                    .at(-1);
+                  return (
+                    <div className="task-file-row" key={item.id}>
+                      <FileOutlined aria-hidden="true" />
+                      <div className="task-file-identity">
+                        <strong title={name}>{name || mediaLabels[item.kind]}</strong>
+                        <small>
+                          {mediaLabels[item.kind]}
+                          {item.result.skip_reason === SkipReason.SkipHistory
+                            ? ' · 历史文件已验证'
+                            : item.result.skip_reason === SkipReason.SkipFileExists
+                              ? ' · 文件已存在，未验证资产'
+                              : ''}
+                        </small>
+                        {item.failure && (
+                          <span className="task-preview-failure">{item.failure.message}</span>
+                        )}
+                      </div>
+                      <span
+                        className={
+                          item.state === ItemState.ItemFailed ? 'task-preview-failure' : ''
+                        }
+                      >
+                        {itemLabels[item.state]}
+                      </span>
+                      <small>{formatBytes(item.result.bytes || item.expected_bytes)}</small>
+                      <Button
+                        type="text"
+                        icon={<EyeOutlined />}
+                        aria-label={'预览文件：' + item.id}
+                        disabled={!canPreview}
+                        onClick={() => {
+                          update({ file: item.id });
+                          setTab('preview');
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty description="暂无下载明细" />
             ),
           },
           {
@@ -81,21 +235,15 @@ function TaskContents({
             label: '任务信息',
             children: (
               <Descriptions
+                className="task-preview-info"
                 size="small"
-                column={2}
-                style={{ marginBottom: 24 }}
+                column={{ xs: 1, sm: 2 }}
                 items={[
-                  {
-                    key: 'state',
-                    label: '状态',
-                    children: (
-                      <Tag color={states[task.state]?.color}>{states[task.state]?.label}</Tag>
-                    ),
-                  },
-                  { key: 'author', label: '作者', children: task.author_name || '—' },
+                  { key: 'created', label: '创建时间', children: formatTime(task.created_at_ms) },
+                  { key: 'finished', label: '完成时间', children: formatTime(task.finished_at_ms) },
                   {
                     key: 'items',
-                    label: '内容',
+                    label: '文件结果',
                     children: `${task.successful_items} 成功 · ${task.skipped_items} 跳过 · ${task.failed_items} 失败`,
                   },
                   {
@@ -103,8 +251,6 @@ function TaskContents({
                     label: '已验证覆盖',
                     children: `${task.fulfilled_items} / ${task.planned_items} 项`,
                   },
-                  { key: 'created', label: '创建时间', children: formatTime(task.created_at_ms) },
-                  { key: 'finished', label: '完成时间', children: formatTime(task.finished_at_ms) },
                   {
                     key: 'network',
                     label: '实际传输',
@@ -117,15 +263,6 @@ function TaskContents({
                       preview?.active_millis != null
                         ? Math.ceil(preview.active_millis / 1000) + ' 秒（不含暂停与排队）'
                         : '未记录',
-                  },
-                  {
-                    key: 'average',
-                    label: '平均速度',
-                    children: preview?.active_millis
-                      ? formatBytes(
-                          Math.round(task.transferred_bytes / (preview.active_millis / 1000)),
-                        ) + '/s'
-                      : '未记录',
                   },
                   {
                     key: 'root',
@@ -141,98 +278,33 @@ function TaskContents({
               />
             ),
           },
-          {
-            key: 'files',
-            label: '文件明细',
-            children: (
-              <>
-                <Table
-                  size="small"
-                  rowKey="id"
-                  dataSource={items}
-                  pagination={items.length > 50 ? { pageSize: 50, showSizeChanger: false } : false}
-                  scroll={{ x: 800 }}
-                  columns={[
-                    { title: '#', dataIndex: 'sequence', width: 40 },
-                    {
-                      title: '内容',
-                      render: (_v: unknown, item) => (
-                        <Space orientation="vertical" size={0}>
-                          <Typography.Text>{mediaLabels[item.kind]}</Typography.Text>
-                          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                            {[
-                              item.representation.codec_group,
-                              item.representation.scene,
-                              item.representation.image_index &&
-                                `图片 ${item.representation.image_index}`,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </Typography.Text>
-                        </Space>
-                      ),
-                    },
-                    {
-                      title: '结果',
-                      render: (_v: unknown, item) => (
-                        <Space orientation="vertical" size={0}>
-                          <Tag
-                            color={
-                              item.state === ItemState.ItemSucceeded
-                                ? 'green'
-                                : item.state === ItemState.ItemFailed
-                                  ? 'red'
-                                  : undefined
-                            }
-                          >
-                            {itemLabels[item.state]}
-                          </Tag>
-                          {item.result.skip_reason === SkipReason.SkipHistory && (
-                            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                              历史文件已验证
-                            </Typography.Text>
-                          )}
-                          {item.result.skip_reason === SkipReason.SkipFileExists && (
-                            <Typography.Text type="warning" style={{ fontSize: 11 }}>
-                              文件已存在，未验证资产
-                            </Typography.Text>
-                          )}
-                          {item.failure && (
-                            <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                              {item.failure.message}
-                            </Typography.Text>
-                          )}
-                        </Space>
-                      ),
-                    },
-                    {
-                      title: '大小',
-                      render: (_v: unknown, item) =>
-                        formatBytes(item.result.bytes || item.expected_bytes),
-                    },
-                    { title: '尝试', dataIndex: 'attempts', width: 50 },
-                    {
-                      title: '文件',
-                      render: (_v: unknown, item) => (
-                        <Typography.Text
-                          style={{ fontSize: 12 }}
-                          ellipsis={{ tooltip: item.result.relative_path || item.relative_path }}
-                        >
-                          {(item.result.relative_path || item.relative_path).split(/[\\/]/).at(-1)}
-                        </Typography.Text>
-                      ),
-                    },
-                  ]}
-                />
-                {!items.length && <Empty description="暂无下载明细" />}
-              </>
-            ),
-          },
         ]}
       />
-    </>
+      <footer className="task-preview-footer">
+        <Button
+          icon={<FolderOpenOutlined />}
+          loading={directory.isPending}
+          onClick={() => directory.mutate()}
+        >
+          打开文件夹
+        </Button>
+        {(pausable || resumable || retryable) && (
+          <Button
+            type={pausable ? 'default' : 'primary'}
+            icon={
+              pausable ? <PauseOutlined /> : resumable ? <CaretRightOutlined /> : <ReloadOutlined />
+            }
+            loading={command.isPending}
+            onClick={() => command.mutate(kind)}
+          >
+            {pausable ? '暂停下载' : resumable ? '继续下载' : '重试未完成项'}
+          </Button>
+        )}
+      </footer>
+    </div>
   );
 }
+
 export function TaskDrawer({
   id,
   onClose,
@@ -243,7 +315,14 @@ export function TaskDrawer({
   fileID?: string;
 }) {
   return (
-    <Drawer title="笔记任务详情" open={id !== null} onClose={onClose} size={960} destroyOnHidden>
+    <Drawer
+      className="task-preview-drawer"
+      title="下载预览"
+      open={id !== null}
+      onClose={onClose}
+      size="min(1040px, 100vw)"
+      destroyOnHidden
+    >
       {id && <Contents key={id} id={id} fileID={fileID} />}
     </Drawer>
   );

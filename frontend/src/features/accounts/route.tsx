@@ -6,7 +6,6 @@ import {
   Dropdown,
   Form,
   Input,
-  Modal,
   Popover,
   Switch,
   Tooltip,
@@ -32,14 +31,12 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useNavigate, Link } from 'react-router';
+import { AppModal as Modal } from '@/shared/components/AppModal';
+import { confirmWithWindowGuard } from '@/shared/overlay-state';
+import { isUserID, userSpaceTarget } from '@/shared/navigation/user-space-target';
 import { AccountStatus, type Account } from '@/shared/contracts';
-import {
-  PageHeading,
-  FilterTabs,
-  WorkspaceEmpty,
-  WorkspaceSkeleton,
-} from '@/shared/components/Workspace';
+import { FilterTabs, WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import { formatTime } from '@/features/notes/labels';
@@ -173,7 +170,7 @@ export function Component() {
     setEditor(next);
   };
   const confirmDelete = (account: Account) =>
-    modal.confirm({
+    confirmWithWindowGuard(modal, {
       title: '删除“' + (account.nickname || account.name) + '”？',
       content: '本机登录凭证会清除，已保存的笔记和下载记录保留。',
       okText: '删除账号',
@@ -209,49 +206,42 @@ export function Component() {
   const defaultAccount = rows.find((account) => account.is_default);
   return (
     <div className="page workspace-page calm-page connections-page">
-      <PageHeading
-        title="账号管理"
-        description={
-          accounts.isPending
-            ? '管理用于解析的账号与登录状态。'
-            : rows.length
-              ? rows.length + ' 个账号 · ' + valid + ' 个可用'
-              : '添加账号，准备开始整理笔记。'
-        }
-        actions={
-          <>
-            <Popover
-              title="如何添加账号"
-              trigger="click"
-              placement="bottomRight"
-              content={
-                <div className="account-help-content">
-                  <p>在浏览器登录小红书，复制请求头中的 Cookie。</p>
-                  <p>添加后点击“校验”，即可同步头像、昵称和用户 ID。</p>
-                  <div>
-                    <LockOutlined />
-                    登录凭证加密保存在本机。
-                  </div>
+      <div className="content-toolbar">
+        <span className="library-result-count">
+          {accounts.isPending ? '读取账号…' : rows.length + ' 个账号 · ' + valid + ' 个可用'}
+        </span>
+        <div className="content-toolbar-actions">
+          <Popover
+            title="如何添加账号"
+            trigger="click"
+            placement="bottomRight"
+            content={
+              <div className="account-help-content">
+                <p>在浏览器登录小红书，复制请求头中的 Cookie。</p>
+                <p>添加后点击“校验”，即可同步头像、昵称和用户 ID。</p>
+                <div>
+                  <LockOutlined />
+                  登录凭证加密保存在本机。
                 </div>
-              }
-            >
-              <Button type="text" icon={<QuestionCircleOutlined />} aria-label="账号添加帮助" />
-            </Popover>
-            <Tooltip title="刷新账号">
-              <Button
-                type="text"
-                icon={<ReloadOutlined />}
-                aria-label="刷新账号"
-                loading={accounts.isFetching && !accounts.isPending}
-                onClick={() => void accounts.refetch()}
-              />
-            </Tooltip>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => open({ kind: 'create' })}>
-              添加账号
-            </Button>
-          </>
-        }
-      />
+              </div>
+            }
+          >
+            <Button type="text" icon={<QuestionCircleOutlined />} aria-label="账号添加帮助" />
+          </Popover>
+          <Tooltip title="刷新账号">
+            <Button
+              type="text"
+              icon={<ReloadOutlined />}
+              aria-label="刷新账号"
+              loading={accounts.isFetching && !accounts.isPending}
+              onClick={() => void accounts.refetch()}
+            />
+          </Tooltip>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open({ kind: 'create' })}>
+            添加账号
+          </Button>
+        </div>
+      </div>
       {accounts.isError && (
         <Alert
           className="workspace-alert"
@@ -398,9 +388,19 @@ export function Component() {
                   <div>
                     <span>用户 ID</span>
                     {account.user_id ? (
-                      <Typography.Text copyable={{ text: account.user_id }}>
-                        {account.user_id}
-                      </Typography.Text>
+                      <>
+                        <Typography.Text copyable={{ text: account.user_id }}>
+                          {account.user_id}
+                        </Typography.Text>
+                        {isUserID(account.user_id) && (
+                          <Link
+                            className="account-user-space-link"
+                            to={userSpaceTarget(account.user_id, account.id)}
+                          >
+                            查看我的空间
+                          </Link>
+                        )}
+                      </>
                     ) : (
                       <span>校验后获取</span>
                     )}

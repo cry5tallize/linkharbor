@@ -100,6 +100,7 @@ export function FilterTabs({
           key={item.value}
           className={`workspace-filter-tab${item.value === value ? ' is-active' : ''}`}
           aria-pressed={item.value === value}
+          aria-label={item.label}
           onClick={() => onChange(item.value)}
         >
           {item.label}

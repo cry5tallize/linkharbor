@@ -13,6 +13,10 @@ type SearchBackend interface {
 type SearchService struct{ backend SearchBackend }
 
 func NewSearchService(backend SearchBackend) *SearchService { return &SearchService{backend: backend} }
+func (s *SearchService) CacheStats(ctx context.Context) (result search.CacheMetrics, err error) {
+	err = s.backend.WithSearch(ctx, func(_ context.Context, service *search.Service) error { result = service.Stats(); return nil })
+	return
+}
 func (s *SearchService) Start(ctx context.Context, input search.Input) (result search.Page, err error) {
 	err = s.backend.WithSearch(ctx, func(ctx context.Context, service *search.Service) error {
 		var err error

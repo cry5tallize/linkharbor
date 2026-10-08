@@ -17,6 +17,20 @@ const (
 )
 
 type ParseState int8
+type LibrarySort int8
+
+const (
+	SortFetched   LibrarySort = 0
+	SortPublished LibrarySort = 1
+)
+
+type LibraryLiveFilter int8
+
+const (
+	LiveAny     LibraryLiveFilter = 0
+	LiveOnly    LibraryLiveFilter = 1
+	LiveExclude LibraryLiveFilter = 2
+)
 
 const (
 	ParseUnknown     ParseState = 0
@@ -83,6 +97,8 @@ type Summary struct {
 	ID                string `json:"id"`
 	AuthorID          string `json:"author_id"`
 	AuthorName        string `json:"author_name"`
+	AuthorAvatar      string `json:"author_avatar"`
+	AccountID         string `json:"account_id"`
 	Kind              Kind   `json:"kind"`
 	RawKind           string `json:"raw_kind"`
 	Title             string `json:"title"`
@@ -122,15 +138,35 @@ type Payload struct {
 	CredentialVersion int64
 }
 type ListInput struct {
-	Limit      int    `json:"limit"`
-	BeforeAtMS int64  `json:"before_at_ms"`
-	BeforeID   string `json:"before_id"`
+	Limit      int               `json:"limit"`
+	BeforeAtMS int64             `json:"before_at_ms"`
+	BeforeID   string            `json:"before_id"`
+	Search     string            `json:"search"`
+	AuthorID   string            `json:"author_id"`
+	Kind       Kind              `json:"kind"`
+	LiveFilter LibraryLiveFilter `json:"live_filter"`
+	Sort       LibrarySort       `json:"sort"`
 }
 type Page struct {
 	Items    []Summary `json:"items"`
 	HasMore  bool      `json:"has_more"`
 	NextAtMS int64     `json:"next_at_ms"`
 	NextID   string    `json:"next_id"`
+	Total    int64     `json:"total"`
+	Facets   Facets    `json:"facets"`
+}
+type Facets struct {
+	All    int64 `json:"all"`
+	Images int64 `json:"images"`
+	Videos int64 `json:"videos"`
+	Live   int64 `json:"live"`
+}
+type Selection struct {
+	NoteIDs []string `json:"note_ids"`
+}
+type Resolved struct {
+	Items      []Summary `json:"items"`
+	MissingIDs []string  `json:"missing_ids"`
 }
 
 func Project(detail Detail) Summary {
@@ -138,6 +174,7 @@ func Project(detail Detail) Summary {
 	s := Summary{ID: n.ID, AuthorID: n.User.ID, AuthorName: n.User.Nickname, RawKind: n.Type, Title: n.Title, Description: n.Description,
 		HasLivePhoto: n.HasLivePhoto, ImageCount: len(n.Images), PublishedAtMS: n.CreatedAtMS, ModifiedAtMS: n.UpdatedAtMS,
 		FetchedAtMS: detail.Snapshot.FetchedAtMS, SnapshotID: detail.Snapshot.ID}
+	s.AuthorAvatar, s.AccountID = n.User.AvatarURL, detail.Snapshot.AccountID
 	switch n.Type {
 	case "normal":
 		s.Kind = KindImage

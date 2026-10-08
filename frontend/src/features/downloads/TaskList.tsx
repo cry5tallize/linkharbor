@@ -1,311 +1,121 @@
-﻿import { useState, type ReactNode } from 'react';
-import { Alert, App, Button, Dropdown, Input, Popover, Progress, Select, Tag, Tooltip } from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
+  Alert,
+  App,
+  Button,
+  Checkbox,
+  Dropdown,
+  Input,
+  Pagination,
+  Popover,
+  Segmented,
+  Select,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antd';
+import {
+  AppstoreOutlined,
+  CaretRightOutlined,
+  CheckSquareOutlined,
+  CloseOutlined,
   DownloadOutlined,
   FileTextOutlined,
   FilterOutlined,
   FolderOpenOutlined,
-  HistoryOutlined,
   MoreOutlined,
   PauseOutlined,
-  CaretRightOutlined,
   ReloadOutlined,
   SearchOutlined,
   StopOutlined,
-  PlayCircleOutlined,
-  EyeOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons';
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import {
   DownloadState,
-  MediaKind,
+  DownloadGroup,
+  DownloadBatchAction,
   type DownloadTask,
   type DownloadListInput,
 } from '@/shared/contracts';
-import { NoteCover } from '@/shared/components/NoteCover';
+import { confirmWithWindowGuard } from '@/shared/overlay-state';
 import { useDebounced } from '@/shared/hooks/use-debounced';
-import {
-  PageHeading,
-  FilterTabs,
-  WorkspaceEmpty,
-  WorkspaceSkeleton,
-} from '@/shared/components/Workspace';
+import { WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import {
   listDownloadTasks,
-  queryDownloadHistory,
+  applyDownloadCommand,
   pauseDownload,
   resumeDownload,
   cancelDownload,
   retryDownload,
   openDownloadDirectory,
-  downloadMediaURL,
 } from './api';
 import { states } from './labels';
 import {
   useDownloadConnection,
   useDownloadStructure,
-  useTaskProgress,
-  useTaskSpeed,
   progressStore,
   overlayProgress,
   isActiveDownload,
+  isOngoingDownload,
+  isFinishedDownload,
 } from './progress-store';
-import { formatBytes, formatTime } from '@/features/notes/labels';
 import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
 import { DownloadMetrics } from './DownloadMetrics';
-import { LocalVideoCover } from './LocalVideoCover';
+import { DownloadTaskCard } from './DownloadTaskCard';
+import {
+  taskViewState,
+  saveTaskView,
+  taskPage,
+  rememberTaskPage,
+  type TaskLayout,
+} from './task-view-state';
 
-const taskTime = (task: DownloadTask) =>
-  task.finished_at_ms || task.started_at_ms || task.created_at_ms;
-const dateLabel = (time: number) => {
-  const date = new Date(time);
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return '今天';
-  if (date.toDateString() === yesterday.toDateString()) return '昨天';
-  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+const groupNames: Record<string, DownloadGroup> = {
+  all: DownloadGroup.GroupAll,
+  pending: DownloadGroup.GroupPending,
+  active: DownloadGroup.GroupActive,
+  paused: DownloadGroup.GroupPaused,
+  attention: DownloadGroup.GroupAttention,
+  ongoing: DownloadGroup.GroupOngoing,
+  finished: DownloadGroup.GroupFinished,
 };
+const groupLabels: Record<string, string> = {
+  pending: '待处理',
+  active: '正在传输',
+  paused: '暂停',
+  attention: '需处理',
+};
+const commandKinds = [
+  DownloadBatchAction.ActionPause,
+  DownloadBatchAction.ActionResume,
+  DownloadBatchAction.ActionRetry,
+];
+const eligibleFor = (task: DownloadTask, kind: DownloadBatchAction) =>
+  kind === DownloadBatchAction.ActionPause
+    ? [DownloadState.Queued, DownloadState.Running].includes(task.state)
+    : kind === DownloadBatchAction.ActionResume
+      ? [DownloadState.Paused, DownloadState.Interrupted].includes(task.state)
+      : [DownloadState.Failed, DownloadState.Partial].includes(task.state);
+const commandLabel = (kind: DownloadBatchAction) =>
+  kind === DownloadBatchAction.ActionPause
+    ? '暂停'
+    : kind === DownloadBatchAction.ActionResume
+      ? '恢复'
+      : '重试';
+const commandIcon = (kind: DownloadBatchAction) =>
+  kind === DownloadBatchAction.ActionPause ? (
+    <PauseOutlined />
+  ) : kind === DownloadBatchAction.ActionResume ? (
+    <CaretRightOutlined />
+  ) : (
+    <ReloadOutlined />
+  );
 
-function TaskRecord({
-  task: initialTask,
-  history,
-  onOpen,
-  actions,
-}: {
-  task: DownloadTask;
-  history: boolean;
-  onOpen: (fileID?: string) => void;
-  actions: ReactNode;
-}) {
-  const task = useTaskProgress(initialTask);
-  const speed = useTaskSpeed(task.id);
-  const preview = initialTask.preview;
-  const image = preview?.files?.find((file) => file.kind === MediaKind.MediaImage);
-  const video = preview?.files?.find(
-    (file) => file.kind === MediaKind.MediaVideo || file.kind === MediaKind.MediaMotion,
-  );
-  const contentSummary = preview
-    ? [
-        [preview.images, '张图片'],
-        [preview.videos, '个视频'],
-        [preview.motions, '段实况'],
-        [preview.texts, '份正文'],
-      ]
-        .filter(([count]) => Number(count) > 0)
-        .map(([count, label]) => count + ' ' + label)
-        .join(' · ')
-    : '';
-  const eta = runningETA(task, speed);
-  const running = task.state === DownloadState.Running;
-  const failed = [DownloadState.Failed, DownloadState.Partial, DownloadState.Interrupted].includes(
-    task.state,
-  );
-  const completed = task.state === DownloadState.Succeeded;
-  const done = task.successful_items + task.skipped_items;
-  const fraction =
-    running && task.current_total ? Math.min(task.current_bytes / task.current_total, 0.99) : 0;
-  const percent = task.planned_items
-    ? Math.min(100, ((done + fraction) / task.planned_items) * 100)
-    : 0;
-  const tone = failed ? 'danger' : completed ? 'success' : running ? 'primary' : 'neutral';
-  return (
-    <article className={'transfer-row ' + (history ? 'archive-row' : 'queue-row')}>
-      <button
-        type="button"
-        className="transfer-cover"
-        aria-label={'预览下载内容：' + (task.title || task.note_id)}
-        onClick={() => onOpen()}
-      >
-        {!image && video ? (
-          <LocalVideoCover
-            taskID={task.id}
-            fileID={video.id}
-            coverURL={preview?.cover_url || ''}
-            title={task.title}
-          />
-        ) : (
-          <NoteCover
-            src={image ? downloadMediaURL(task.id, image.id, true) : preview?.cover_url || ''}
-            title={task.title}
-          />
-        )}
-        <span className={'transfer-cover-status tone-' + tone}>
-          {failed ? (
-            <CloseCircleOutlined />
-          ) : completed ? (
-            <CheckCircleOutlined />
-          ) : (
-            <DownloadOutlined />
-          )}
-        </span>
-      </button>
-      <div className="transfer-identity">
-        <button
-          type="button"
-          className="workspace-title-button"
-          title={task.title || undefined}
-          onClick={() => onOpen()}
-        >
-          {task.title || '无标题笔记'}
-        </button>
-        <div className="transfer-meta">
-          <span>{task.author_name || task.author_id || '未知作者'}</span>
-          {history ? (
-            <>
-              <time title={formatTime(taskTime(task))}>
-                {new Date(taskTime(task)).toLocaleTimeString('zh-CN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </time>
-              <span className="sr-only">{states[task.state]?.label}</span>
-            </>
-          ) : (
-            <span className={'transfer-status status-' + tone}>
-              <i />
-              {states[task.state]?.label || '未知'}
-            </span>
-          )}
-        </div>
-        {failed && (
-          <p className="transfer-error" title={task.failure?.message || undefined}>
-            {task.failure?.message ||
-              (task.state === DownloadState.Interrupted
-                ? '下载已中断，可以继续'
-                : task.failed_items + ' 个文件未完成')}
-          </p>
-        )}
-        {contentSummary && (
-          <p className="transfer-content-summary">
-            {contentSummary}
-            {!!preview?.reused && ' · ' + preview.reused + ' 项历史复用'}
-          </p>
-        )}
-        {history && !!preview?.files?.length && (
-          <div className="transfer-thumbnails">
-            {preview.files.map((file) => (
-              <Tooltip
-                title={
-                  file.kind === MediaKind.MediaImage
-                    ? '查看图片'
-                    : file.kind === MediaKind.MediaMotion
-                      ? '播放实况'
-                      : '播放视频'
-                }
-                key={file.id}
-              >
-                <button
-                  type="button"
-                  aria-label={'预览文件：' + file.id}
-                  onClick={() => onOpen(file.id)}
-                >
-                  {file.kind === MediaKind.MediaImage ? (
-                    <img
-                      src={downloadMediaURL(task.id, file.id, true)}
-                      alt="已保存图片"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <PlayCircleOutlined />
-                  )}
-                </button>
-              </Tooltip>
-            ))}
-            {preview.images + preview.videos + preview.motions > preview.files.length && (
-              <small>
-                +{preview.images + preview.videos + preview.motions - preview.files.length}
-              </small>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="transfer-summary">
-        {history || completed ? (
-          <>
-            <span className={failed ? 'transfer-result-failed' : ''}>
-              {history && !completed
-                ? states[task.state]?.label
-                : formatBytes(task.completed_bytes)}
-            </span>
-            <small>
-              {done} 个文件{task.failed_items > 0 ? ' · ' + task.failed_items + ' 个未完成' : ''}
-            </small>
-            {history && preview?.active_millis != null && preview.active_millis > 0 && (
-              <small title="排除排队和暂停，包含下载等待与重试">
-                {formatDuration(preview.active_millis)} · 平均{' '}
-                {formatBytes(Math.round(task.transferred_bytes / (preview.active_millis / 1000)))}/s
-              </small>
-            )}
-          </>
-        ) : failed ? (
-          <>
-            <span>等待处理</span>
-            <small>
-              {done} / {task.planned_items} 个文件
-            </small>
-          </>
-        ) : task.state === DownloadState.Canceled ? (
-          <span className="workspace-muted">已取消</span>
-        ) : (
-          <>
-            <div className="transfer-progress-caption">
-              <span>
-                {done} / {task.planned_items} 个文件
-              </span>
-              <span>{task.planned_items ? Math.round(percent) + '%' : '—'}</span>
-            </div>
-            <Tooltip
-              title={
-                running
-                  ? '当前文件：' +
-                    formatBytes(task.current_bytes) +
-                    ' / ' +
-                    formatBytes(task.current_total)
-                  : undefined
-              }
-            >
-              <Progress
-                percent={percent}
-                size="small"
-                showInfo={false}
-                status={running ? 'active' : 'normal'}
-              />
-            </Tooltip>
-            {running && (
-              <small className="transfer-speed">
-                {formatBytes(Math.round(speed))}/s{eta ? ' · 当前文件剩余 ' + eta : ''}
-              </small>
-            )}
-          </>
-        )}
-      </div>
-      <div className="transfer-actions">{actions}</div>
-    </article>
-  );
-}
-function formatDuration(milliseconds: number) {
-  const seconds = Math.max(1, Math.ceil(milliseconds / 1000));
-  return seconds < 60
-    ? seconds + ' 秒'
-    : Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒';
-}
-function runningETA(task: DownloadTask, speed: number) {
-  return task.state === DownloadState.Running && task.current_total && speed > 0
-    ? formatDuration((Math.max(0, task.current_total - task.current_bytes) / speed) * 1000)
-    : '';
-}
-
-export function TaskList({ history = false }: { history?: boolean }) {
+export function TaskList() {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -316,69 +126,170 @@ export function TaskList({ history = false }: { history?: boolean }) {
   const state = (
     Object.prototype.hasOwnProperty.call(states, stateParam) ? stateParam : DownloadState.Unknown
   ) as DownloadState;
+  const groupName = params.get('group') || 'all';
+  const group = groupNames[groupName] ?? DownloadGroup.GroupAll;
+  const tab =
+    state !== DownloadState.Unknown
+      ? isFinishedDownload(state)
+        ? 'finished'
+        : 'ongoing'
+      : group === DownloadGroup.GroupFinished
+        ? 'finished'
+        : [
+              DownloadGroup.GroupOngoing,
+              DownloadGroup.GroupActive,
+              DownloadGroup.GroupPaused,
+            ].includes(group)
+          ? 'ongoing'
+          : 'all';
+  const [selecting, setSelecting] = useState(() => taskViewState('downloads').selecting);
+  const [selectedIDs, setSelectedIDs] = useState(
+    () => new Map(taskViewState('downloads').selected),
+  );
+  const [lastLayout, setLastLayout] = useState(() => taskViewState('downloads').layout);
+  const layout = ['list', 'grid'].includes(params.get('view') || '')
+    ? (params.get('view') as TaskLayout)
+    : lastLayout;
   const noteID = params.get('note') || '';
+  const authorID = params.get('author') || '';
   const search = params.get('q') || '';
   const settledSearch = useDebounced(search.trim());
   const batchID = params.get('batch') || '';
   const period = ['7', '30'].includes(params.get('period') || '') ? params.get('period')! : 'all';
-  const [detailID, setDetailID] = useState<string | null>(params.get('task'));
-  const [fileID, setFileID] = useState<string>();
-  const [redownload, setRedownload] = useState<DownloadTask | null>(null);
   const periodDays = period === '7' ? 7 : period === '30' ? 30 : 0;
-  const cutoff =
-    history && periodDays ? new Date().setHours(0, 0, 0, 0) - (periodDays - 1) * 86400000 : 0;
-  const query = useInfiniteQuery({
-    queryKey: [
-      history ? 'download-history' : 'downloads',
-      state,
-      noteID,
-      settledSearch,
-      cutoff,
-      batchID,
-    ],
+  const rangeStart = new Date();
+  rangeStart.setHours(0, 0, 0, 0);
+  if (periodDays) rangeStart.setDate(rangeStart.getDate() - (periodDays - 1));
+  const cutoff = params.get('since')
+    ? Math.max(0, Number(params.get('since')) || 0)
+    : periodDays
+      ? rangeStart.getTime()
+      : 0;
+  const until = Math.max(0, Number(params.get('until')) || 0);
+  const [redownload, setRedownload] = useState<DownloadTask | null>(null);
+  const [pendingActions, setPendingActions] = useState(new Set<string>());
+  const [pendingDirectories, setPendingDirectories] = useState(new Set<string>());
+  const [pageSize, setPageSize] = useState(() => taskViewState('downloads').pageSize);
+  const scopeFor = (size: number) =>
+    JSON.stringify([state, noteID, settledSearch, cutoff, batchID, group, until, authorID, size]);
+  const scope = scopeFor(pageSize);
+  const [pageChoice, setPageChoice] = useState<{ scope: string; page: number; fresh?: boolean }>(
+    () => ({ scope, page: taskPage(scope) }),
+  );
+  const currentPage = pageChoice.scope === scope ? pageChoice.page : taskPage(scope);
+  const activeScope = useRef(scope);
+  const pageRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    activeScope.current = scope;
+  }, [scope]);
+  const input: DownloadListInput = {
+    limit: pageSize,
+    page: currentPage,
+    before_at_ms: 0,
+    before_id: '',
+    state,
+    group,
+    note_id: noteID,
+    author_id: authorID,
+    search: settledSearch,
+    since_ms: cutoff,
+    until_ms: until,
+    batch_id: batchID,
+  };
+  const query = useQuery({
+    queryKey: ['downloads', scope, currentPage],
     placeholderData: keepPreviousData,
-    staleTime: 0,
-    initialPageParam: {
-      limit: 50,
-      before_at_ms: 0,
-      before_id: '',
-      state,
-      note_id: noteID,
-      author_id: '',
-      search: settledSearch,
-      since_ms: cutoff,
-      batch_id: batchID,
-    } as DownloadListInput,
-    queryFn: ({ pageParam, signal }) =>
-      (history ? queryDownloadHistory : listDownloadTasks)(pageParam, signal),
-    getNextPageParam: (page) =>
-      page.has_more
-        ? {
-            limit: 50,
-            before_at_ms: page.next_at_ms,
-            before_id: page.next_id,
-            state,
-            note_id: noteID,
-            author_id: '',
-            search: settledSearch,
-            since_ms: cutoff,
-            batch_id: batchID,
-          }
-        : undefined,
+    staleTime: pageChoice.scope === scope && pageChoice.fresh ? 0 : 30000,
+    queryFn: ({ signal }) => listDownloadTasks(input, signal),
     refetchInterval: connected
       ? false
-      : (q) =>
-          q.state.data?.pages.some((page) =>
-            page.items?.some((task) => isActiveDownload(task.state)),
-          )
-            ? 2000
-            : false,
+      : (q) => (q.state.data?.items?.some((task) => isActiveDownload(task.state)) ? 2000 : false),
   });
+  const totalPages = Math.max(1, Math.ceil((query.data?.total || 0) / pageSize));
+  // A live refresh can remove the last page while the user is viewing it.
+  if (query.data && !query.isPlaceholderData && !query.isError && currentPage > totalPages) {
+    rememberTaskPage(scope, totalPages);
+    setPageChoice({ scope, page: totalPages, fresh: true });
+  }
+  const pager = useMutation({
+    mutationFn: (target: {
+      scope: string;
+      fromScope: string;
+      page: number;
+      size: number;
+      input: DownloadListInput;
+    }) =>
+      client.fetchQuery({
+        queryKey: ['downloads', target.scope, target.page],
+        queryFn: ({ signal }) => listDownloadTasks(target.input, signal),
+        staleTime: 30000,
+        retry: false,
+      }),
+    onSuccess: (_result, target) => {
+      if (activeScope.current !== target.fromScope) return;
+      rememberTaskPage(target.scope, target.page);
+      setPageSize(target.size);
+      setPageChoice({ scope: target.scope, page: target.page });
+      const content = pageRoot.current?.querySelector<HTMLElement>('.download-task-content');
+      if (content) content.scrollTop = 0;
+    },
+    retry: false,
+  });
+  const changePage = (number: number, size: number) => {
+    const nextPage = size === pageSize ? number : 1;
+    if (nextPage === currentPage && size === pageSize) return;
+    pager.mutate({
+      scope: scopeFor(size),
+      fromScope: scope,
+      page: nextPage,
+      size,
+      input: { ...input, limit: size, page: nextPage },
+    });
+  };
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['downloads'] });
-    void client.invalidateQueries({ queryKey: ['download-history'] });
   };
+  const selectionSnapshots = useMemo(() => {
+    if (!query.data || query.isPlaceholderData) return selectedIDs;
+    const current = new Map((query.data.items ?? []).map((task) => [task.id, task]));
+    return new Map([...selectedIDs].map(([id, task]) => [id, current.get(id) ?? task]));
+  }, [query.data, query.isPlaceholderData, selectedIDs]);
+  useEffect(
+    () => saveTaskView('downloads', selecting, selectionSnapshots, layout, pageSize),
+    [selecting, selectionSnapshots, layout, pageSize],
+  );
+  const batch = useMutation({
+    mutationFn: ({
+      action,
+      ids,
+      requestID,
+    }: {
+      action: DownloadBatchAction;
+      ids: string[];
+      requestID: string;
+    }) => applyDownloadCommand({ request_id: requestID, action, task_ids: ids }),
+    onSuccess: (result) => {
+      setSelectedIDs((previous) => {
+        const next = new Map(previous);
+        for (const item of result.items || []) if (!item.error) next.delete(item.id);
+        return next;
+      });
+      refresh();
+      const succeeded = (result.items || []).filter((item) => !item.error).length;
+      if (succeeded) void message.success(succeeded + ' 条任务操作完成');
+    },
+    onError: (error: Error) => void message.error(error.message),
+    retry: false,
+  });
   const action = useMutation({
+    onMutate: ({ id }: { id: string; kind: 'pause' | 'resume' | 'cancel' | 'retry' }) =>
+      setPendingActions((previous) => new Set(previous).add(id)),
+    onSettled: (_data, _error, { id }) =>
+      setPendingActions((previous) => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      }),
     mutationFn: ({ id, kind }: { id: string; kind: 'pause' | 'resume' | 'cancel' | 'retry' }) =>
       ({
         pause: pauseDownload,
@@ -387,92 +298,87 @@ export function TaskList({ history = false }: { history?: boolean }) {
         retry: retryDownload,
       })[kind](id),
     onSuccess: refresh,
-    onError: (e: Error) => {
-      void message.error(e.message);
-    },
+    onError: (error: Error) => void message.error(error.message),
   });
   const open = useMutation({
+    onMutate: (id: string) => setPendingDirectories((previous) => new Set(previous).add(id)),
+    onSettled: (_data, _error, id) =>
+      setPendingDirectories((previous) => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      }),
     mutationFn: openDownloadDirectory,
-    onError: (e: Error) => {
-      void message.error(e.message);
-    },
+    onError: (error: Error) => void message.error(error.message),
   });
   const rows =
-    query.data?.pages
-      .flatMap((page) => page.items ?? [])
-      .map((task) => ({
-        ...overlayProgress(task, progressStore.snapshot().tasks),
-        preview: task.preview,
-      })) ?? [];
-  const filtered = rows.filter(
-    (task) => query.isPlaceholderData || state === DownloadState.Unknown || task.state === state,
-  );
-  const groups = new Map<string, DownloadTask[]>();
-  if (history)
-    for (const task of [...filtered].sort((a, b) => taskTime(b) - taskTime(a))) {
-      const day = dateLabel(taskTime(task));
-      const group = groups.get(day);
-      if (group) group.push(task);
-      else groups.set(day, [task]);
-    }
-  const cancel = (task: DownloadTask) =>
-    modal.confirm({
-      title: '取消这条笔记的下载？',
-      content: '已下载的文件会保留。',
-      okText: '取消下载',
-      okButtonProps: { danger: true },
-      cancelText: '继续下载',
-      onOk: () => action.mutateAsync({ id: task.id, kind: 'cancel' }),
-    });
+    query.data?.items?.map((task) => ({
+      ...overlayProgress(task, progressStore.snapshot().tasks),
+      preview: task.preview,
+    })) ?? [];
+  const filtered = rows.filter((task) => {
+    if (query.isPlaceholderData) return true;
+    if (state !== DownloadState.Unknown) return task.state === state;
+    if (group === DownloadGroup.GroupAll) return true;
+    if (group === DownloadGroup.GroupFinished) return isFinishedDownload(task.state);
+    if (group === DownloadGroup.GroupOngoing) return isOngoingDownload(task.state);
+    if (group === DownloadGroup.GroupActive) return isActiveDownload(task.state);
+    if (group === DownloadGroup.GroupPaused) return task.state === DownloadState.Paused;
+    const attention = [
+      DownloadState.Failed,
+      DownloadState.Partial,
+      DownloadState.Interrupted,
+    ].includes(task.state);
+    return group === DownloadGroup.GroupAttention
+      ? attention
+      : attention || isActiveDownload(task.state) || task.state === DownloadState.Paused;
+  });
+  const selectable = filtered.filter((task) => !pendingActions.has(task.id));
+  const selectedVisible = selectable.filter((task) => selectedIDs.has(task.id)).length;
+  const hiddenSelection = [...selectedIDs.keys()].filter(
+    (id) => !filtered.some((task) => task.id === id),
+  ).length;
+  const featuredID = filtered.find((task) => task.state === DownloadState.Running)?.id;
   const renderTask = (task: DownloadTask) => {
     const failed = [DownloadState.Failed, DownloadState.Partial].includes(task.state);
     const pausable = [DownloadState.Queued, DownloadState.Running].includes(task.state);
     const resumable = [DownloadState.Paused, DownloadState.Interrupted].includes(task.state);
-    const cancellable = [
-      DownloadState.Queued,
-      DownloadState.Running,
-      DownloadState.Paused,
-      DownloadState.Interrupted,
-    ].includes(task.state);
-    const busy = action.isPending && action.variables?.id === task.id;
+    const cancellable = pausable || resumable;
+    const busy =
+      pendingActions.has(task.id) ||
+      query.isPlaceholderData ||
+      (batch.isPending && !!batch.variables?.ids.includes(task.id));
     return (
-      <TaskRecord
+      <DownloadTaskCard
         key={task.id}
         task={task}
-        history={history}
-        onOpen={(fileID) => {
-          setFileID(fileID);
-          setDetailID(task.id);
-        }}
+        featured={layout === 'grid' && task.id === featuredID}
+        selected={selecting && selectedIDs.has(task.id)}
+        onOpen={(fileID) => update({ task: task.id, file: fileID })}
+        selection={
+          selecting && (
+            <Checkbox
+              aria-label={'选择下载任务：' + (task.title || task.note_id)}
+              checked={selectedIDs.has(task.id)}
+              disabled={busy || (selectedIDs.size >= 200 && !selectedIDs.has(task.id))}
+              onChange={(event) =>
+                setSelectedIDs((previous) => {
+                  const next = new Map(previous);
+                  if (event.target.checked) next.set(task.id, task);
+                  else next.delete(task.id);
+                  return next;
+                })
+              }
+            />
+          )
+        }
         actions={
           <>
-            {history ? (
-              <>
-                <Tooltip title="预览已保存内容">
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<EyeOutlined />}
-                    aria-label={'查看下载内容：' + (task.title || task.note_id)}
-                    onClick={() => setDetailID(task.id)}
-                  />
-                </Tooltip>
-                <Button
-                  size="small"
-                  icon={<FolderOpenOutlined />}
-                  aria-label={'打开笔记目录：' + (task.title || task.note_id)}
-                  loading={open.isPending && open.variables === task.id}
-                  disabled={open.isPending}
-                  onClick={() => open.mutate(task.id)}
-                >
-                  打开文件夹
-                </Button>
-              </>
-            ) : pausable ? (
+            {pausable ? (
               <Button
                 size="small"
                 icon={<PauseOutlined />}
-                disabled={action.isPending}
+                disabled={busy}
                 loading={busy}
                 onClick={() => action.mutate({ id: task.id, kind: 'pause' })}
               >
@@ -483,7 +389,7 @@ export function TaskList({ history = false }: { history?: boolean }) {
                 size="small"
                 type="primary"
                 icon={<CaretRightOutlined />}
-                disabled={action.isPending}
+                disabled={busy}
                 loading={busy}
                 onClick={() => action.mutate({ id: task.id, kind: 'resume' })}
               >
@@ -493,7 +399,7 @@ export function TaskList({ history = false }: { history?: boolean }) {
               <Button
                 size="small"
                 icon={<ReloadOutlined />}
-                disabled={action.isPending}
+                disabled={busy}
                 loading={busy}
                 onClick={() => action.mutate({ id: task.id, kind: 'retry' })}
               >
@@ -506,8 +412,8 @@ export function TaskList({ history = false }: { history?: boolean }) {
                   size="small"
                   icon={<FolderOpenOutlined />}
                   aria-label={'打开笔记目录：' + (task.title || task.note_id)}
-                  loading={open.isPending && open.variables === task.id}
-                  disabled={open.isPending}
+                  loading={pendingDirectories.has(task.id)}
+                  disabled={pendingDirectories.has(task.id)}
                   onClick={() => open.mutate(task.id)}
                 />
               </Tooltip>
@@ -518,18 +424,8 @@ export function TaskList({ history = false }: { history?: boolean }) {
                 items: [
                   { key: 'detail', label: '查看详情', icon: <FileTextOutlined /> },
                   { key: 'note', label: '查看笔记', icon: <FileTextOutlined /> },
-                  ...(history
+                  ...(isFinishedDownload(task.state)
                     ? [{ key: 'redownload', label: '重新下载', icon: <DownloadOutlined /> }]
-                    : []),
-                  ...(history && failed
-                    ? [
-                        {
-                          key: 'retry',
-                          label: '重试未完成项',
-                          icon: <ReloadOutlined />,
-                          disabled: action.isPending,
-                        },
-                      ]
                     : []),
                   ...(cancellable
                     ? [
@@ -539,18 +435,25 @@ export function TaskList({ history = false }: { history?: boolean }) {
                           label: '取消下载',
                           icon: <StopOutlined />,
                           danger: true,
-                          disabled: action.isPending,
+                          disabled: busy,
                         },
                       ]
                     : []),
                 ],
                 onClick: ({ key }) => {
-                  if (key === 'detail') setDetailID(task.id);
+                  if (key === 'detail') update({ task: task.id, file: undefined });
                   if (key === 'note')
                     void navigate('/notes/' + task.note_id + '?snapshot=' + task.snapshot_id);
                   if (key === 'redownload') setRedownload(task);
-                  if (key === 'retry') action.mutate({ id: task.id, kind: 'retry' });
-                  if (key === 'cancel') cancel(task);
+                  if (key === 'cancel')
+                    confirmWithWindowGuard(modal, {
+                      title: '取消这条笔记的下载？',
+                      content: '已下载的文件会保留。',
+                      okText: '取消下载',
+                      okButtonProps: { danger: true },
+                      cancelText: '继续下载',
+                      onOk: () => action.mutateAsync({ id: task.id, kind: 'cancel' }),
+                    });
                 },
               }}
             >
@@ -566,6 +469,19 @@ export function TaskList({ history = false }: { history?: boolean }) {
       />
     );
   };
+  const legacyGroup =
+    group !== DownloadGroup.GroupAll &&
+    group !== DownloadGroup.GroupOngoing &&
+    group !== DownloadGroup.GroupFinished;
+  const extraFilters =
+    state !== DownloadState.Unknown ||
+    !!noteID ||
+    !!search ||
+    !!batchID ||
+    !!authorID ||
+    !!cutoff ||
+    !!until ||
+    legacyGroup;
   const clearFilters = () =>
     update({
       state: undefined,
@@ -573,221 +489,411 @@ export function TaskList({ history = false }: { history?: boolean }) {
       q: undefined,
       period: undefined,
       batch: undefined,
+      group: undefined,
+      author: undefined,
+      since: undefined,
+      until: undefined,
     });
-  const hasFilters =
-    state !== DownloadState.Unknown ||
-    !!noteID ||
-    !!search ||
-    !!batchID ||
-    (history && !!periodDays);
-  const quickStates = history
-    ? [DownloadState.Unknown, DownloadState.Succeeded, DownloadState.Failed]
-    : [
-        DownloadState.Unknown,
-        DownloadState.Running,
-        DownloadState.Paused,
-        DownloadState.Failed,
-        DownloadState.Succeeded,
-      ];
-  const advanced =
-    !!noteID || !!batchID || (history && !!periodDays) || !quickStates.includes(state);
+  const counts = query.isPlaceholderData ? undefined : query.data?.facets;
   return (
-    <div
-      className={'page workspace-page calm-page ' + (history ? 'history-page' : 'downloads-page')}
-    >
-      <PageHeading
-        title={history ? '下载历史' : '下载任务'}
-        actions={
-          <>
+    <div ref={pageRoot} className="page workspace-page calm-page downloads-page">
+      <div className="download-controls">
+        <div className="content-toolbar task-content-toolbar">
+          <div className="content-toolbar-actions">
+            <Segmented
+              className="download-view-switch"
+              aria-label="下载任务视图"
+              value={layout}
+              options={[
+                {
+                  value: 'list',
+                  label: (
+                    <>
+                      <UnorderedListOutlined aria-hidden="true" />
+                      <span className="sr-only">列表视图</span>
+                    </>
+                  ),
+                  tooltip: '列表视图',
+                },
+                {
+                  value: 'grid',
+                  label: (
+                    <>
+                      <AppstoreOutlined aria-hidden="true" />
+                      <span className="sr-only">网格视图</span>
+                    </>
+                  ),
+                  tooltip: '网格视图',
+                },
+              ]}
+              onChange={(value) => {
+                setLastLayout(value as TaskLayout);
+                update({ view: value });
+              }}
+            />
+            <Button
+              className={'download-select-toggle' + (selecting ? ' is-selecting' : '')}
+              type={selecting ? 'primary' : 'default'}
+              icon={selecting ? <CloseOutlined /> : <CheckSquareOutlined />}
+              aria-label="批量操作下载任务"
+              aria-pressed={selecting}
+              disabled={batch.isPending}
+              onClick={() => {
+                setSelecting(!selecting);
+                if (selecting) setSelectedIDs(new Map());
+              }}
+            >
+              {selecting ? '取消选择' : '选择任务'}
+              {selecting && selectedIDs.size > 0 && (
+                <span className="download-selection-count">{selectedIDs.size}</span>
+              )}
+            </Button>
             <Tooltip title="刷新">
               <Button
                 type="text"
                 icon={<ReloadOutlined />}
                 aria-label="刷新下载记录"
-                loading={query.isFetching && !query.isPending && !query.isFetchingNextPage}
-                onClick={() => void query.refetch()}
+                loading={query.isFetching && !query.isPending}
+                disabled={pager.isPending}
+                onClick={() => void client.invalidateQueries({ queryKey: ['downloads', scope] })}
               />
             </Tooltip>
-            <Button
-              type={history ? 'default' : 'primary'}
-              icon={<DownloadOutlined />}
-              onClick={() => void navigate(history ? '/downloads' : '/notes')}
+          </div>
+        </div>
+        {selecting && (
+          <div className="selection-toolbar" aria-label="批量任务操作">
+            <Checkbox
+              aria-label="选择本页任务"
+              checked={selectable.length > 0 && selectedVisible === selectable.length}
+              indeterminate={selectedVisible > 0 && selectedVisible < selectable.length}
+              disabled={!selectable.length || batch.isPending || query.isPlaceholderData}
+              onChange={(event) =>
+                setSelectedIDs((previous) => {
+                  const next = new Map(previous);
+                  for (const task of selectable) {
+                    if (!event.target.checked) next.delete(task.id);
+                    else if (next.size < 200) next.set(task.id, task);
+                  }
+                  return next;
+                })
+              }
             >
-              {history ? '下载任务' : '添加下载'}
+              本页
+            </Checkbox>
+            <span>已选 {selectedIDs.size} / 200</span>
+            {hiddenSelection > 0 && <small>{hiddenSelection} 条不在当前列表</small>}
+            {commandKinds.map((kind) => {
+              const eligible = [...selectionSnapshots.values()]
+                .map((task) => overlayProgress(task, progressStore.snapshot().tasks))
+                .filter((task) => !pendingActions.has(task.id) && eligibleFor(task, kind));
+              return (
+                <Button
+                  key={kind}
+                  icon={commandIcon(kind)}
+                  disabled={!eligible.length || batch.isPending || query.isPlaceholderData}
+                  loading={batch.isPending && batch.variables?.action === kind}
+                  onClick={() =>
+                    batch.mutate({
+                      action: kind,
+                      ids: eligible.map((task) => task.id),
+                      requestID: crypto.randomUUID(),
+                    })
+                  }
+                >
+                  {commandLabel(kind)} {eligible.length} 条
+                </Button>
+              );
+            })}
+            <Button
+              type="text"
+              icon={<CloseOutlined />}
+              disabled={!selectedIDs.size || batch.isPending}
+              onClick={() => setSelectedIDs(new Map())}
+            >
+              清空选择
             </Button>
-          </>
-        }
-      />
-      {!history && <DownloadMetrics />}
-      <div className="calm-toolbar">
-        <FilterTabs
-          value={String(state)}
-          onChange={(value) => update({ state: value === '0' ? undefined : value })}
-          label="下载状态"
-          items={quickStates.map((value) => ({
-            value: String(value),
-            label: value === DownloadState.Unknown ? '全部' : states[value].label,
-          }))}
-        />
-        <div className="calm-toolbar-tools">
-          <Input
-            className="calm-search"
-            prefix={<SearchOutlined />}
-            placeholder="搜索标题或作者"
-            aria-label="搜索下载记录"
-            allowClear
-            value={search}
-            onChange={(event) => update({ q: event.target.value || undefined })}
+          </div>
+        )}
+        <div className="calm-toolbar">
+          <Tabs
+            className="download-state-tabs"
+            activeKey={tab}
+            onChange={(value) =>
+              update({ group: value === 'all' ? undefined : value, state: undefined })
+            }
+            items={[
+              {
+                key: 'all',
+                label: (
+                  <>全部{counts && <span className="download-tab-count">{counts.all}</span>}</>
+                ),
+              },
+              {
+                key: 'ongoing',
+                label: (
+                  <>
+                    下载中{counts && <span className="download-tab-count">{counts.ongoing}</span>}
+                  </>
+                ),
+              },
+              {
+                key: 'finished',
+                label: (
+                  <>
+                    已完成{counts && <span className="download-tab-count">{counts.finished}</span>}
+                  </>
+                ),
+              },
+            ]}
           />
-          <Popover
-            trigger="click"
-            placement="bottomRight"
-            title="更多筛选"
-            content={
-              <div className="advanced-filters">
-                <label>
-                  状态
-                  <Select
-                    aria-label="更多下载状态"
-                    value={state}
-                    onChange={(value) => update({ state: value ? String(value) : undefined })}
-                    options={[
-                      { value: DownloadState.Unknown, label: '全部状态' },
-                      ...Object.entries(states)
-                        .filter(([key]) => Number(key) > 0)
-                        .map(([key, value]) => ({ value: Number(key), label: value.label })),
-                    ]}
-                  />
-                </label>
-                <label>
-                  笔记 ID
-                  <Input.Search
-                    key={noteID}
-                    defaultValue={noteID}
-                    placeholder="查询所有记录中的笔记"
-                    aria-label="按笔记 ID 查询全部下载记录"
-                    allowClear
-                    onSearch={(value) => update({ note: value.trim() || undefined })}
-                  />
-                </label>
-                {history && (
+          <div className="calm-toolbar-tools">
+            <Input
+              className="calm-search"
+              prefix={<SearchOutlined />}
+              placeholder="搜索标题或作者"
+              aria-label="搜索下载记录"
+              allowClear
+              value={search}
+              onChange={(event) => update({ q: event.target.value || undefined })}
+            />
+            <Popover
+              trigger="click"
+              placement="bottomRight"
+              title="更多筛选"
+              content={
+                <div className="advanced-filters">
                   <label>
-                    时间
+                    状态
                     <Select
-                      aria-label="历史时间范围"
-                      value={period}
-                      onChange={(value) => update({ period: value === 'all' ? undefined : value })}
+                      aria-label="更多下载状态"
+                      value={state}
+                      onChange={(value) =>
+                        update({
+                          state: value ? String(value) : undefined,
+                          ...(value
+                            ? { group: isFinishedDownload(value) ? 'finished' : 'ongoing' }
+                            : {}),
+                        })
+                      }
                       options={[
-                        { value: 'all', label: '全部时间' },
-                        { value: '7', label: '最近 7 天' },
-                        { value: '30', label: '最近 30 天' },
+                        { value: DownloadState.Unknown, label: '全部状态' },
+                        ...Object.entries(states)
+                          .filter(([key]) => Number(key) > 0)
+                          .map(([key, value]) => ({ value: Number(key), label: value.label })),
                       ]}
                     />
                   </label>
-                )}
-                {hasFilters && <Button onClick={clearFilters}>清除筛选</Button>}
-              </div>
-            }
-          >
-            <Tooltip title="更多筛选">
-              <Button
-                className={advanced ? 'filter-button is-active' : 'filter-button'}
-                icon={<FilterOutlined />}
-                aria-label="更多筛选"
-              />
-            </Tooltip>
-          </Popover>
-        </div>
-      </div>
-      {advanced && (
-        <div className="active-filter-line">
-          {batchID && (
-            <Tag closable onClose={() => update({ batch: undefined })}>
-              本次批量下载
-            </Tag>
-          )}
-          {noteID && (
-            <Tag closable onClose={() => update({ note: undefined })}>
-              笔记 {noteID}
-            </Tag>
-          )}
-          {!quickStates.includes(state) && (
-            <Tag closable onClose={() => update({ state: undefined })}>
-              {states[state].label}
-            </Tag>
-          )}
-          {history && periodDays > 0 && (
-            <Tag closable onClose={() => update({ period: undefined })}>
-              最近 {periodDays} 天
-            </Tag>
-          )}
-        </div>
-      )}
-      {query.isPlaceholderData && (
-        <span className="download-filter-updating" role="status">
-          正在更新记录…
-        </span>
-      )}
-      {query.isError && (
-        <Alert
-          className="workspace-alert"
-          type="error"
-          title="加载失败"
-          description={query.error.message}
-          showIcon
-          action={<Button onClick={() => void query.refetch()}>重试</Button>}
-        />
-      )}
-      {query.isPending ? (
-        <WorkspaceSkeleton />
-      ) : filtered.length ? (
-        history ? (
-          <div className="archive-groups">
-            {[...groups].map(([day, tasks]) => (
-              <section key={day} className="archive-day">
-                <h2>{day}</h2>
-                <div className="transfer-list">{tasks.map(renderTask)}</div>
-              </section>
-            ))}
+                  <label>
+                    时间
+                    <Select
+                      aria-label="下载时间范围"
+                      value={period}
+                      onChange={(value) =>
+                        update({
+                          period: value === 'all' ? undefined : value,
+                          since: undefined,
+                          until: undefined,
+                        })
+                      }
+                      options={[
+                        { value: 'all', label: '全部时间' },
+                        { value: '7', label: '最近7天' },
+                        { value: '30', label: '最近30天' },
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    笔记 ID
+                    <Input.Search
+                      key={noteID}
+                      defaultValue={noteID}
+                      placeholder="查询所有记录中的笔记"
+                      aria-label="按笔记 ID 查询全部下载记录"
+                      allowClear
+                      onSearch={(value) => update({ note: value.trim() || undefined })}
+                    />
+                  </label>
+                  {extraFilters && <Button onClick={clearFilters}>清除筛选</Button>}
+                </div>
+              }
+            >
+              <Tooltip title="更多筛选">
+                <Button
+                  className={extraFilters ? 'filter-button is-active' : 'filter-button'}
+                  icon={<FilterOutlined />}
+                  aria-label="更多筛选"
+                />
+              </Tooltip>
+            </Popover>
           </div>
-        ) : (
-          <div className="transfer-list">{filtered.map(renderTask)}</div>
-        )
-      ) : (
-        !query.isError && (
-          <WorkspaceEmpty
-            icon={history ? <HistoryOutlined /> : <DownloadOutlined />}
-            title={
-              hasFilters ? '没有找到匹配的记录' : history ? '还没有下载记录' : '还没有下载任务'
-            }
-            description={
-              hasFilters
-                ? '换个关键词或清除筛选试试。'
-                : history
-                  ? '下载过的笔记会保存在这里。'
-                  : '从笔记库选择你想保存的内容。'
-            }
-            action={hasFilters ? '清除筛选' : history ? '下载任务' : '前往笔记库'}
-            onAction={() =>
-              hasFilters ? clearFilters() : void navigate(history ? '/downloads' : '/notes')
+        </div>
+        {extraFilters && (
+          <div className="active-filter-line">
+            {legacyGroup && state === DownloadState.Unknown && (
+              <Tag closable onClose={() => update({ group: undefined })}>
+                范围：{groupLabels[groupName]}
+              </Tag>
+            )}
+            {batchID && (
+              <Tag closable onClose={() => update({ batch: undefined })}>
+                本次批量下载
+              </Tag>
+            )}
+            {noteID && (
+              <Tag closable onClose={() => update({ note: undefined })}>
+                笔记 {noteID}
+              </Tag>
+            )}
+            {state !== DownloadState.Unknown && (
+              <Tag closable onClose={() => update({ state: undefined })}>
+                {states[state].label}
+              </Tag>
+            )}
+            {authorID && (
+              <Tag closable onClose={() => update({ author: undefined })}>
+                作者 {authorID}
+              </Tag>
+            )}
+            {(params.get('since') || params.get('until')) && (
+              <Tag closable onClose={() => update({ since: undefined, until: undefined })}>
+                时间 {cutoff ? new Date(cutoff).toLocaleDateString('zh-CN') : '不限'} 至{' '}
+                {until ? new Date(until - 1).toLocaleDateString('zh-CN') : '现在'}
+              </Tag>
+            )}
+            {periodDays > 0 && (
+              <Tag closable onClose={() => update({ period: undefined })}>
+                最近 {periodDays} 天
+              </Tag>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="download-task-content" role="region" aria-label="下载任务内容">
+        {!!batch.data?.items?.some((item) => item.error) && (
+          <Alert
+            className="workspace-alert"
+            type="warning"
+            showIcon
+            title="部分任务操作未完成，已保留选择"
+            description={batch.data.items
+              .filter((item) => item.error)
+              .slice(0, 5)
+              .map(
+                (item) => (selectionSnapshots.get(item.id)?.title || item.id) + '：' + item.error,
+              )
+              .join('；')}
+          />
+        )}
+        {query.isPlaceholderData && (
+          <span className="download-filter-updating" role="status">
+            正在更新记录…
+          </span>
+        )}
+        {query.isError && (
+          <Alert
+            className="workspace-alert"
+            type="error"
+            title="加载失败"
+            description={query.error.message}
+            showIcon
+            action={<Button onClick={() => void query.refetch()}>重试</Button>}
+          />
+        )}
+        {pager.isPending && pager.variables?.fromScope === scope && (
+          <span className="download-filter-updating" role="status">
+            正在加载第 {pager.variables.page} 页…
+          </span>
+        )}
+        {pager.isError && pager.variables?.fromScope === scope && (
+          <Alert
+            className="workspace-alert"
+            type="error"
+            showIcon
+            title="翻页失败，保留当前页"
+            description={pager.error.message}
+            action={
+              <Button icon={<ReloadOutlined />} onClick={() => pager.mutate(pager.variables!)}>
+                重试翻页
+              </Button>
             }
           />
-        )
-      )}
-      {query.hasNextPage && (
-        <div className="load-more">
-          <Button loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-            加载更多记录
-          </Button>
-        </div>
+        )}
+        {query.isPending ? (
+          <WorkspaceSkeleton />
+        ) : filtered.length ? (
+          <div className={'download-task-' + layout + (selecting ? ' is-selecting' : '')}>
+            {[
+              ...filtered.filter((task) => task.id === featuredID),
+              ...filtered.filter((task) => task.id !== featuredID),
+            ].map(renderTask)}
+          </div>
+        ) : (
+          !query.isError && (
+            <WorkspaceEmpty
+              icon={<DownloadOutlined />}
+              title={
+                extraFilters
+                  ? '没有找到匹配的记录'
+                  : tab === 'ongoing'
+                    ? '暂无下载中的任务'
+                    : tab === 'finished'
+                      ? '暂无已结束的任务'
+                      : '还没有下载任务'
+              }
+              description={
+                extraFilters
+                  ? '换个关键词或清除筛选试试。'
+                  : tab === 'all'
+                    ? '从笔记库选择你想保存的内容。'
+                    : '可以在全部任务中查看其他记录。'
+              }
+              action={extraFilters ? '清除筛选' : tab === 'all' ? '前往笔记库' : '查看全部任务'}
+              onAction={() =>
+                extraFilters
+                  ? clearFilters()
+                  : tab === 'all'
+                    ? void navigate('/notes')
+                    : update({ group: undefined, state: undefined })
+              }
+            />
+          )
+        )}
+        <DownloadMetrics hidden={!!params.get('task') || !!redownload} />
+      </div>
+      {!!query.data && query.data.total > 0 && (
+        <nav className="download-pagination" aria-label="下载任务分页">
+          <Pagination
+            current={currentPage}
+            total={query.data.total}
+            pageSize={pageSize}
+            pageSizeOptions={[20, 50, 100]}
+            showSizeChanger={{ 'aria-label': '每页任务数' }}
+            showLessItems
+            responsive
+            disabled={pager.isPending || query.isFetching || query.isPlaceholderData}
+            onChange={changePage}
+            itemRender={(page, type, original) =>
+              type === 'page' ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="download-page-button"
+                  aria-label={'第 ' + page + ' 页'}
+                  aria-current={page === currentPage ? 'page' : undefined}
+                >
+                  {page}
+                </button>
+              ) : (
+                original
+              )
+            }
+          />
+        </nav>
       )}
       <TaskDrawer
-        id={detailID}
-        fileID={fileID}
-        onClose={() => {
-          setDetailID(null);
-          setFileID(undefined);
-        }}
+        id={params.get('task')}
+        fileID={params.get('file') || undefined}
+        onClose={() => update({ task: undefined, file: undefined })}
       />
       {redownload && (
         <CreateDownloadDrawer

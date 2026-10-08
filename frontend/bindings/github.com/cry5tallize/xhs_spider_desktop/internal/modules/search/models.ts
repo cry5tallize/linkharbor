@@ -3,7 +3,27 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as cachex$0 from "../../cachex/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as xhsapi$0 from "../../xhsapi/models.js";
+
+export interface CacheMetrics {
+    "algorithm": string;
+    "session_capacity": number;
+    "page_capacity": number;
+    "ttl_ms": number;
+    "sessions": cachex$0.Stats;
+    "pages": cachex$0.Stats;
+    "capacity_evictions": number;
+    "expirations": number;
+    "invalidations": number;
+    "remote_requests": number;
+    "remote_completed": number;
+    "remote_failures": number;
+    "remote_duration_ms": number;
+    "remote_average_ms": number;
+}
 
 export interface Input {
     "request_id": string;
@@ -22,6 +42,10 @@ export interface Page {
     "has_more": boolean;
     "limit_reason": string;
     "warnings": string[] | null;
+    "cache_hit": boolean;
+    "fetched_at_ms": number;
+    "expires_at_ms": number;
+    "loaded_pages": number;
 }
 
 export interface PageInput {

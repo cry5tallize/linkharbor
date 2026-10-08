@@ -1,16 +1,18 @@
 import { memo, useEffect, useState } from 'react';
-import { Alert, App, Button, Image, Tooltip } from 'antd';
+import { Alert, App, Button, Image, Tooltip, Input } from 'antd';
 import {
   LeftOutlined,
   RightOutlined,
   PlayCircleOutlined,
   ExportOutlined,
   FileTextOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import { ItemState, MediaKind, type DownloadTask, type DownloadItem } from '@/shared/contracts';
 import { formatBytes } from '@/features/notes/labels';
 import { downloadMediaURL, openDownloadFile } from './api';
 import { mediaLabels } from './labels';
+import { usePageFilters } from '@/shared/hooks/use-page-filters';
 
 export const SavedMedia = memo(function SavedMedia({
   task,
@@ -22,6 +24,7 @@ export const SavedMedia = memo(function SavedMedia({
   initialFileID?: string;
 }) {
   const { message } = App.useApp();
+  const { update } = usePageFilters();
   const files = items.filter(
     (item) =>
       [ItemState.ItemSucceeded, ItemState.ItemSkipped].includes(item.state) &&
@@ -35,11 +38,17 @@ export const SavedMedia = memo(function SavedMedia({
       MediaKind.MediaText,
     ].includes(item.kind),
   );
-  const [selectedID, setSelectedID] = useState(initialFileID || '');
+  const [selection, setSelection] = useState({ source: initialFileID, id: initialFileID || '' });
   const [errorID, setErrorID] = useState('');
   const [limit, setLimit] = useState(60);
   const [opening, setOpening] = useState(false);
+  const [search, setSearch] = useState('');
+  const selectedID = selection.source === initialFileID ? selection.id : initialFileID;
   const selected = media.find((item) => item.id === selectedID) || media[0];
+  function selectFile(id: string) {
+    setSelection({ source: initialFileID, id });
+    update({ file: id });
+  }
   if (!selected)
     return (
       <Alert
@@ -66,106 +75,176 @@ export const SavedMedia = memo(function SavedMedia({
   };
   return (
     <section className="saved-media" aria-label="已保存内容预览">
-      <div className="saved-media-toolbar">
-        <span>
-          {mediaLabels[selected.kind]} {index + 1} / {media.length}
-        </span>
-        <span>
-          {selected.representation.width && selected.representation.height
-            ? selected.representation.width + '×' + selected.representation.height + ' · '
-            : ''}
-          {selected.representation.codec_group || selected.representation.format || ''} ·{' '}
-          {formatBytes(selected.result.bytes)}
-        </span>
-        <div>
-          <Tooltip title="上一个">
-            <Button
-              icon={<LeftOutlined />}
-              aria-label="上一个下载文件"
-              disabled={index === 0}
-              onClick={() => setSelectedID(media[index - 1].id)}
-            />
-          </Tooltip>
-          <Tooltip title="下一个">
-            <Button
-              icon={<RightOutlined />}
-              aria-label="下一个下载文件"
-              disabled={index === media.length - 1}
-              onClick={() => setSelectedID(media[index + 1].id)}
-            />
-          </Tooltip>
-          <Button icon={<ExportOutlined />} loading={opening} onClick={() => void open()}>
-            系统打开
-          </Button>
-        </div>
-      </div>
-      <div className="saved-media-stage">
-        {errorID === selected.id ? (
-          <Alert
-            type="warning"
-            title="文件不可用或格式不支持内置预览"
-            action={<Button onClick={() => void open()}>系统打开</Button>}
-          />
-        ) : selected.kind === MediaKind.MediaImage ? (
-          <Image
-            key={selected.id}
-            src={url}
-            alt="已保存图片"
-            onError={() => setErrorID(selected.id)}
-          />
-        ) : selected.kind === MediaKind.MediaText ? (
-          <TextPreview key={selected.id} url={url} />
-        ) : (
-          <video
-            key={selected.id}
-            src={url}
-            controls
-            preload="metadata"
-            onError={() => setErrorID(selected.id)}
-          />
-        )}
-      </div>
-      <div className="saved-media-file-caption">
-        <span title={selected.result.relative_path}>
-          {selected.result.relative_path.split(/[\\/]/).at(-1)}
-        </span>
-        {motion && (
-          <Button
-            size="small"
-            icon={<PlayCircleOutlined />}
-            onClick={() => setSelectedID(motion.id)}
+      <div className="saved-media-layout">
+        <div className="saved-media-main">
+          <div
+            className="saved-media-stage"
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === 'ArrowLeft' && index > 0) {
+                event.preventDefault();
+                selectFile(media[index - 1].id);
+              }
+              if (event.key === 'ArrowRight' && index < media.length - 1) {
+                event.preventDefault();
+                selectFile(media[index + 1].id);
+              }
+            }}
+            tabIndex={0}
+            aria-label="媒体预览"
           >
-            播放实况
-          </Button>
-        )}
-      </div>
-      <div className="saved-media-thumbnails">
-        {media.slice(0, limit).map((item) => (
-          <Tooltip
-            key={item.id}
-            title={mediaLabels[item.kind] + ' · ' + item.result.relative_path.split(/[\\/]/).at(-1)}
-          >
-            <button
-              type="button"
-              aria-label={'预览保存文件：' + item.id}
-              aria-pressed={item.id === selected.id}
-              onClick={() => setSelectedID(item.id)}
-            >
-              {item.kind === MediaKind.MediaImage ? (
-                <img
-                  src={downloadMediaURL(task.id, item.id, true)}
-                  alt="图片缩略图"
-                  loading="lazy"
+            {errorID === selected.id ? (
+              <Alert
+                type="warning"
+                title="文件不可用或格式不支持内置预览"
+                action={
+                  <Button loading={opening} onClick={() => void open()}>
+                    系统打开
+                  </Button>
+                }
+              />
+            ) : selected.kind === MediaKind.MediaImage ? (
+              <Image
+                key={selected.id}
+                src={url}
+                alt="已保存图片"
+                onError={() => setErrorID(selected.id)}
+              />
+            ) : selected.kind === MediaKind.MediaText ? (
+              <TextPreview key={selected.id} url={url} />
+            ) : (
+              <video
+                key={selected.id}
+                src={url}
+                controls
+                preload="metadata"
+                onError={() => setErrorID(selected.id)}
+              />
+            )}
+          </div>
+          <div className="saved-media-toolbar">
+            <span>
+              {mediaLabels[selected.kind]} {index + 1} / {media.length}
+            </span>
+            <span>
+              {selected.representation.width && selected.representation.height
+                ? selected.representation.width + '×' + selected.representation.height + ' · '
+                : ''}
+              {[
+                selected.representation.codec_group || selected.representation.format,
+                formatBytes(selected.result.bytes),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <div>
+              <Tooltip title="上一个">
+                <Button
+                  icon={<LeftOutlined />}
+                  aria-label="上一个下载文件"
+                  disabled={index === 0}
+                  onClick={() => selectFile(media[index - 1].id)}
                 />
-              ) : item.kind === MediaKind.MediaText ? (
-                <FileTextOutlined />
-              ) : (
-                <PlayCircleOutlined />
-              )}
-            </button>
-          </Tooltip>
-        ))}
-        {media.length > limit && <Button onClick={() => setLimit(limit + 60)}>更多文件</Button>}
+              </Tooltip>
+              <Tooltip title="下一个">
+                <Button
+                  icon={<RightOutlined />}
+                  aria-label="下一个下载文件"
+                  disabled={index === media.length - 1}
+                  onClick={() => selectFile(media[index + 1].id)}
+                />
+              </Tooltip>
+              <Button icon={<ExportOutlined />} loading={opening} onClick={() => void open()}>
+                系统打开
+              </Button>
+            </div>
+          </div>
+          <div className="saved-media-file-caption">
+            <span title={selected.result.relative_path}>
+              {selected.result.relative_path.split(/[\\/]/).at(-1)}
+            </span>
+            {motion && (
+              <Button
+                size="small"
+                icon={<PlayCircleOutlined />}
+                onClick={() => selectFile(motion.id)}
+              >
+                播放实况
+              </Button>
+            )}
+          </div>
+        </div>
+        <aside className="saved-media-navigator" aria-label="预览文件导航">
+          <div className="saved-media-navigator-heading">
+            <strong>已保存内容</strong>
+            <span>{media.length}</span>
+          </div>
+          {media.length > 8 && (
+            <Input
+              prefix={<SearchOutlined />}
+              size="small"
+              aria-label="搜索已保存文件"
+              placeholder="搜索文件"
+              allowClear
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setLimit(60);
+              }}
+            />
+          )}
+          <div className="saved-media-thumbnails">
+            {media
+              .filter(
+                (item) =>
+                  !search || item.result.relative_path.toLowerCase().includes(search.toLowerCase()),
+              )
+              .slice(0, limit)
+              .map((item) => (
+                <Tooltip
+                  key={item.id}
+                  title={
+                    mediaLabels[item.kind] + ' · ' + item.result.relative_path.split(/[\\/]/).at(-1)
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-label={'预览保存文件：' + item.id}
+                    aria-pressed={item.id === selected.id}
+                    onClick={() => selectFile(item.id)}
+                  >
+                    <span className="saved-media-thumbnail-image">
+                      {item.kind === MediaKind.MediaImage ? (
+                        <img
+                          src={downloadMediaURL(task.id, item.id, true)}
+                          alt="图片缩略图"
+                          loading="lazy"
+                        />
+                      ) : item.kind === MediaKind.MediaText ? (
+                        <FileTextOutlined />
+                      ) : (
+                        <PlayCircleOutlined />
+                      )}
+                    </span>
+                    <span className="saved-media-thumbnail-label">
+                      <strong>{item.result.relative_path.split(/[\\/]/).at(-1)}</strong>
+                      <small>
+                        {mediaLabels[item.kind]} · {formatBytes(item.result.bytes)}
+                      </small>
+                    </span>
+                  </button>
+                </Tooltip>
+              ))}
+            {media.filter(
+              (item) =>
+                !search || item.result.relative_path.toLowerCase().includes(search.toLowerCase()),
+            ).length > limit && <Button onClick={() => setLimit(limit + 60)}>更多文件</Button>}
+            {search &&
+              !media.some((item) =>
+                item.result.relative_path.toLowerCase().includes(search.toLowerCase()),
+              ) && <span className="workspace-muted">没有匹配文件</span>}
+          </div>
+        </aside>
       </div>
     </section>
   );

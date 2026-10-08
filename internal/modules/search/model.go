@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
@@ -22,6 +23,26 @@ type Page struct {
 	HasMore     bool                `json:"has_more"`
 	LimitReason string              `json:"limit_reason"`
 	Warnings    []string            `json:"warnings"`
+	CacheHit    bool                `json:"cache_hit"`
+	FetchedAtMS int64               `json:"fetched_at_ms"`
+	ExpiresAtMS int64               `json:"expires_at_ms"`
+	LoadedPages int                 `json:"loaded_pages"`
+}
+type CacheMetrics struct {
+	Algorithm         string       `json:"algorithm"`
+	SessionCapacity   int          `json:"session_capacity"`
+	PageCapacity      int          `json:"page_capacity"`
+	TTLMS             int64        `json:"ttl_ms"`
+	Sessions          cachex.Stats `json:"sessions"`
+	Pages             cachex.Stats `json:"pages"`
+	CapacityEvictions int64        `json:"capacity_evictions"`
+	Expirations       int64        `json:"expirations"`
+	Invalidations     int64        `json:"invalidations"`
+	RemoteRequests    int64        `json:"remote_requests"`
+	RemoteCompleted   int64        `json:"remote_completed"`
+	RemoteFailures    int64        `json:"remote_failures"`
+	RemoteDurationMS  int64        `json:"remote_duration_ms"`
+	RemoteAverageMS   int64        `json:"remote_average_ms"`
 }
 type PageInput struct {
 	SessionID string `json:"session_id"`

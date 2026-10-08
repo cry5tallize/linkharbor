@@ -27,6 +27,13 @@ export enum ErrorKind {
     ErrorCanceled = 8,
 };
 
+export interface Facets {
+    "all": number;
+    "images": number;
+    "videos": number;
+    "live": number;
+}
+
 export interface Failure {
     "kind": ErrorKind;
     "message": string;
@@ -46,10 +53,36 @@ export enum Kind {
     KindVideo = 2,
 };
 
+export enum LibraryLiveFilter {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = 0,
+
+    LiveAny = 0,
+    LiveOnly = 1,
+    LiveExclude = 2,
+};
+
+export enum LibrarySort {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = 0,
+
+    SortFetched = 0,
+    SortPublished = 1,
+};
+
 export interface ListInput {
     "limit": number;
     "before_at_ms": number;
     "before_id": string;
+    "search": string;
+    "author_id": string;
+    "kind": Kind;
+    "live_filter": LibraryLiveFilter;
+    "sort": LibrarySort;
 }
 
 export interface Page {
@@ -57,6 +90,8 @@ export interface Page {
     "has_more": boolean;
     "next_at_ms": number;
     "next_id": string;
+    "total": number;
+    "facets": Facets;
 }
 
 export interface ParseJob {
@@ -89,6 +124,15 @@ export enum ParseState {
     ParseInterrupted = 6,
 };
 
+export interface Resolved {
+    "items": Summary[] | null;
+    "missing_ids": string[] | null;
+}
+
+export interface Selection {
+    "note_ids": string[] | null;
+}
+
 export interface Snapshot {
     "id": string;
     "note_id": string;
@@ -111,6 +155,8 @@ export interface Summary {
     "id": string;
     "author_id": string;
     "author_name": string;
+    "author_avatar": string;
+    "account_id": string;
     "kind": Kind;
     "raw_kind": string;
     "title": string;

@@ -2,12 +2,20 @@ package search
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
@@ -18,24 +26,96 @@ const maxNotes = 1000
 var ErrExpired = errors.New("搜索会话已过期，请重新搜索")
 
 type session struct {
-	mu       sync.Mutex
-	input    Input
-	version  int64
-	searchID string
-	pages    []Page
-	refs     map[string]xhsapi.NoteRef
-	created  time.Time
+	mu          sync.Mutex
+	input       Input
+	version     int64
+	searchID    string
+	key         string
+	loadedPages int
+	hasMore     bool
+	refs        map[string]xhsapi.NoteRef
+	expires     time.Time
 }
 type Service struct {
-	mu       sync.Mutex
-	sessions map[string]*session
-	accounts AccountSource
-	fetcher  Fetcher
-	clock    func() time.Time
+	mu                sync.Mutex
+	sessions          cachex.Cachex[string, *session]
+	pages             cachex.Cachex[string, Page]
+	accounts          AccountSource
+	fetcher           Fetcher
+	clock             func() time.Time
+	ttl               time.Duration
+	sessionCapacity   int
+	capacityEvictions atomic.Int64
+	expirations       atomic.Int64
+	invalidations     atomic.Int64
+	remoteRequests    atomic.Int64
+	remoteFailures    atomic.Int64
+	remoteDuration    atomic.Int64
+	remoteCompleted   atomic.Int64
 }
 
 func NewService(accounts AccountSource, fetcher Fetcher) *Service {
-	return &Service{sessions: make(map[string]*session), accounts: accounts, fetcher: fetcher, clock: time.Now}
+	return newService(accounts, fetcher, 30*time.Minute, 8)
+}
+func newService(accounts AccountSource, fetcher Fetcher, ttl time.Duration, capacity int) *Service {
+	s := &Service{accounts: accounts, fetcher: fetcher, clock: time.Now, ttl: ttl, sessionCapacity: capacity}
+	s.pages = cachex.New(cachex.HotConfig[string, Page]{Algorithm: cachex.FIFO, Capacity: capacity * maxPages, TTL: ttl})
+	s.sessions = cachex.New(cachex.HotConfig[string, *session]{Algorithm: cachex.FIFO, Capacity: capacity, TTL: ttl, OnEvict: func(key string, _ *session, reason cachex.EvictionReason) {
+		switch reason {
+		case cachex.EvictionReasonCapacity:
+			s.capacityEvictions.Add(1)
+		case cachex.EvictionReasonTTL:
+			s.expirations.Add(1)
+		case cachex.EvictionReasonManual:
+			s.invalidations.Add(1)
+		}
+		for page := 1; page <= maxPages; page++ {
+			s.pages.Delete(pageKey(key, page))
+		}
+		slog.Debug("search cache eviction", "scope", key[len(key)-12:], "reason", reason)
+	}})
+	return s
+}
+func sessionKey(input Input, version int64) string {
+	body, _ := json.Marshal(struct {
+		Input    Input
+		Version  int64
+		PageSize int
+	}{input, version, 20})
+	sum := sha256.Sum256(body)
+	return "search:v1:" + hex.EncodeToString(sum[:])
+}
+func pageKey(session string, page int) string {
+	return fmt.Sprintf("%s:page:%02d:size:20", session, page)
+}
+func (s *Service) Close() error {
+	s.sessions.Purge()
+	s.pages.Purge()
+	return errors.Join(s.sessions.Close(), s.pages.Close())
+}
+func (s *Service) invalidate(id string, expired bool) {
+	if !s.sessions.Delete(id) {
+		return
+	}
+	if expired {
+		s.expirations.Add(1)
+	} else {
+		s.invalidations.Add(1)
+	}
+	// hot's manual Delete does not invoke its eviction callback.
+	for page := 1; page <= maxPages; page++ {
+		s.pages.Delete(pageKey(id, page))
+	}
+	slog.Debug("search cache invalidation", "scope", id[len(id)-12:], "expired", expired)
+}
+func (s *Service) Stats() CacheMetrics {
+	requests := s.remoteRequests.Load()
+	duration := s.remoteDuration.Load()
+	average := int64(0)
+	if completed := s.remoteCompleted.Load(); completed > 0 {
+		average = duration / completed
+	}
+	return CacheMetrics{Algorithm: "FIFO", SessionCapacity: s.sessionCapacity, PageCapacity: s.sessionCapacity * maxPages, TTLMS: s.ttl.Milliseconds(), Sessions: s.sessions.Stats(), Pages: s.pages.Stats(), CapacityEvictions: s.capacityEvictions.Load(), Expirations: s.expirations.Load(), Invalidations: s.invalidations.Load(), RemoteRequests: requests, RemoteCompleted: s.remoteCompleted.Load(), RemoteFailures: s.remoteFailures.Load(), RemoteDurationMS: duration, RemoteAverageMS: average}
 }
 func validate(input *Input) error {
 	input.Keyword = strings.TrimSpace(input.Keyword)
@@ -77,40 +157,26 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 		return Page{}, err
 	}
 	s.mu.Lock()
-	for id, v := range s.sessions {
-		if s.clock().Sub(v.created) >= 30*time.Minute {
-			delete(s.sessions, id)
-		}
+	key := sessionKey(input, version)
+	v, ok := s.sessions.Get(key)
+	if ok && !s.clock().Before(v.expires) {
+		s.invalidate(key, true)
+		ok = false
 	}
-	v := s.sessions[input.RequestID]
-	if v != nil && (v.input != input || v.version != version) {
-		s.mu.Unlock()
-		return Page{}, errors.New("搜索请求已改变，请重新搜索")
-	}
-	if v == nil {
-		if len(s.sessions) >= 8 {
-			var oldest string
-			var at time.Time
-			for id, v := range s.sessions {
-				if oldest == "" || v.created.Before(at) {
-					oldest = id
-					at = v.created
-				}
-			}
-			delete(s.sessions, oldest)
-		}
-		v = &session{input: input, version: version, refs: make(map[string]xhsapi.NoteRef), created: s.clock()}
-		s.sessions[input.RequestID] = v
+	if !ok {
+		v = &session{input: input, version: version, key: key, refs: make(map[string]xhsapi.NoteRef), expires: s.clock().Add(s.ttl)}
+		s.sessions.Set(key, v)
 	}
 	s.mu.Unlock()
-	return s.page(ctx, input.RequestID, v, 1)
+	return s.page(ctx, key, v, 1)
 }
 func (s *Service) get(id string) (*session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v := s.sessions[id]
-	if v == nil || s.clock().Sub(v.created) >= 30*time.Minute {
-		delete(s.sessions, id)
+	v, ok := s.sessions.Get(id)
+	if !ok {
+		return nil, ErrExpired
+	}
+	if !s.clock().Before(v.expires) {
+		s.invalidate(id, true)
 		return nil, ErrExpired
 	}
 	return v, nil
@@ -122,22 +188,37 @@ func (s *Service) Next(ctx context.Context, input PageInput) (Page, error) {
 	}
 	return s.page(ctx, input.SessionID, v, input.Page)
 }
+func (s *Service) live(id string, v *session) bool {
+	current, ok := s.sessions.Get(id)
+	return ok && current == v && s.clock().Before(v.expires)
+}
 func (s *Service) page(ctx context.Context, id string, v *session, page int) (Page, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if _, err := s.account(ctx, v.input.AccountID, v.version); err != nil {
+		s.invalidate(id, false)
 		return Page{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return Page{}, err
 	}
-	if page < 1 || page > maxPages || page > len(v.pages)+1 {
+	if !s.live(id, v) {
+		return Page{}, ErrExpired
+	}
+	if page < 1 || page > maxPages || page > v.loadedPages+1 {
 		return Page{}, errors.New("搜索页码无效")
 	}
-	if page <= len(v.pages) {
-		return v.pages[page-1], nil
+	key := pageKey(id, page)
+	if cached, ok := s.pages.Get(key); ok {
+		cached.CacheHit = true
+		cached.LoadedPages = v.loadedPages
+		slog.Debug("search page", "scope", id[len(id)-12:], "page", page, "cache_hit", true)
+		return copyPage(cached), nil
 	}
-	if len(v.pages) > 0 && !v.pages[len(v.pages)-1].HasMore {
+	if page <= v.loadedPages {
+		return Page{}, ErrExpired
+	}
+	if v.loadedPages > 0 && !v.hasMore {
 		return Page{}, errors.New("没有更多搜索结果")
 	}
 	request, cancel := context.WithTimeout(ctx, 25*time.Second)
@@ -149,17 +230,33 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 		}
 		v.searchID = searchID
 	}
+	started := time.Now()
+	s.remoteRequests.Add(1)
 	result, err := s.fetcher.Fetch(request, v.input.AccountID, v.version, v.input.Keyword, xhsapi.SearchNotesOptions{SearchID: v.searchID, Page: page, PageSize: 20, Sort: xhsapi.Sort(v.input.Sort), NoteType: xhsapi.NoteType(v.input.Kind), NoteTime: v.input.Time, NoteRange: v.input.Range})
+	duration := time.Since(started).Milliseconds()
+	s.remoteDuration.Add(duration)
+	s.remoteCompleted.Add(1)
+	slog.Debug("search page", "scope", id[len(id)-12:], "page", page, "cache_hit", false, "duration_ms", duration, "success", err == nil)
 	if err != nil {
+		s.remoteFailures.Add(1)
 		return Page{}, err
 	}
 	if _, err := s.account(ctx, v.input.AccountID, v.version); err != nil {
+		s.invalidate(id, false)
 		return Page{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return Page{}, err
 	}
-	out := Page{SessionID: id, Page: page, Items: []xhsapi.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings}
+	if !s.live(id, v) {
+		return Page{}, ErrExpired
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.live(id, v) {
+		return Page{}, ErrExpired
+	}
+	out := Page{SessionID: id, Page: page, Items: []xhsapi.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: page}
 	for _, entry := range result.Items {
 		if old, ok := v.refs[entry.Card.ID]; ok {
 			if old.Token == "" && entry.Ref.Token != "" {
@@ -177,8 +274,15 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 		out.HasMore = false
 		out.LimitReason = "达到本次搜索50页或1000条上限"
 	}
-	v.pages = append(v.pages, out)
-	return out, nil
+	v.loadedPages = page
+	v.hasMore = out.HasMore
+	s.pages.SetWithTTL(key, out, v.expires.Sub(s.clock()))
+	return copyPage(out), nil
+}
+func copyPage(page Page) Page {
+	page.Items = slices.Clone(page.Items)
+	page.Warnings = slices.Clone(page.Warnings)
+	return page
 }
 
 // Resolve returns references only to the trusted parse bridge, never to a webview DTO.
@@ -192,7 +296,11 @@ func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, 
 	if len(input.NoteIDs) < 1 || len(input.NoteIDs) > 200 || input.RequestID == "" || len(input.RequestID) > 128 {
 		return "", 0, nil, errors.New("每次请选择1至200条笔记")
 	}
+	if !s.live(input.SessionID, v) {
+		return "", 0, nil, ErrExpired
+	}
 	if _, err := s.account(ctx, v.input.AccountID, v.version); err != nil {
+		s.invalidate(input.SessionID, false)
 		return "", 0, nil, err
 	}
 	refs := []xhsapi.NoteRef{}

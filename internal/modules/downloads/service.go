@@ -71,6 +71,9 @@ type Service struct {
 	once                   sync.Once
 	closeErr               error
 	resolveOutputDirectory func(context.Context) (string, error)
+	batchMu                sync.Mutex
+	commands               map[string]*commandEntry
+	commandOrder           []string
 }
 
 // SetOutputDirectoryResolver is wired once during startup, before commands run.
@@ -551,7 +554,7 @@ func (s *Service) List(ctx context.Context, input ListInput, history bool) (Page
 	if input.Limit == 0 {
 		input.Limit = 50
 	}
-	if input.Limit < 1 || input.Limit > 200 || input.BeforeAtMS < 0 || input.SinceMS < 0 || len(input.Search) > 512 || len(input.BatchID) > 128 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.State < 0 || input.State > Interrupted {
+	if input.Limit < 1 || input.Limit > 200 || input.Page < 0 || input.Page > 1000000 || (input.Page > 0 && (input.BeforeAtMS != 0 || input.BeforeID != "")) || input.BeforeAtMS < 0 || input.SinceMS < 0 || input.UntilMS < 0 || (input.UntilMS > 0 && input.UntilMS <= input.SinceMS) || input.Group < GroupAll || input.Group > GroupFinished || len(input.Search) > 512 || len(input.BatchID) > 128 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.State < 0 || input.State > Interrupted {
 		return Page{}, errors.New("无效的下载查询参数")
 	}
 	return s.repository.ListDownloadTasks(ctx, input, history)

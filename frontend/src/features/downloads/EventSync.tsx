@@ -35,7 +35,7 @@ export function DownloadEventSync() {
           refreshTimer = setTimeout(() => {
             refreshTimer = undefined;
             void client.invalidateQueries({ queryKey: ['downloads'] });
-            void client.invalidateQueries({ queryKey: ['download-history'] });
+            void client.invalidateQueries({ queryKey: ['workspace'] });
             for (const id of dirty) {
               void client.invalidateQueries({ queryKey: ['download-items', id] });
               void client.invalidateQueries({ queryKey: ['download-task', id] });
@@ -71,7 +71,7 @@ export function DownloadEventSync() {
           progressStore.reset();
           progressStore.merge(current.tasks ?? [], true, true);
           void client.invalidateQueries({ queryKey: ['downloads'] });
-          void client.invalidateQueries({ queryKey: ['download-history'] });
+          void client.invalidateQueries({ queryKey: ['workspace'] });
         }
         const changes = await getDownloadChanges({ run_id: run, sequence }, controller.signal);
         if (controller.signal.aborted) return;

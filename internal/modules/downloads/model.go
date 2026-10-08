@@ -8,6 +8,39 @@ import (
 )
 
 type State int8
+type ListGroup int8
+
+const (
+	GroupAll       ListGroup = 0
+	GroupPending   ListGroup = 1
+	GroupActive    ListGroup = 2
+	GroupPaused    ListGroup = 3
+	GroupAttention ListGroup = 4
+	GroupOngoing   ListGroup = 5
+	GroupFinished  ListGroup = 6
+)
+
+type BatchAction int8
+
+const (
+	ActionPause  BatchAction = 1
+	ActionResume BatchAction = 2
+	ActionRetry  BatchAction = 3
+)
+
+type BatchCommand struct {
+	RequestID string      `json:"request_id"`
+	Action    BatchAction `json:"action"`
+	TaskIDs   []string    `json:"task_ids"`
+}
+type CommandResult struct {
+	ID    string `json:"id"`
+	State State  `json:"state"`
+	Error string `json:"error"`
+}
+type BatchResult struct {
+	Items []CommandResult `json:"items"`
+}
 
 const (
 	Unknown      State = 0
@@ -350,6 +383,7 @@ type Task struct {
 	UpdatedAtMS       int64        `json:"updated_at_ms"`
 	Revision          int64        `json:"revision"`
 	Preview           *TaskPreview `json:"preview,omitempty"`
+	HistoryAtMS       int64        `json:"history_at_ms"`
 }
 type SavedPreviewFile struct {
 	ID   string    `json:"id"`
@@ -416,21 +450,35 @@ type Attempt struct {
 	Error         string
 }
 type ListInput struct {
-	Limit      int    `json:"limit"`
-	BeforeAtMS int64  `json:"before_at_ms"`
-	BeforeID   string `json:"before_id"`
-	State      State  `json:"state"`
-	NoteID     string `json:"note_id"`
-	AuthorID   string `json:"author_id"`
-	Search     string `json:"search,omitempty"`
-	SinceMS    int64  `json:"since_ms,omitempty"`
-	BatchID    string `json:"batch_id,omitempty"`
+	Limit      int       `json:"limit"`
+	Page       int       `json:"page,omitempty"`
+	BeforeAtMS int64     `json:"before_at_ms"`
+	BeforeID   string    `json:"before_id"`
+	State      State     `json:"state"`
+	NoteID     string    `json:"note_id"`
+	AuthorID   string    `json:"author_id"`
+	Search     string    `json:"search,omitempty"`
+	SinceMS    int64     `json:"since_ms,omitempty"`
+	BatchID    string    `json:"batch_id,omitempty"`
+	Group      ListGroup `json:"group"`
+	UntilMS    int64     `json:"until_ms"`
 }
 type Page struct {
-	Items    []Task `json:"items"`
-	HasMore  bool   `json:"has_more"`
-	NextAtMS int64  `json:"next_at_ms"`
-	NextID   string `json:"next_id"`
+	Items    []Task     `json:"items"`
+	HasMore  bool       `json:"has_more"`
+	NextAtMS int64      `json:"next_at_ms"`
+	NextID   string     `json:"next_id"`
+	Total    int64      `json:"total"`
+	Facets   ListFacets `json:"facets"`
+}
+type ListFacets struct {
+	All       int64 `json:"all"`
+	Pending   int64 `json:"pending"`
+	Active    int64 `json:"active"`
+	Paused    int64 `json:"paused"`
+	Attention int64 `json:"attention"`
+	Ongoing   int64 `json:"ongoing"`
+	Finished  int64 `json:"finished"`
 }
 
 // Executor owns HTTP and filesystem handles; the service owns DB transitions.

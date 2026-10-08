@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, Card, Image, Modal, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Button, Card, Image, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { AppModal as Modal } from '@/shared/components/AppModal';
 import type { NoteImageInfo, ImageVariant } from '@/shared/contracts';
 import { StreamTable } from './StreamTable';
 

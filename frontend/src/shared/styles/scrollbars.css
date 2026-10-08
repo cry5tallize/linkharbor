@@ -1,0 +1,67 @@
+html {
+  --scrollbar-thumb: #818b9b;
+  --scrollbar-hover: #657386;
+  --scrollbar-active: #4e5d72;
+  --scrollbar-track: #eef0f4;
+}
+html[data-theme='dark'] {
+  --scrollbar-thumb: #626e80;
+  --scrollbar-hover: #7b889b;
+  --scrollbar-active: #a0aabe;
+  --scrollbar-track: #101012;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+/* Chromium/WebView2 uses an explicit drag target; standards-only browsers use thin. */
+@supports selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: var(--scrollbar-track);
+  }
+  *::-webkit-scrollbar-thumb {
+    min-height: 32px;
+    min-width: 32px;
+    border: 2px solid var(--scrollbar-track);
+    border-radius: 6px;
+    background: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-hover);
+  }
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-active);
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+.page-content,
+.sidebar-navigation,
+.ant-drawer-body {
+  scrollbar-gutter: stable;
+}
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: ButtonText;
+    border-color: Canvas;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: Canvas;
+  }
+}

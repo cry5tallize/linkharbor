@@ -35,6 +35,11 @@ func (s *NoteService) ListNotes(ctx context.Context, input notes.ListInput) (not
 func (s *NoteService) GetNote(ctx context.Context, id string) (notes.Detail, error) {
 	return withNotes(ctx, s.backend, func(ctx context.Context, n *notes.Service) (notes.Detail, error) { return n.GetNote(ctx, id) })
 }
+func (s *NoteService) ResolveSummaries(ctx context.Context, input notes.Selection) (notes.Resolved, error) {
+	return withNotes(ctx, s.backend, func(ctx context.Context, n *notes.Service) (notes.Resolved, error) {
+		return n.ResolveSummaries(ctx, input)
+	})
+}
 func (s *NoteService) GetSnapshot(ctx context.Context, id string) (notes.Detail, error) {
 	return withNotes(ctx, s.backend, func(ctx context.Context, n *notes.Service) (notes.Detail, error) { return n.GetSnapshot(ctx, id) })
 }

@@ -5,7 +5,7 @@ html {
   --nav-hover: #eef1f6;
 }
 html[data-theme='dark'] {
-  --sidebar-bg: #15191f;
+  --sidebar-bg: #080809;
   --nav-accent: #85bce9;
   --nav-selected: #223349;
   --nav-hover: #202630;
@@ -52,7 +52,6 @@ html[data-theme='dark'] {
 .sidebar-navigation {
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .sidebar-nav-section {
   margin-bottom: 26px;

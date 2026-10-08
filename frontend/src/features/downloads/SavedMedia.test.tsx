@@ -10,6 +10,7 @@ import {
 } from '@/shared/contracts';
 import { SavedMedia } from './SavedMedia';
 import { openDownloadFile } from './api';
+import { MemoryRouter } from 'react-router';
 
 vi.mock('./api', () => ({
   downloadMediaURL: (taskID: string, itemID: string, thumb = false) =>
@@ -39,7 +40,9 @@ const task = {
 function renderMedia(initialFileID?: string) {
   return render(
     <ThemeProvider mode={ThemeMode.ThemeLight}>
-      <SavedMedia task={task} items={[image, motion]} initialFileID={initialFileID} />
+      <MemoryRouter>
+        <SavedMedia task={task} items={[image, motion]} initialFileID={initialFileID} />
+      </MemoryRouter>
     </ThemeProvider>,
   );
 }
@@ -60,5 +63,14 @@ describe('saved local media', () => {
     expect(screen.getByText('文件不可用或格式不支持内置预览')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /系统打开/ })[0]);
     await waitFor(() => expect(openDownloadFile).toHaveBeenCalledWith('task', 'motion'));
+  });
+  it('supports preview arrow navigation without intercepting playback controls', () => {
+    const { container } = renderMedia();
+    fireEvent.keyDown(screen.getByLabelText('媒体预览'), { key: 'ArrowRight' });
+    expect(container.querySelector('video')).toHaveAttribute('src', '/download-media/task/motion');
+    fireEvent.keyDown(container.querySelector('video')!, { key: 'ArrowLeft' });
+    expect(container.querySelector('video')).toHaveAttribute('src', '/download-media/task/motion');
+    fireEvent.keyDown(screen.getByLabelText('媒体预览'), { key: 'ArrowLeft' });
+    expect(screen.getByRole('img', { name: '已保存图片' })).toBeInTheDocument();
   });
 });

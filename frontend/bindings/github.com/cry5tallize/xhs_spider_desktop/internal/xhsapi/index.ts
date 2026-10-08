@@ -11,6 +11,7 @@ export type {
     NoteUser,
     NoteVideoInfo,
     SearchCard,
+    UserProfile,
     VideoImageInfo,
     VideoMediaSource,
     VideoMetadata,

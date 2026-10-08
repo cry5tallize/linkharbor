@@ -1,51 +1,3 @@
-.download-metrics {
-  border-top: 1px solid var(--ws-border);
-  border-bottom: 1px solid var(--ws-border);
-  margin: -4px 0 24px;
-  padding: 14px 0 6px;
-}
-.download-metrics-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.download-metrics-line > .anticon {
-  color: var(--ws-primary);
-  font-size: 18px;
-}
-.download-metrics-line strong {
-  font-size: 16px;
-  min-width: 170px;
-}
-.download-metrics-line > span:not(.anticon) {
-  color: var(--ws-muted);
-}
-.download-metrics-line .download-connection {
-  color: var(--ws-danger);
-}
-.download-metrics .ant-collapse-header {
-  padding-left: 0 !important;
-  font-size: 12px;
-}
-.download-speed-chart {
-  display: grid;
-  grid-template-columns: 85px minmax(0, 1fr);
-  gap: 8px;
-  color: var(--ws-muted);
-  font-size: 11px;
-}
-.download-speed-chart svg {
-  width: 100%;
-  height: 64px;
-  color: var(--ws-primary);
-}
-.download-speed-chart small {
-  grid-column: 2;
-  text-align: right;
-}
 .transfer-row {
   grid-template-columns: 72px minmax(0, 1fr) 190px auto;
 }
@@ -286,9 +238,6 @@
   .transfer-actions {
     grid-column: 2 / -1;
     min-width: 0 !important;
-  }
-  .download-metrics-line {
-    gap: 12px;
   }
 }
 @media (max-width: 600px) {

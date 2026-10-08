@@ -34,9 +34,11 @@ import {
   type CollectionItem,
   type CollectionJob,
 } from '@/shared/contracts';
-import { PageHeading, WorkspaceEmpty } from '@/shared/components/Workspace';
+import { WorkspaceEmpty } from '@/shared/components/Workspace';
 import { NoteCover } from '@/shared/components/NoteCover';
 import { UserAvatar } from '@/shared/components/UserAvatar';
+import { AuthorLink } from '@/shared/components/AuthorLink';
+import { confirmWithWindowGuard } from '@/shared/overlay-state';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import { DownloadPanel } from '@/features/downloads/DownloadPanel';
 import { listParseJobs } from '@/features/notes/api';
@@ -87,6 +89,12 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
     refetchInterval: (q) => (q.state.data && collectionActive(q.state.data.state) ? 1000 : false),
   });
   const active = !!job.data && collectionActive(job.data.state);
+  useEffect(() => {
+    if (job.data?.completed) {
+      void client.invalidateQueries({ queryKey: ['notes'] });
+      void client.invalidateQueries({ queryKey: ['workspace'] });
+    }
+  }, [client, job.data?.completed]);
   const mode =
     chosenMode ||
     job.data?.mode ||
@@ -120,6 +128,7 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
     },
   });
   const onCreated = (next: CollectionJob) => {
+    void client.invalidateQueries({ queryKey: ['workspace'] });
     client.setQueryData(['collection', next.id], next);
     setChosenMode(next.mode);
     setEditing(false);
@@ -128,13 +137,12 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
     else update({ job: next.id, mode: undefined });
   };
   const visibleRecent = recentOpen ? recent.data || [] : (recent.data || []).slice(0, 4);
+  const focusedLegacy = legacy.data?.find((item) => item.id === params.get('legacy'));
   return (
     <div className="page workspace-page calm-page parse-workspace">
-      <PageHeading
-        title="解析笔记"
-        description={!jobID ? '粘贴链接，预览后选择下载。' : undefined}
-        actions={
-          <>
+      {jobID && (
+        <div className="content-toolbar parse-content-toolbar">
+          <div className="content-toolbar-actions">
             {jobID && (
               <Button
                 type="text"
@@ -155,15 +163,36 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
             >
               新解析
             </Button>
-          </>
-        }
-      />
+          </div>
+        </div>
+      )}
       {accounts.isError && (
         <Alert
           type="error"
           title="账号加载失败"
           description={accounts.error.message}
           action={<Button onClick={() => void accounts.refetch()}>重试</Button>}
+        />
+      )}
+      {focusedLegacy && (
+        <Alert
+          className="workspace-alert"
+          type={focusedLegacy.failure ? 'warning' : 'info'}
+          title={'单条解析 · ' + parseStates[focusedLegacy.state].label}
+          description={focusedLegacy.failure?.message || focusedLegacy.note_id}
+          action={
+            focusedLegacy.snapshot_id ? (
+              <Button
+                onClick={() =>
+                  void navigate(
+                    '/notes/' + focusedLegacy.note_id + '?snapshot=' + focusedLegacy.snapshot_id,
+                  )
+                }
+              >
+                查看笔记
+              </Button>
+            ) : undefined
+          }
         />
       )}
       {!accounts.isPending &&
@@ -271,7 +300,7 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
                     icon={<StopOutlined />}
                     disabled={action.isPending}
                     onClick={() =>
-                      modal.confirm({
+                      confirmWithWindowGuard(modal, {
                         title: '取消本次解析？',
                         content: '已解析的笔记会保留。',
                         okText: '取消解析',
@@ -460,6 +489,18 @@ function WorkspaceResults({
     });
   return (
     <section className="parse-result-section">
+      {job?.mode === CollectionMode.ModeUsers && !!sources.data?.length && (
+        <div className="parse-source-users">
+          {sources.data.map((source) => (
+            <AuthorLink
+              key={source.id}
+              userID={source.target_id}
+              name={source.user_name || source.target_id}
+              accountID={source.account_id}
+            />
+          ))}
+        </div>
+      )}
       {job?.limit_reason && (
         <Alert
           className="workspace-alert"
@@ -611,15 +652,19 @@ function WorkspaceResults({
                         {item.title || item.note_id}
                       </button>
                       <div className="parse-card-author">
-                        <UserAvatar
-                          url={item.author_avatar}
-                          name={item.author_name || '未知作者'}
-                          size={22}
-                        />
-                        <span>
-                          {item.author_name ||
-                            (valid ? '未知作者' : collectionItemLabels[item.state])}
-                        </span>
+                        {valid ? (
+                          <AuthorLink
+                            userID={item.author_id}
+                            name={item.author_name}
+                            avatarURL={item.author_avatar}
+                            accountID={item.account_id}
+                          />
+                        ) : (
+                          <>
+                            <UserAvatar url={item.author_avatar} name="未知作者" size={22} />
+                            <span>{collectionItemLabels[item.state]}</span>
+                          </>
+                        )}
                       </div>
                       {valid && (
                         <div className="parse-card-download">

@@ -11,6 +11,7 @@ import zhCN from 'antd/locale/zh_CN';
 import { ThemeMode } from '@/shared/contracts';
 import { ThemeContext } from './context';
 import { mirrorThemePreference, resolveDark } from './preferences';
+import { TITLEBAR_HEIGHT } from '../shell/window-chrome';
 
 const mediaQuery = '(prefers-color-scheme: dark)';
 const getSystemDark = () => window.matchMedia(mediaQuery).matches;
@@ -54,6 +55,9 @@ export function ThemeProvider({
     <ThemeContext value={value}>
       <ConfigProvider
         locale={zhCN}
+        drawer={{ styles: { root: { top: TITLEBAR_HEIGHT } } }}
+        modal={{ styles: { wrapper: { top: TITLEBAR_HEIGHT }, mask: { top: TITLEBAR_HEIGHT } } }}
+        image={{ styles: { popup: { root: { top: TITLEBAR_HEIGHT } } } }}
         theme={{
           algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
@@ -61,12 +65,26 @@ export function ThemeProvider({
             borderRadius: 10,
             fontSize: 14,
             fontFamily: '"Segoe UI", "Microsoft YaHei", system-ui, sans-serif',
-            colorBgLayout: dark ? '#101216' : '#F6F7FB',
+            colorBgLayout: dark ? '#000000' : '#F6F7FB',
+            ...(dark
+              ? {
+                  colorBgBase: '#000000',
+                  colorBgContainer: '#111113',
+                  colorBgElevated: '#171719',
+                  colorBorderSecondary: '#29292c',
+                }
+              : {}),
           },
           components: { Menu: { itemBorderRadius: 8 }, Button: { controlHeight: 36 } },
         }}
       >
-        <AntApp className="application-root">{children}</AntApp>
+        <AntApp
+          className="application-root"
+          message={{ top: TITLEBAR_HEIGHT + 8 }}
+          notification={{ top: TITLEBAR_HEIGHT + 16 }}
+        >
+          {children}
+        </AntApp>
       </ConfigProvider>
     </ThemeContext>
   );

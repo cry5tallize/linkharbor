@@ -7,7 +7,6 @@ import {
   Collapse,
   Descriptions,
   Empty,
-  Modal,
   Select,
   Space,
   Spin,
@@ -28,6 +27,8 @@ import { formatTime } from './labels';
 import { StreamTable } from './media/StreamTable';
 import { ImageCandidates } from './media/ImageCandidates';
 import { CreateDownloadDrawer } from '@/features/downloads/CreateDrawer';
+import { AuthorLink } from '@/shared/components/AuthorLink';
+import { AppModal as Modal } from '@/shared/components/AppModal';
 
 function RawResponse({ id }: { id: string }) {
   const { message } = App.useApp();
@@ -118,7 +119,12 @@ export function Component() {
           {note.type === 'video' ? '视频笔记' : note.type === 'normal' ? '图文笔记' : note.type}
         </Tag>
         {note.has_live_photo && <Tag color="purple">包含 LivePhoto</Tag>}
-        <Typography.Text>{note.user.nickname || '未知作者'}</Typography.Text>
+        <AuthorLink
+          userID={note.user.id}
+          name={note.user.nickname}
+          avatarURL={note.user.avatar_url}
+          accountID={snapshot.account_id}
+        />
         <Typography.Text type="secondary">{formatTime(note.created_at_ms)}</Typography.Text>
         <Typography.Text code copyable>
           {note.id}

@@ -79,6 +79,7 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
       ],
     }),
   );
-  await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: ['download-history'] }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: ['downloads'] }));
+  expect(refresh).not.toHaveBeenCalledWith({ queryKey: ['download-history'] });
   expect(refresh).toHaveBeenCalledWith({ queryKey: ['download-items', 'task'] });
 });

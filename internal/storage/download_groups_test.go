@@ -1,0 +1,90 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+)
+
+func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	payload := notePayloads(t)[0]
+	snapshot := notes.NewSnapshot(payload)
+	if err := s.SaveNoteSnapshot(ctx, "", snapshot, payload); err != nil {
+		t.Fatal(err)
+	}
+	for state := downloads.Queued; state <= downloads.Interrupted; state++ {
+		id := fmt.Sprintf("state-%02d", state)
+		plan := downloads.Plan{NoteID: payload.Note.ID, SnapshotID: snapshot.Snapshot.ID, Title: "unified " + id, Config: downloads.Defaults(t.TempDir()), RelativeDirectory: id, Hash: id, Items: []downloads.PlannedItem{{Sequence: 1, Kind: downloads.MediaText}}}
+		if err := s.CreateDownloadTask(ctx, id, id, plan); err != nil {
+			t.Fatal(err)
+		}
+		var finished any
+		if state >= downloads.Succeeded && state <= downloads.Canceled {
+			// Shared completion timestamps exercise the ID tie-breaker.
+			finished = int64(1000)
+		}
+		if _, err := s.writer.ExecContext(ctx, "UPDATE download_tasks SET state=?,created_at_ms=?,started_at_ms=500,finished_at_ms=? WHERE id=?", state, 2000-int(state), finished, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ongoing, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 50, Group: downloads.GroupOngoing}, false)
+	if err != nil || ongoing.Total != 6 || len(ongoing.Items) != 6 || ongoing.Facets.Finished != 4 || ongoing.Facets.Ongoing != 6 {
+		t.Fatal(ongoing, err)
+	}
+	for _, task := range ongoing.Items {
+		if task.State >= downloads.Succeeded && task.State <= downloads.Canceled {
+			t.Fatal("finished task in ongoing group", task)
+		}
+	}
+	finishedPage, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 2, Page: 2, Group: downloads.GroupFinished, Search: "unified"}, false)
+	if err != nil || finishedPage.Total != 4 || len(finishedPage.Items) != 2 || finishedPage.Items[0].ID != "state-07" || finishedPage.Items[1].ID != "state-06" || finishedPage.HasMore {
+		t.Fatal("direct page must preserve finished ordering and filters", finishedPage, err)
+	}
+	lastPage, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 3, Page: 4}, false)
+	if err != nil || lastPage.Total != 10 || len(lastPage.Items) != 1 || lastPage.Items[0].ID != "state-10" || lastPage.HasMore {
+		t.Fatal("partial final page", lastPage, err)
+	}
+	oversizedPage, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 20, Page: 2, Group: downloads.GroupOngoing}, false)
+	if err != nil || len(oversizedPage.Items) != 0 || oversizedPage.Total != 6 || oversizedPage.Facets.Finished != 4 {
+		t.Fatal("out of range pages must still return current counts", oversizedPage, err)
+	}
+	seen := map[string]bool{}
+	input := downloads.ListInput{Limit: 1, Group: downloads.GroupFinished, Search: "unified"}
+	for {
+		page, err := s.ListDownloadTasks(ctx, input, false)
+		if err != nil || page.Total != 4 || page.Facets.All != 10 || len(page.Items) != 1 {
+			t.Fatal(page, err)
+		}
+		task := page.Items[0]
+		if seen[task.ID] || task.State < downloads.Succeeded || task.State > downloads.Canceled || task.HistoryAtMS != 1000 {
+			t.Fatal("incorrect finished cursor membership", task)
+		}
+		seen[task.ID] = true
+		if !page.HasMore {
+			break
+		}
+		if page.NextAtMS != 1000 {
+			t.Fatal("cursor uses creation time instead of completion time", page)
+		}
+		input.BeforeAtMS, input.BeforeID = page.NextAtMS, page.NextID
+	}
+	if len(seen) != 4 {
+		t.Fatal(seen)
+	}
+	filtered, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 50, Group: downloads.GroupFinished, SinceMS: 1000, UntilMS: 1001}, false)
+	if err != nil || filtered.Total != 4 {
+		t.Fatal(filtered, err)
+	}
+	if _, err := s.writer.ExecContext(ctx, "UPDATE download_tasks SET state=? WHERE id='state-08'", downloads.Queued); err != nil {
+		t.Fatal(err)
+	}
+	retried, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 50, Group: downloads.GroupFinished}, false)
+	if err != nil || retried.Total != 3 || retried.Facets.Ongoing != 7 {
+		t.Fatal(retried, err)
+	}
+}

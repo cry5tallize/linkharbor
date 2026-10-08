@@ -17,9 +17,30 @@ export interface Batch {
     "created_at_ms": number;
 }
 
+export enum BatchAction {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = 0,
+
+    ActionPause = 1,
+    ActionResume = 2,
+    ActionRetry = 3,
+};
+
+export interface BatchCommand {
+    "request_id": string;
+    "action": BatchAction;
+    "task_ids": string[] | null;
+}
+
 export interface BatchPlanInput {
     "snapshot_ids": string[] | null;
     "config": Config;
+}
+
+export interface BatchResult {
+    "items": CommandResult[] | null;
 }
 
 export interface Candidate {
@@ -53,6 +74,12 @@ export interface Changes {
 export interface ChangesInput {
     "run_id": string;
     "sequence": number;
+}
+
+export interface CommandResult {
+    "id": string;
+    "state": State;
+    "error": string;
 }
 
 export interface Config {
@@ -223,8 +250,34 @@ export enum ItemState {
     ItemInterrupted = 10,
 };
 
+export interface ListFacets {
+    "all": number;
+    "pending": number;
+    "active": number;
+    "paused": number;
+    "attention": number;
+    "ongoing": number;
+    "finished": number;
+}
+
+export enum ListGroup {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = 0,
+
+    GroupAll = 0,
+    GroupPending = 1,
+    GroupActive = 2,
+    GroupPaused = 3,
+    GroupAttention = 4,
+    GroupOngoing = 5,
+    GroupFinished = 6,
+};
+
 export interface ListInput {
     "limit": number;
+    "page"?: number;
     "before_at_ms": number;
     "before_id": string;
     "state": State;
@@ -233,6 +286,8 @@ export interface ListInput {
     "search"?: string;
     "since_ms"?: number;
     "batch_id"?: string;
+    "group": ListGroup;
+    "until_ms": number;
 }
 
 export enum LiveMode {
@@ -297,6 +352,8 @@ export interface Page {
     "has_more": boolean;
     "next_at_ms": number;
     "next_id": string;
+    "total": number;
+    "facets": ListFacets;
 }
 
 export interface Plan {
@@ -466,6 +523,7 @@ export interface Task {
     "updated_at_ms": number;
     "revision": number;
     "preview"?: TaskPreview | null;
+    "history_at_ms": number;
 }
 
 export interface TaskPreview {

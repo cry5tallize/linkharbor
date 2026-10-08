@@ -4,11 +4,11 @@ const loaders: Record<string, () => Promise<unknown>> = {
   '/accounts': () => import('@/features/accounts/route'),
   '/parse': () => import('@/features/notes/parse-route'),
   '/search': () => import('@/features/search/route'),
+  '/users': () => import('@/features/users/route'),
   '/parse/collections': () => import('@/features/parsing/result-route'),
   '/notes': () => import('@/features/notes/library-route'),
   '/notes/detail': () => import('@/features/notes/detail-route'),
   '/downloads': () => import('@/features/downloads/route'),
-  '/history': () => import('@/features/history/route'),
 };
 const pending = new Map<string, Promise<unknown>>();
 export function loadRoute(path: string) {

@@ -41,6 +41,10 @@ export function ListSnapshots(id: string): $CancellablePromise<notes$0.Snapshot[
     return $Call.ByID(93412171, id);
 }
 
+export function ResolveSummaries(input: notes$0.Selection): $CancellablePromise<notes$0.Resolved> {
+    return $Call.ByID(1563161198, input);
+}
+
 export function StartParse(input: notes$0.StartParse): $CancellablePromise<notes$0.ParseJob> {
     return $Call.ByID(3173646677, input);
 }

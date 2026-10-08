@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, Collapse, Modal, Space, Table, Tag, Typography } from 'antd';
+import { Button, Collapse, Space, Table, Tag, Typography } from 'antd';
+import { AppModal as Modal } from '@/shared/components/AppModal';
 import type { VideoStream } from '@/shared/contracts';
 import { formatBytes } from '../labels';
 

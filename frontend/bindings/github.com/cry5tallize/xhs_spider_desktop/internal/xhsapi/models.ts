@@ -122,6 +122,13 @@ export interface SearchCard {
     "likes": string;
 }
 
+export interface UserProfile {
+    "id": string;
+    "nickname": string;
+    "avatar_url": string;
+    "description": string;
+}
+
 export interface VideoImageInfo {
     "first_frame_file_id"?: string;
     "thumbnail_file_id"?: string;

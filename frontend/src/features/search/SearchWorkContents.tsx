@@ -1,4 +1,5 @@
 import { Alert, Button, Collapse, Skeleton, Space, Tag } from 'antd';
+import { useEffect } from 'react';
 import {
   DownloadOutlined,
   ExportOutlined,
@@ -27,12 +28,14 @@ export function SearchWorkContents({
   error,
   onRetry,
   onDownload,
+  downloadDraftKey = 'search-download',
 }: {
   work: SearchWork | null;
   preparing: boolean;
   error: string;
   onRetry: () => void;
   onDownload: () => void;
+  downloadDraftKey?: string;
 }) {
   return (
     <>
@@ -53,12 +56,25 @@ export function SearchWorkContents({
           }
         />
       ) : work?.jobID ? (
-        <WorkContents key={work.jobID} work={work} onDownload={onDownload} />
+        <WorkContents
+          key={work.jobID}
+          work={work}
+          onDownload={onDownload}
+          downloadDraftKey={downloadDraftKey}
+        />
       ) : null}
     </>
   );
 }
-function WorkContents({ work, onDownload }: { work: SearchWork; onDownload: () => void }) {
+function WorkContents({
+  work,
+  onDownload,
+  downloadDraftKey,
+}: {
+  work: SearchWork;
+  onDownload: () => void;
+  downloadDraftKey: string;
+}) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const job = useQuery({
@@ -68,6 +84,12 @@ function WorkContents({ work, onDownload }: { work: SearchWork; onDownload: () =
     refetchInterval: (q) => (q.state.data && collectionActive(q.state.data.state) ? 1000 : false),
   });
   const active = !!job.data && collectionActive(job.data.state);
+  useEffect(() => {
+    if (job.data?.completed) {
+      void client.invalidateQueries({ queryKey: ['notes'] });
+      void client.invalidateQueries({ queryKey: ['workspace'] });
+    }
+  }, [client, job.data?.completed]);
   const items = useQuery({
     queryKey: ['search-work-items', work.jobID, job.data?.revision],
     queryFn: ({ signal }) =>
@@ -228,7 +250,7 @@ function WorkContents({ work, onDownload }: { work: SearchWork; onDownload: () =
           <DownloadPanel
             snapshotIDs={success.map((item) => item.snapshot_id)}
             hints={hints}
-            draftKey="search-download"
+            draftKey={downloadDraftKey}
             title={success.length > 1 ? '下载选项 · ' + success.length + ' 条' : '下载选项'}
           />
         </>

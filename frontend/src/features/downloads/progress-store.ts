@@ -26,6 +26,15 @@ export const isActiveDownload = (state: DownloadState) =>
     DownloadState.WaitingRetry,
   ].includes(state);
 const notify = () => listeners.forEach((listener) => listener());
+export const isOngoingDownload = (state: DownloadState) =>
+  isActiveDownload(state) || state === DownloadState.Paused || state === DownloadState.Interrupted;
+export const isFinishedDownload = (state: DownloadState) =>
+  [
+    DownloadState.Succeeded,
+    DownloadState.Partial,
+    DownloadState.Failed,
+    DownloadState.Canceled,
+  ].includes(state);
 const newer = (a: DownloadTask, b: DownloadTask) =>
   a.revision > b.revision ||
   (a.revision === b.revision &&
@@ -149,7 +158,8 @@ export const progressStore = {
       running,
       queued,
       paused,
-      history: addHistory ? [...metrics.history, speed].slice(-60) : metrics.history,
+      history:
+        addHistory && snapshot.connected ? [...metrics.history, speed].slice(-60) : metrics.history,
     };
     if (addHistory) notify();
   },

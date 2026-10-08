@@ -7,6 +7,11 @@ import * as NoteService from '../../../bindings/github.com/cry5tallize/xhs_spide
 import * as DownloadService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/downloadservice';
 import * as ParsingService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/parsingservice';
 import * as SearchService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/searchservice';
+import * as UserService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/userservice';
+import * as CacheService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/cacheservice';
+import * as WorkspaceService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/workspaceservice';
+import type { WorkspaceInput, DownloadCommand } from '../contracts';
+import type { UserInput, UserProfileInput } from '../contracts';
 import type { SearchInput, SearchPageInput, SearchSelection } from '../contracts';
 import type { StartCollection, CollectionItemQuery } from '../contracts';
 import type {
@@ -70,6 +75,12 @@ export const getParseJob = (id: string, signal?: AbortSignal) =>
 export const cancelParse = (id: string) => withSignal(NoteService.CancelParse(id));
 export const listNotes = (input: NoteListInput, signal?: AbortSignal) =>
   withSignal(NoteService.ListNotes(input), signal);
+export const resolveNoteSummaries = (note_ids: string[], signal?: AbortSignal) =>
+  withSignal(NoteService.ResolveSummaries({ note_ids }), signal);
+export const getWorkspaceSnapshot = (input: WorkspaceInput, signal?: AbortSignal) =>
+  withSignal(WorkspaceService.Snapshot(input), signal);
+export const applyDownloadCommand = (input: DownloadCommand) =>
+  withSignal(DownloadService.ApplyBatch(input));
 export const getNote = (id: string, signal?: AbortSignal) =>
   withSignal(NoteService.GetNote(id), signal);
 export const getSnapshot = (id: string, signal?: AbortSignal) =>
@@ -133,6 +144,17 @@ export const nextSearchPage = (input: SearchPageInput, signal?: AbortSignal) =>
   withSignal(SearchService.Next(input), signal);
 export const prepareSearchNotes = (input: SearchSelection) =>
   withSignal(SearchService.Prepare(input));
+export const getSearchCacheStats = (signal?: AbortSignal) =>
+  withSignal(SearchService.CacheStats(), signal);
+export const getUserProfile = (input: UserProfileInput, signal?: AbortSignal) =>
+  withSignal(UserService.Profile(input), signal);
+export const startUserList = (input: UserInput, signal?: AbortSignal) =>
+  withSignal(UserService.Start(input), signal);
+export const nextUserPage = (input: SearchPageInput, signal?: AbortSignal) =>
+  withSignal(UserService.Next(input), signal);
+export const prepareUserNotes = (input: SearchSelection) => withSignal(UserService.Prepare(input));
+export const getCacheSnapshot = (signal?: AbortSignal) =>
+  withSignal(CacheService.Snapshot(), signal);
 export const startCollection = (input: StartCollection) => withSignal(ParsingService.Start(input));
 export const listCollections = (signal?: AbortSignal) => withSignal(ParsingService.List(), signal);
 export const getCollection = (id: string, signal?: AbortSignal) =>

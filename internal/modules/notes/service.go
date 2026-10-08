@@ -23,6 +23,7 @@ type Repository interface {
 	InterruptParseJobs(context.Context, int64) error
 	SaveNoteSnapshot(context.Context, string, Detail, Payload) error
 	ListNotes(context.Context, ListInput) (Page, error)
+	ResolveNoteSummaries(context.Context, []string) (Resolved, error)
 	GetNote(context.Context, string) (Detail, error)
 	GetSnapshot(context.Context, string) (Detail, error)
 	ListSnapshots(context.Context, string) ([]Snapshot, error)
@@ -220,13 +221,30 @@ func (s *Service) ListNotes(ctx context.Context, input ListInput) (Page, error) 
 	if input.Limit == 0 {
 		input.Limit = 50
 	}
-	if input.Limit < 1 || input.Limit > 200 || input.BeforeAtMS < 0 || (input.BeforeAtMS == 0) != (input.BeforeID == "") {
+	if input.Limit < 1 || input.Limit > 200 || input.BeforeAtMS < 0 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.Kind < KindUnknown || input.Kind > KindVideo || input.LiveFilter < LiveAny || input.LiveFilter > LiveExclude || input.Sort < SortFetched || input.Sort > SortPublished || len(input.Search) > 512 || len(input.AuthorID) > 128 {
 		return Page{}, errors.New("无效的分页参数")
 	}
 	return s.repository.ListNotes(ctx, input)
 }
 func (s *Service) GetNote(ctx context.Context, id string) (Detail, error) {
 	return s.repository.GetNote(ctx, id)
+}
+func (s *Service) ResolveSummaries(ctx context.Context, input Selection) (Resolved, error) {
+	if len(input.NoteIDs) < 1 || len(input.NoteIDs) > 200 {
+		return Resolved{}, errors.New("每次请选择1至200条笔记")
+	}
+	ids := []string{}
+	seen := map[string]bool{}
+	for _, id := range input.NoteIDs {
+		if id == "" || len(id) > 128 {
+			return Resolved{}, errors.New("笔记ID无效")
+		}
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	return s.repository.ResolveNoteSummaries(ctx, ids)
 }
 func (s *Service) GetSnapshot(ctx context.Context, id string) (Detail, error) {
 	return s.repository.GetSnapshot(ctx, id)

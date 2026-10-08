@@ -22,6 +22,7 @@ import {
   type DownloadConfig,
   type NoteDetail,
   type PlanPreview,
+  type CacheSnapshot,
 } from '@/shared/contracts';
 import { RuntimeState } from '../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto/models';
 import { automaticVideo } from '@/features/downloads/selection';
@@ -43,6 +44,44 @@ export const fixtureAccount: Account = {
   last_error: '',
   created_at_ms: 1,
   updated_at_ms: 1,
+};
+const cacheStats = { hits: 2, misses: 2, evictions: 0, size: 2, hit_rate: 0.5 };
+export const fixtureCacheSnapshot: CacheSnapshot = {
+  sampled_at_ms: 1791024000000,
+  search: {
+    algorithm: 'FIFO',
+    ttl_ms: 1800000,
+    session_capacity: 8,
+    page_capacity: 400,
+    sessions: cacheStats,
+    pages: cacheStats,
+    capacity_evictions: 1,
+    expirations: 2,
+    invalidations: 3,
+    remote_requests: 4,
+    remote_completed: 4,
+    remote_failures: 1,
+    remote_duration_ms: 1000,
+    remote_average_ms: 250,
+  },
+  users: {
+    algorithm: 'FIFO',
+    ttl_ms: 1800000,
+    profile_capacity: 64,
+    session_capacity: 8,
+    page_capacity: 400,
+    profiles: cacheStats,
+    sessions: cacheStats,
+    pages: cacheStats,
+    capacity_evictions: 1,
+    expirations: 2,
+    invalidations: 3,
+    requests: [
+      { kind: 'profile', requests: 1, failures: 0, completed: 1, average_ms: 100 },
+      { kind: 'posted', requests: 3, failures: 0, completed: 3, average_ms: 300 },
+      { kind: 'collected', requests: 2, failures: 1, completed: 2, average_ms: 500 },
+    ],
+  },
 };
 export const fixtureBootstrap: Bootstrap = {
   name: 'XHS Desktop',

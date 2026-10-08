@@ -13,6 +13,8 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/datalock"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/secrets"
@@ -42,6 +44,8 @@ type Runtime struct {
 	downloads     *downloads.Service
 	parsing       *parsing.Service
 	search        *search.Service
+	users         *userspace.Service
+	workspace     *workspace.Service
 	collection    *xhsadapter.CollectionFetcher
 	parseFetcher  parsing.Fetcher
 	dataLock      *datalock.Lock
@@ -142,6 +146,8 @@ func (r *Runtime) Start(parent context.Context) error {
 	}
 	r.downloads.SetOutputDirectoryResolver(r.resolveOutputDirectory)
 	r.search = search.NewService(r.accounts, xhsadapter.SearchFetcher{Sessions: r.sessions})
+	r.users = userspace.NewService(r.accounts, xhsadapter.UserFetcher{Sessions: r.sessions})
+	r.workspace = workspace.NewService(store)
 	r.store, r.settings, r.state = store, service, dto.StateReady
 	return nil
 }
@@ -157,6 +163,12 @@ func (r *Runtime) Close() error {
 		// No new command can Add after closing. Even Wails' detached incoming
 		// contexts are canceled before waiting, so no DB call outlives Close.
 		r.commands.Wait()
+		if r.search != nil {
+			r.closeErr = errors.Join(r.closeErr, r.search.Close())
+		}
+		if r.users != nil {
+			r.closeErr = errors.Join(r.closeErr, r.users.Close())
+		}
 		if r.downloads != nil {
 			r.closeErr = errors.Join(r.closeErr, r.downloads.Close())
 		}
@@ -184,6 +196,8 @@ func (r *Runtime) Close() error {
 		r.downloads = nil
 		r.parsing = nil
 		r.search = nil
+		r.users = nil
+		r.workspace = nil
 		r.collection = nil
 		r.mu.Unlock()
 	})
@@ -268,6 +282,23 @@ func (r *Runtime) WithSearch(caller context.Context, call func(context.Context, 
 	}
 	defer done()
 	return call(ctx, r.search)
+}
+
+func (r *Runtime) WithUsers(caller context.Context, call func(context.Context, *userspace.Service) error) error {
+	ctx, done, err := r.beginCommand(caller)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return call(ctx, r.users)
+}
+func (r *Runtime) WithWorkspace(caller context.Context, call func(context.Context, *workspace.Service) error) error {
+	ctx, done, err := r.beginCommand(caller)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return call(ctx, r.workspace)
 }
 
 // SetDownloadEmitter is wired before Start; CLI runtimes leave it nil.

@@ -128,19 +128,44 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	name := "downloads/list"
 	if history {
 		name = "downloads/history"
+	} else if input.Group == downloads.GroupFinished {
+		name = "downloads/finished"
 	}
-	rows, err := s.reader.QueryContext(ctx, query(name), input.BeforeAtMS, input.BeforeAtMS, input.BeforeID, input.State, input.State, input.NoteID, input.NoteID, input.AuthorID, input.AuthorID, input.Search, input.Search, input.SinceMS, input.SinceMS, input.BatchID, input.BatchID, input.Limit+1)
+	args := []any{sql.Named("state", input.State), sql.Named("group", input.Group), sql.Named("note", input.NoteID), sql.Named("author", input.AuthorID), sql.Named("search", input.Search), sql.Named("since", input.SinceMS), sql.Named("until", input.UntilMS), sql.Named("batch", input.BatchID)}
+	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return downloads.Page{}, err
+	}
+	defer tx.Rollback()
+	p := downloads.Page{Items: []downloads.Task{}}
+	if err = tx.QueryRowContext(ctx, query("downloads/counts"), append(args, sql.Named("history", history))...).Scan(&p.Facets.All, &p.Facets.Pending, &p.Facets.Active, &p.Facets.Paused, &p.Facets.Attention, &p.Facets.Ongoing, &p.Facets.Finished, &p.Total); err != nil {
+		return p, err
+	}
+	var offset int64
+	if input.Page > 0 {
+		offset = int64(input.Page-1) * int64(input.Limit)
+	}
+	rows, err := tx.QueryContext(ctx, query(name), append(args, sql.Named("at", input.BeforeAtMS), sql.Named("cursor", input.BeforeID), sql.Named("limit", input.Limit+1), sql.Named("offset", offset))...)
 	if err != nil {
 		return downloads.Page{}, err
 	}
 	defer rows.Close()
-	p := downloads.Page{Items: []downloads.Task{}}
 	for rows.Next() {
 		t, err := scanTask(rows)
 		if err != nil {
 			return p, err
 		}
 		p.Items = append(p.Items, t)
+		if history || input.Group == downloads.GroupFinished {
+			last := &p.Items[len(p.Items)-1]
+			last.HistoryAtMS = last.CreatedAtMS
+			if last.StartedAtMS != nil {
+				last.HistoryAtMS = *last.StartedAtMS
+			}
+			if last.FinishedAtMS != nil {
+				last.HistoryAtMS = *last.FinishedAtMS
+			}
+		}
 	}
 	if err = rows.Err(); err != nil {
 		return p, err
@@ -153,9 +178,12 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 		p.Items = p.Items[:input.Limit]
 		last := p.Items[len(p.Items)-1]
 		p.NextAtMS, p.NextID = last.CreatedAtMS, last.ID
-		if history && last.StartedAtMS != nil {
-			p.NextAtMS = *last.StartedAtMS
+		if history || input.Group == downloads.GroupFinished {
+			p.NextAtMS = last.HistoryAtMS
 		}
+	}
+	if err = tx.Commit(); err != nil {
+		return p, err
 	}
 	ids := make([]string, len(p.Items))
 	for i := range p.Items {

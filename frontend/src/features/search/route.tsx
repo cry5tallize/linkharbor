@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Drawer, Input, Segmented, Select, Skeleton, Tooltip } from 'antd';
 import {
   SearchOutlined,
   DownloadOutlined,
-  HeartOutlined,
-  PlayCircleOutlined,
   CloseOutlined,
   ReloadOutlined,
   StopOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import {
   keepPreviousData,
@@ -17,18 +17,15 @@ import {
   type InfiniteData,
 } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import {
-  AccountStatus,
-  type SearchCard,
-  type SearchInput,
-  type SearchPage,
-} from '@/shared/contracts';
-import { PageHeading, WorkspaceEmpty } from '@/shared/components/Workspace';
-import { NoteCover } from '@/shared/components/NoteCover';
+import { AccountStatus, type SearchInput, type SearchPage } from '@/shared/contracts';
+import { WorkspaceEmpty } from '@/shared/components/Workspace';
+import { NoteSummaryCard } from '@/shared/components/NoteSummaryCard';
+import { localCacheMetrics } from '@/shared/cache-observability';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { listAccounts } from '@/features/accounts/api';
 import { startSearch, nextSearchPage, prepareSearchNotes } from './api';
 import { searchWorkspace, type SearchDraft, type SearchWork } from './state';
+import { SearchCacheDetails } from './SearchCacheDetails';
 const loadWorkDrawer = () => import('./SearchWorkContents');
 const preloadWorkDrawer = () => {
   void loadWorkDrawer().catch(() => undefined);
@@ -65,6 +62,23 @@ export function Component() {
   const [work, setWork] = useState<SearchWork | null>(searchWorkspace.work);
   const [recent, setRecent] = useState(searchWorkspace.recent);
   const [previousRequest, setPreviousRequest] = useState(searchWorkspace.previousRequest);
+  const [page, setPage] = useState(searchWorkspace.page);
+  const [credentialVersion, setCredentialVersion] = useState(searchWorkspace.credentialVersion);
+  const [localHit, setLocalHit] = useState(searchWorkspace.localHit);
+  const [localHits, setLocalHits] = useState(searchWorkspace.localHits);
+  const [now, setNow] = useState(Date.now);
+  const resultsAnchor = useRef<HTMLDivElement>(null);
+  const activeRequest = useRef(submitted?.request_id);
+  useEffect(() => {
+    searchWorkspace.page = page;
+  }, [page]);
+  useEffect(() => {
+    searchWorkspace.localHit = localHit;
+    searchWorkspace.localHits = localHits;
+  }, [localHit, localHits]);
+  useEffect(() => {
+    searchWorkspace.credentialVersion = credentialVersion;
+  }, [credentialVersion]);
   const accounts = useQuery({
     queryKey: ['accounts'],
     queryFn: ({ signal }) => listAccounts(signal),
@@ -105,7 +119,16 @@ export function Component() {
     queryFn: ({ pageParam, signal }) =>
       pageParam === 1
         ? startSearch(submitted!, signal)
-        : nextSearchPage({ session_id: submitted!.request_id, page: pageParam }, signal),
+        : nextSearchPage(
+            {
+              session_id: client.getQueryData<InfiniteData<SearchPage>>([
+                'search-results',
+                submitted!.request_id,
+              ])!.pages[0].session_id,
+              page: pageParam,
+            },
+            signal,
+          ),
     getNextPageParam: (page) => (page.has_more ? page.page + 1 : undefined),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
@@ -126,11 +149,33 @@ export function Component() {
     for (const query of inactive.slice(6))
       client.removeQueries({ queryKey: query.queryKey, exact: true });
   }, [client, submitted?.request_id, previousRequest]);
-  const rows = displayed?.pages.flatMap((page) => page.items || []) || [];
+  const displayedPage = displayed?.pages.find((item) => item.page === page) || displayed?.pages[0];
+  const rows = displayedPage?.items || [];
+  const loadedCount =
+    results.data?.pages.reduce((count, item) => count + (item.items?.length || 0), 0) || 0;
   const updating = results.isPlaceholderData || results.isPending;
-  const current = !!submitted && !updating && !!results.data;
-  const lastPage = results.data?.pages.at(-1);
-  const warnings = [...new Set(results.data?.pages.flatMap((page) => page.warnings || []) || [])];
+  const expiry = results.data?.pages[0].expires_at_ms || 0;
+  const expired = !!expiry && now >= expiry;
+  const changedAccount =
+    !!submitted &&
+    !!accounts.data &&
+    !available.some(
+      (item) =>
+        item.id === submitted.account_id &&
+        item.credential_version === credentialVersion &&
+        item.enabled &&
+        item.has_cookie,
+    );
+  const invalidSession =
+    results.isError && /(过期|凭据|请重新搜索|账号不可用)/.test(results.error.message);
+  const current =
+    !!submitted && !updating && !!results.data && !expired && !changedAccount && !invalidSession;
+  useEffect(() => {
+    if (!expiry) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expiry - Date.now() + 1));
+    return () => clearTimeout(timer);
+  }, [expiry]);
+  const warnings = displayedPage?.warnings || [];
   const all = rows.length > 0 && rows.every((item) => selected.has(item.id));
   const some = rows.some((item) => selected.has(item.id));
   const prepare = useQuery({
@@ -164,10 +209,14 @@ export function Component() {
       available.find((item) => item.id === next.account_id) ||
       (next.account_id ? undefined : account);
     if (!next.keyword.trim() || !chosen) return;
-    if (results.data && !results.isPlaceholderData)
-      setPreviousRequest(results.data.pages[0].session_id);
+    if (results.data && !results.isPlaceholderData) setPreviousRequest(submitted!.request_id);
     setWork(null);
     setSelected(new Set());
+    setPage(1);
+    setLocalHit(false);
+    setLocalHits(0);
+    setNow(() => Date.now());
+    setCredentialVersion(chosen.credential_version);
     const input = {
       ...next,
       keyword: next.keyword.trim(),
@@ -176,6 +225,7 @@ export function Component() {
     };
     setDraft({ ...next, keyword: input.keyword, account_id: chosen.id });
     setSubmitted(input);
+    activeRequest.current = input.request_id;
     setRecent((values) =>
       [input.keyword, ...values.filter((value) => value !== input.keyword)].slice(0, 6),
     );
@@ -198,14 +248,14 @@ export function Component() {
     const next: SearchWork = { jobID: '', noteIDs: ids, intent, title };
     const cached =
       ids.length === 1
-        ? searchWorkspace.prepared.get(submitted.request_id + ':' + ids[0])
+        ? searchWorkspace.prepared.get(results.data!.pages[0].session_id + ':' + ids[0])
         : undefined;
     if (cached) {
       setWork({ ...next, jobID: cached });
       return;
     }
     const input = {
-      session_id: submitted.request_id,
+      session_id: results.data!.pages[0].session_id,
       note_ids: ids,
       request_id: crypto.randomUUID(),
     };
@@ -214,30 +264,48 @@ export function Component() {
   function retryPrepare() {
     void prepare.refetch();
   }
-  const disableActions = !current || prepare.isFetching;
+  async function goPage(target: number) {
+    if (!current || results.isFetching || prepare.isFetching || target < 1) return;
+    if (results.data?.pages.some((item) => item.page === target)) {
+      setPage(target);
+      setLocalHit(true);
+      setLocalHits((value) => value + 1);
+      localCacheMetrics.hit('search');
+      resultsAnchor.current?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    const requestID = submitted!.request_id;
+    const response = await results.fetchNextPage();
+    if (activeRequest.current !== requestID || response.isError || response.isFetching) return;
+    if (response.data?.pages.some((item) => item.page === target)) {
+      setPage(target);
+      setLocalHit(false);
+      resultsAnchor.current?.scrollIntoView?.({ block: 'start' });
+    }
+  }
+  const disableActions = !current || prepare.isFetching || results.isFetchingNextPage;
   return (
     <div className="page workspace-page calm-page search-page">
-      <PageHeading
-        title="搜索笔记"
-        actions={
-          submitted && (
-            <Tooltip title="清空搜索结果">
-              <Button
-                type="text"
-                icon={<CloseOutlined />}
-                aria-label="清空搜索结果"
-                disabled={prepare.isFetching}
-                onClick={() => {
-                  void client.cancelQueries({ queryKey: ['search-results', submitted.request_id] });
-                  setSubmitted(null);
-                  setSelected(new Set());
-                  setWork(null);
-                }}
-              />
-            </Tooltip>
-          )
-        }
-      />
+      {submitted && (
+        <div className="search-result-reset">
+          <Tooltip title="清空搜索结果">
+            <Button
+              type="text"
+              icon={<CloseOutlined />}
+              aria-label="清空搜索结果"
+              disabled={prepare.isFetching}
+              onClick={() => {
+                void client.cancelQueries({ queryKey: ['search-results', submitted.request_id] });
+                setSubmitted(null);
+                activeRequest.current = undefined;
+                setPage(1);
+                setSelected(new Set());
+                setWork(null);
+              }}
+            />
+          </Tooltip>
+        </div>
+      )}
       {accounts.isError && (
         <Alert
           type="error"
@@ -393,9 +461,9 @@ export function Component() {
         </div>
       )}
       {submitted && (
-        <div className="search-selection-bar">
+        <div ref={resultsAnchor} className="search-selection-bar">
           <Checkbox
-            aria-label="全选已加载搜索结果"
+            aria-label="全选本页搜索结果"
             disabled={disableActions || !rows.length}
             checked={all}
             indeterminate={some && !all}
@@ -410,14 +478,14 @@ export function Component() {
               })
             }
           >
-            全选已加载
+            全选本页
           </Checkbox>
           <span>
             {updating
               ? '正在搜索…'
               : !results.data && rows.length > 0
                 ? '前次结果 · ' + rows.length + ' 条'
-                : '已加载 ' + rows.length + ' 条'}
+                : '本页 ' + rows.length + ' 条 · 已加载 ' + loadedCount + ' 条'}
             {selected.size > 0 ? ' · 已选 ' + selected.size + ' 条' : ''}
             {selected.size >= 200 ? ' · 最多200条' : ''}
           </span>
@@ -436,17 +504,19 @@ export function Component() {
             type="primary"
             icon={<DownloadOutlined />}
             disabled={disableActions || !selected.size}
-            onClick={() =>
-              open(
-                rows.filter((item) => selected.has(item.id)).map((item) => item.id),
-                'download',
-                selected.size + ' 条笔记',
-              )
-            }
+            onClick={() => open([...selected], 'download', selected.size + ' 条笔记')}
           >
             下载所选 {selected.size} 条
           </Button>
         </div>
+      )}
+      {submitted && (expired || changedAccount) && (
+        <Alert
+          className="workspace-alert"
+          type="warning"
+          title={changedAccount ? '搜索账号已改变，请重新搜索' : '搜索会话已过期，请重新搜索'}
+          action={<Button onClick={() => submit()}>重新搜索</Button>}
+        />
       )}
       {results.isError && submitted && (
         <Alert
@@ -462,7 +532,7 @@ export function Component() {
                   results.isFetchNextPageError &&
                   !/(过期|凭据|请重新搜索)/.test(results.error.message)
                 )
-                  void results.fetchNextPage();
+                  void goPage(page + 1);
                 else submit();
               }}
             >
@@ -493,7 +563,9 @@ export function Component() {
       ) : rows.length ? (
         <div className={'search-grid' + (updating ? ' is-updating' : '')} aria-busy={updating}>
           {rows.map((item) => (
-            <SearchResult
+            <NoteSummaryCard
+              accountID={submitted?.account_id}
+              onWarmUp={preloadWorkDrawer}
               key={item.id}
               item={item}
               checked={selected.has(item.id)}
@@ -508,20 +580,59 @@ export function Component() {
       ) : !results.isError ? (
         <WorkspaceEmpty icon={<SearchOutlined />} title="没有找到匹配的笔记" description="" />
       ) : null}
-      {current && results.hasNextPage && (
-        <div className="load-more">
-          <Button
-            loading={results.isFetchingNextPage}
-            disabled={prepare.isFetching}
-            onClick={() => void results.fetchNextPage()}
-          >
-            加载更多笔记
-          </Button>
-        </div>
+      {submitted && !!displayedPage && (
+        <nav className="search-pagination" aria-label="搜索结果分页">
+          <div className="search-pagination-meta">
+            <span>{localHit ? '本地缓存' : displayedPage.cache_hit ? '后端缓存' : '接口获取'}</span>
+            <SearchCacheDetails localHits={localHits} page={displayedPage} />
+          </div>
+          <div className="search-pagination-controls">
+            <Button
+              icon={<LeftOutlined />}
+              aria-label="上一页搜索结果"
+              disabled={!current || page <= 1 || results.isFetching || prepare.isFetching}
+              onClick={() => void goPage(page - 1)}
+            >
+              上一页
+            </Button>
+            <span className="search-page-number" aria-live="polite">
+              第 {displayedPage.page} 页
+            </span>
+            <Tooltip
+              title={
+                results.data?.pages.some((item) => item.page === page + 1)
+                  ? '读取已加载页面'
+                  : displayedPage.has_more
+                    ? '请求下一页'
+                    : '没有更多结果'
+              }
+            >
+              <Button
+                icon={<RightOutlined />}
+                aria-label="下一页搜索结果"
+                loading={results.isFetchingNextPage}
+                disabled={
+                  !current ||
+                  results.isFetching ||
+                  prepare.isFetching ||
+                  !(
+                    results.data?.pages.some((item) => item.page === page + 1) ||
+                    displayedPage.has_more
+                  )
+                }
+                onClick={() => void goPage(page + 1)}
+              >
+                下一页
+              </Button>
+            </Tooltip>
+          </div>
+        </nav>
       )}
-      {current && lastPage?.limit_reason && <Alert type="info" title={lastPage.limit_reason} />}
-      {current && !results.hasNextPage && rows.length > 0 && !lastPage?.limit_reason && (
-        <p className="search-end">已显示本次搜索的全部返回结果</p>
+      {current && displayedPage?.limit_reason && (
+        <Alert type="info" title={displayedPage.limit_reason} />
+      )}
+      {current && !displayedPage?.has_more && rows.length > 0 && !displayedPage?.limit_reason && (
+        <p className="search-end">没有更多搜索结果</p>
       )}
       <Drawer
         title={
@@ -547,86 +658,5 @@ export function Component() {
         )}
       </Drawer>
     </div>
-  );
-}
-function SearchResult({
-  item,
-  checked,
-  disabled,
-  selectionDisabled,
-  onChoose,
-  onPreview,
-  onDownload,
-}: {
-  item: SearchCard;
-  checked: boolean;
-  disabled: boolean;
-  selectionDisabled: boolean;
-  onChoose: (checked: boolean) => void;
-  onPreview: () => void;
-  onDownload: () => void;
-}) {
-  return (
-    <article className={'search-result' + (checked ? ' is-selected' : '')}>
-      <div className="search-result-media">
-        <button
-          type="button"
-          className="search-cover-button"
-          aria-label={'预览搜索笔记：' + (item.title || item.id)}
-          disabled={disabled}
-          onPointerEnter={preloadWorkDrawer}
-          onFocus={preloadWorkDrawer}
-          onClick={onPreview}
-        >
-          <NoteCover src={item.cover_url} title={item.title || '笔记封面'} />
-        </button>
-        <Checkbox
-          className="note-card-checkbox"
-          aria-label={'选择搜索笔记：' + (item.title || item.id)}
-          checked={checked}
-          disabled={selectionDisabled}
-          onChange={(event) => onChoose(event.target.checked)}
-        />
-        {item.kind === 'video' && (
-          <span className="search-video-mark">
-            <PlayCircleOutlined />
-          </span>
-        )}
-        <span className="search-kind-mark">
-          {item.kind === 'video' ? '视频' : item.kind === 'normal' ? '图文' : '笔记'}
-        </span>
-      </div>
-      <button
-        type="button"
-        className="workspace-title-button search-result-title"
-        disabled={disabled}
-        onClick={onPreview}
-        title={item.title}
-      >
-        {item.title || '无标题笔记'}
-      </button>
-      <div className="search-result-author">
-        <UserAvatar url={item.author_avatar} name={item.author_name || '未知作者'} size={22} />
-        <span title={item.author_name}>{item.author_name || '未知作者'}</span>
-      </div>
-      <div className="search-result-footer">
-        <span aria-label={'点赞 ' + (item.likes || '未知')}>
-          <HeartOutlined />
-          {item.likes || '—'}
-        </span>
-        <Tooltip title="解析并下载">
-          <Button
-            type="text"
-            size="small"
-            icon={<DownloadOutlined />}
-            disabled={disabled}
-            aria-label={'下载搜索笔记：' + (item.title || item.id)}
-            onPointerEnter={preloadWorkDrawer}
-            onFocus={preloadWorkDrawer}
-            onClick={onDownload}
-          />
-        </Tooltip>
-      </div>
-    </article>
   );
 }

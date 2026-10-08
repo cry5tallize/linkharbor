@@ -1,24 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button, Layout, Tooltip, Typography, theme } from 'antd';
-import {
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
-  MinusOutlined,
-  BorderOutlined,
-  CopyOutlined,
-  CloseOutlined,
-} from '@ant-design/icons';
-import { Outlet, useLocation, useNavigation } from 'react-router';
-import {
-  minimizeWindow,
-  maximizeWindow,
-  closeWindow,
-  isWindowMaximised,
-  subscribeWindowState,
-} from '@/shared/bridge';
+import { Layout } from 'antd';
+import { Outlet, useLocation, useNavigation, useNavigationType, useNavigate } from 'react-router';
 import { Sidebar } from './Sidebar';
 import { useDelayedBusy } from '@/shared/hooks/use-delayed-busy';
 import { rememberPage } from '../navigation-state';
+import { TitleBar } from './TitleBar';
+import { recordNavigation, useNavigationSession } from './navigation-session';
 
 const scrollPositions = new Map<string, number>();
 
@@ -37,144 +24,60 @@ export function AppShell() {
       /* Preference storage is optional. */
     }
   }, [collapsed]);
-  const [maximised, setMaximised] = useState(false);
-  const toggling = useRef(false);
-  useEffect(() => {
-    let mounted = true;
-    const sync = () => {
-      void isWindowMaximised()
-        .then((value) => {
-          if (mounted) setMaximised(value);
-        })
-        .catch(console.error);
-    };
-    sync();
-    const off = subscribeWindowState(sync);
-    return () => {
-      mounted = false;
-      off();
-    };
-  }, []);
-  const toggleMaximise = async () => {
-    if (toggling.current) return;
-    toggling.current = true;
-    try {
-      await maximizeWindow();
-      setMaximised(await isWindowMaximised());
-    } catch (error) {
-      console.error(error);
-    } finally {
-      toggling.current = false;
-    }
-  };
   const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const appHistory = useNavigationSession();
+  useEffect(() => {
+    recordNavigation(
+      { key: location.key, pathname: location.pathname, search: location.search },
+      navigationType,
+    );
+  }, [location.key, location.pathname, location.search, navigationType]);
   useEffect(() => {
     rememberPage(location.pathname, location.search);
   }, [location.pathname, location.search]);
   const navigation = useNavigation();
   const showLoading = useDelayedBusy(navigation.state !== 'idle');
   const content = useRef<HTMLDivElement>(null);
+  const scrollKey =
+    location.pathname === '/users' ? location.pathname + location.search : location.pathname;
   useLayoutEffect(() => {
     const element = content.current;
     if (!element) return;
     const frame = requestAnimationFrame(() => {
-      element.scrollTop = scrollPositions.get(location.pathname) || 0;
+      element.scrollTop = scrollPositions.get(scrollKey) || 0;
     });
     return () => {
       cancelAnimationFrame(frame);
-      scrollPositions.set(location.pathname, element.scrollTop);
+      scrollPositions.set(scrollKey, element.scrollTop);
+      if (scrollPositions.size > 64) scrollPositions.delete(scrollPositions.keys().next().value!);
     };
-  }, [location.pathname]);
-  const { token } = theme.useToken();
-  const selected =
-    ['/settings', '/accounts', '/parse', '/search', '/notes', '/downloads', '/history'].find(
-      (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
-    ) || '/';
+  }, [scrollKey]);
   return (
     <Layout className="desktop-shell">
-      <Layout.Sider
-        className="app-sidebar"
-        width={232}
-        collapsedWidth={76}
+      <TitleBar
         collapsed={collapsed}
-        style={{
-          background: 'var(--sidebar-bg)',
-          borderRight: `1px solid ${token.colorBorderSecondary}`,
-        }}
-      >
-        <Sidebar collapsed={collapsed} />
-      </Layout.Sider>
-      <Layout>
-        <Layout.Header
-          className="titlebar"
-          onDoubleClick={(event) => {
-            if (
-              !(event.target instanceof Element) ||
-              event.target.closest('.no-drag, button, a, input, [role="button"]')
-            )
-              return;
-            event.preventDefault();
-            void toggleMaximise();
-          }}
-          style={{
-            background: token.colorBgContainer,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          }}
-        >
-          <Button
-            className="no-drag"
-            type="text"
-            aria-label={collapsed ? '展开导航' : '收起导航'}
-            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-            onClick={() => setCollapsed(!collapsed)}
-          />
-          <Typography.Text className="titlebar-label">
-            {{
-              '/settings': '设置',
-              '/accounts': '账号管理',
-              '/parse': '解析笔记',
-              '/search': '搜索笔记',
-              '/notes': '笔记库',
-              '/downloads': '下载任务',
-              '/history': '下载历史',
-            }[selected] || '工作空间'}
-          </Typography.Text>
-          <div className="window-actions no-drag">
-            <Tooltip title="最小化">
-              <Button
-                type="text"
-                aria-label="最小化"
-                icon={<MinusOutlined />}
-                onClick={() => void minimizeWindow().catch(console.error)}
-              />
-            </Tooltip>
-            <Tooltip title={maximised ? '还原' : '最大化'}>
-              <Button
-                type="text"
-                aria-label={maximised ? '还原' : '最大化'}
-                icon={maximised ? <CopyOutlined /> : <BorderOutlined />}
-                onClick={() => void toggleMaximise()}
-              />
-            </Tooltip>
-            <Tooltip title="关闭">
-              <Button
-                className="close-window"
-                type="text"
-                aria-label="关闭"
-                icon={<CloseOutlined />}
-                onClick={() => void closeWindow().catch(console.error)}
-              />
-            </Tooltip>
-          </div>
-        </Layout.Header>
-        <Layout.Content
-          ref={content}
-          className="page-content"
-          aria-busy={navigation.state !== 'idle'}
-        >
-          {showLoading && <div className="route-loading" />}
-          <Outlet />
-        </Layout.Content>
+        onToggleSidebar={() => setCollapsed(!collapsed)}
+        canGoBack={appHistory.index > 0}
+        canGoForward={appHistory.index >= 0 && appHistory.index < appHistory.entries.length - 1}
+        onBack={() => void navigate(-1)}
+        onForward={() => void navigate(1)}
+      />
+      <Layout className="desktop-body">
+        <Layout.Sider className="app-sidebar" width={232} collapsedWidth={76} collapsed={collapsed}>
+          <Sidebar collapsed={collapsed} />
+        </Layout.Sider>
+        <Layout>
+          <Layout.Content
+            ref={content}
+            className="page-content"
+            aria-busy={navigation.state !== 'idle'}
+          >
+            {showLoading && <div className="route-loading" />}
+            <Outlet />
+          </Layout.Content>
+        </Layout>
       </Layout>
     </Layout>
   );

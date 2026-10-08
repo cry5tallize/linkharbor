@@ -1,74 +1,126 @@
-﻿import { useState } from 'react';
-import { Alert, Button, Checkbox, Dropdown, Input, Tooltip } from 'antd';
+﻿import { useEffect, useState } from 'react';
+import { Alert, Button, Checkbox, Dropdown, Input, Select, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
   CheckSquareOutlined,
   DownloadOutlined,
   FileImageOutlined,
-  LinkOutlined,
   MoreOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
   TableOutlined,
-  InfoCircleOutlined,
   CloseOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { NoteKind, type NoteSummary, type NoteListInput } from '@/shared/contracts';
 import {
-  PageHeading,
-  FilterTabs,
-  WorkspaceEmpty,
-  WorkspaceSkeleton,
-} from '@/shared/components/Workspace';
+  NoteKind,
+  LibrarySort,
+  LibraryLiveFilter,
+  type NoteSummary,
+  type NoteListInput,
+} from '@/shared/contracts';
+import { FilterTabs, WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
 import { NoteCover } from '@/shared/components/NoteCover';
+import { AuthorLink } from '@/shared/components/AuthorLink';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
-import { listNotes } from './api';
+import { listNotes, resolveNoteSummaries } from './api';
+import { useDebounced } from '@/shared/hooks/use-debounced';
+import { libraryState, rememberLibrary, rememberLibraryPage } from './library-state';
 import { noteKindLabel, formatTime } from './labels';
 import { CreateDownloadDrawer } from '@/features/downloads/CreateDrawer';
 
 export function Component() {
   const navigate = useNavigate();
+  const client = useQueryClient();
   const { params, update } = usePageFilters();
   const search = params.get('q') || '';
   const kind = ['image', 'video', 'live'].includes(params.get('kind') || '')
     ? params.get('kind')!
     : 'all';
   const view = params.get('view') === 'list' ? 'list' : 'grid';
-  const [selecting, setSelecting] = useState(false);
-  const [selection, setSelection] = useState(new Map<string, NoteSummary>());
+  const [selecting, setSelecting] = useState(libraryState.selecting);
+  const [selection, setSelection] = useState(() => new Map(libraryState.selection));
+  useEffect(() => rememberLibrary(selecting, selection), [selecting, selection]);
   const [batchOpen, setBatchOpen] = useState(false);
   const [downloadNote, setDownloadNote] = useState<NoteSummary | null>(null);
+  const [batchTargets, setBatchTargets] = useState<string[]>([]);
+  const settledSearch = useDebounced(search.trim());
+  const sort =
+    params.get('sort') === 'published' ? LibrarySort.SortPublished : LibrarySort.SortFetched;
+  const input: NoteListInput = {
+    limit: 50,
+    before_at_ms: 0,
+    before_id: '',
+    search: settledSearch,
+    author_id: params.get('author') || '',
+    kind:
+      kind === 'image'
+        ? NoteKind.KindImage
+        : kind === 'video'
+          ? NoteKind.KindVideo
+          : NoteKind.KindUnknown,
+    live_filter: kind === 'live' ? LibraryLiveFilter.LiveOnly : LibraryLiveFilter.LiveAny,
+    sort,
+  };
+  const scope = JSON.stringify([settledSearch, kind, sort, input.author_id]);
+  const [pageSelection, setPageSelection] = useState(() => ({
+    scope,
+    page: libraryState.pages.get(scope) || 1,
+  }));
+  const requestedPage =
+    pageSelection.scope === scope ? pageSelection.page : libraryState.pages.get(scope) || 1;
+  function showPage(number: number) {
+    setPageSelection({ scope, page: number });
+    rememberLibraryPage(scope, number);
+  }
   const notes = useInfiniteQuery({
-    queryKey: ['notes'],
-    staleTime: 0,
-    initialPageParam: { limit: 50, before_at_ms: 0, before_id: '' } as NoteListInput,
+    queryKey: ['notes', scope],
+    staleTime: 30000,
+    gcTime: 300000,
+    initialPageParam: input,
     queryFn: ({ pageParam, signal }) => listNotes(pageParam, signal),
     getNextPageParam: (page) =>
       page.has_more
-        ? { limit: 50, before_at_ms: page.next_at_ms, before_id: page.next_id }
+        ? { ...input, before_at_ms: page.next_at_ms, before_id: page.next_id }
         : undefined,
   });
-  const rows = notes.data?.pages.flatMap((page) => page.items ?? []) ?? [];
+  useEffect(() => {
+    const inactive = client
+      .getQueryCache()
+      .findAll({ queryKey: ['notes'] })
+      .filter((q) => q.getObserversCount() === 0)
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+    for (const query of inactive.slice(7))
+      client.removeQueries({ queryKey: query.queryKey, exact: true });
+  }, [client, scope]);
+  const page = Math.min(requestedPage, notes.data?.pages.length || 1);
+  const rows =
+    notes.data?.pages[Math.min(page - 1, (notes.data?.pages.length || 1) - 1)]?.items ?? [];
   const selected = [...selection.values()].map(
     (note) => rows.find((current) => current.id === note.id) || note,
   );
-  const filtered = rows.filter(
-    (note) =>
-      [note.title, note.author_name, note.id]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase()) &&
-      (kind === 'image'
-        ? note.kind === NoteKind.KindImage
-        : kind === 'video'
-          ? note.kind === NoteKind.KindVideo
-          : kind === 'live'
-            ? note.has_live_photo
-            : true),
-  );
+  const filtered = rows;
+  const facets = notes.data?.pages[0]?.facets;
+  const prepareBatch = useMutation({
+    mutationFn: () => resolveNoteSummaries(selected.map((n) => n.id)),
+    onSuccess: (result) => {
+      setBatchTargets((result.items || []).map((n) => n.snapshot_id));
+      setBatchOpen(!!result.items?.length);
+    },
+    retry: false,
+  });
+  async function nextPage() {
+    if (page < (notes.data?.pages.length || 0)) {
+      showPage(page + 1);
+      return;
+    }
+    const result = await notes.fetchNextPage();
+    if (!result.isError && (result.data?.pages.length || 0) > page) showPage(page + 1);
+  }
   const allSelected = filtered.length > 0 && filtered.every((note) => selection.has(note.id));
   const someSelected = filtered.some((note) => selection.has(note.id));
   const toggleNote = (note: NoteSummary, checked: boolean) =>
@@ -91,53 +143,52 @@ export function Component() {
     setSelection(new Map());
     setSelecting(false);
   };
-  const clearFilters = () => update({ q: undefined, kind: undefined });
-  const hasFilters = !!search || kind !== 'all';
+  const clearFilters = () => update({ q: undefined, kind: undefined, author: undefined });
+  const hasFilters = !!search || kind !== 'all' || !!input.author_id;
   return (
     <div className="page workspace-page calm-page library-page">
-      <PageHeading
-        title="笔记库"
-        actions={
-          <>
+      <div className="content-toolbar library-content-toolbar">
+        <div className="content-toolbar-primary">
+          <span className="library-result-count">{notes.data?.pages[0]?.total ?? '—'} 条笔记</span>
+        </div>
+        <div className="content-toolbar-actions">
+          <Button
+            type={selecting ? 'primary' : 'text'}
+            aria-label={selecting ? '取消批量选择' : '批量选择'}
+            icon={selecting ? <CloseOutlined /> : <CheckSquareOutlined />}
+            onClick={() => (selecting ? cancelSelection() : setSelecting(true))}
+          >
+            {selecting ? '取消选择' : '选择'}
+          </Button>
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [{ key: 'refresh', label: '刷新笔记', icon: <ReloadOutlined /> }],
+              onClick: () => {
+                showPage(1);
+                void notes.refetch();
+              },
+            }}
+          >
             <Button
               type="text"
-              icon={selecting ? <CloseOutlined /> : <CheckSquareOutlined />}
-              onClick={() => (selecting ? cancelSelection() : setSelecting(true))}
-            >
-              {selecting ? '取消选择' : '批量选择'}
-            </Button>
-            <Button type="primary" icon={<LinkOutlined />} onClick={() => void navigate('/parse')}>
-              解析笔记
-            </Button>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [{ key: 'refresh', label: '刷新笔记', icon: <ReloadOutlined /> }],
-                onClick: () => {
-                  void notes.refetch();
-                },
-              }}
-            >
-              <Button
-                type="text"
-                icon={<MoreOutlined />}
-                aria-label="笔记库更多操作"
-                loading={notes.isFetching && !notes.isPending && !notes.isFetchingNextPage}
-              />
-            </Dropdown>
-          </>
-        }
-      />
+              icon={<MoreOutlined />}
+              aria-label="笔记库更多操作"
+              loading={notes.isFetching && !notes.isPending && !notes.isFetchingNextPage}
+            />
+          </Dropdown>
+        </div>
+      </div>
       <div className="calm-toolbar">
         <FilterTabs
           value={kind}
           onChange={(value) => update({ kind: value === 'all' ? undefined : value })}
           label="笔记类型"
           items={[
-            { value: 'all', label: '全部' },
-            { value: 'image', label: '图文' },
-            { value: 'video', label: '视频' },
-            { value: 'live', label: 'LivePhoto' },
+            { value: 'all', label: '全部', count: facets?.all },
+            { value: 'image', label: '图文', count: facets?.images },
+            { value: 'video', label: '视频', count: facets?.videos },
+            { value: 'live', label: 'LivePhoto', count: facets?.live },
           ]}
         />
         <div className="calm-toolbar-tools">
@@ -149,11 +200,17 @@ export function Component() {
             allowClear
             value={search}
             onChange={(event) => update({ q: event.target.value || undefined })}
-            suffix={
-              <Tooltip title="搜索当前已加载的笔记，可继续加载更多">
-                <InfoCircleOutlined className="search-hint" />
-              </Tooltip>
+          />
+          <Select
+            aria-label="笔记排序"
+            value={sort}
+            onChange={(value) =>
+              update({ sort: value === LibrarySort.SortPublished ? 'published' : undefined })
             }
+            options={[
+              { value: LibrarySort.SortFetched, label: '最近解析' },
+              { value: LibrarySort.SortPublished, label: '最近发布' },
+            ]}
           />
           <Tooltip title={view === 'grid' ? '切换为列表' : '切换为卡片'}>
             <Button
@@ -184,7 +241,8 @@ export function Component() {
             size="small"
             icon={<DownloadOutlined />}
             disabled={!selected.length}
-            onClick={() => setBatchOpen(true)}
+            loading={prepareBatch.isPending}
+            onClick={() => prepareBatch.mutate()}
           >
             批量下载
           </Button>
@@ -198,6 +256,23 @@ export function Component() {
           title="加载失败"
           description={notes.error.message}
           action={<Button onClick={() => void notes.refetch()}>重试</Button>}
+        />
+      )}
+      {prepareBatch.isError && (
+        <Alert
+          className="workspace-alert"
+          type="error"
+          title="下载准备失败"
+          description={prepareBatch.error.message}
+          action={<Button onClick={() => prepareBatch.mutate()}>重试</Button>}
+        />
+      )}
+      {!!prepareBatch.data?.missing_ids?.length && (
+        <Alert
+          className="workspace-alert"
+          type="warning"
+          title={prepareBatch.data.missing_ids.length + ' 条笔记不可用'}
+          description="已保留可用笔记，可重新选择后继续。"
         />
       )}
       {notes.isPending ? (
@@ -267,7 +342,12 @@ export function Component() {
                     {note.title || '无标题笔记'}
                   </button>
                   <div className="collection-author">
-                    <span>{note.author_name || '未知作者'}</span>
+                    <AuthorLink
+                      userID={note.author_id}
+                      name={note.author_name}
+                      avatarURL={note.author_avatar}
+                      accountID={note.account_id}
+                    />
                     <Tooltip title="下载笔记">
                       <Button
                         type="text"
@@ -292,18 +372,38 @@ export function Component() {
           })}
         </div>
       )}
-      {notes.hasNextPage && (
-        <div className="load-more">
-          <Button loading={notes.isFetchingNextPage} onClick={() => void notes.fetchNextPage()}>
-            加载更多笔记
-          </Button>
-        </div>
+      {!!notes.data && (
+        <nav className="search-pagination" aria-label="笔记库分页">
+          <span className="workspace-muted">
+            本页 {rows.length} 条 · 匹配 {notes.data.pages[0].total ?? rows.length} 条
+          </span>
+          <div className="search-pagination-controls">
+            <Button
+              icon={<LeftOutlined />}
+              aria-label="上一页本地笔记"
+              disabled={page <= 1 || notes.isFetching}
+              onClick={() => showPage(page - 1)}
+            >
+              上一页
+            </Button>
+            <span className="search-page-number">第 {page} 页</span>
+            <Button
+              icon={<RightOutlined />}
+              aria-label="下一页本地笔记"
+              loading={notes.isFetchingNextPage}
+              disabled={notes.isFetching || !(page < notes.data.pages.length || notes.hasNextPage)}
+              onClick={() => void nextPage()}
+            >
+              下一页
+            </Button>
+          </div>
+        </nav>
       )}
       <CreateDownloadDrawer
         open={batchOpen}
         onClose={() => setBatchOpen(false)}
         snapshotID=""
-        batchSnapshotIDs={selected.map((note) => note.snapshot_id)}
+        batchSnapshotIDs={batchTargets}
         title={'已选 ' + selected.length + ' 条笔记'}
       />
       {downloadNote && (

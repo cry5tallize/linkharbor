@@ -3,19 +3,29 @@
 
 import * as AccountService from "./accountservice.js";
 import * as AppService from "./appservice.js";
+import * as CacheService from "./cacheservice.js";
 import * as DownloadService from "./downloadservice.js";
 import * as FileService from "./fileservice.js";
 import * as NoteService from "./noteservice.js";
 import * as ParsingService from "./parsingservice.js";
 import * as SearchService from "./searchservice.js";
 import * as SettingsService from "./settingsservice.js";
+import * as UserService from "./userservice.js";
+import * as WorkspaceService from "./workspaceservice.js";
 export {
     AccountService,
     AppService,
+    CacheService,
     DownloadService,
     FileService,
     NoteService,
     ParsingService,
     SearchService,
-    SettingsService
+    SettingsService,
+    UserService,
+    WorkspaceService
 };
+
+export type {
+    CacheSnapshot
+} from "./models.js";

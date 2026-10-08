@@ -1,4 +1,5 @@
 export {
+  applyDownloadCommand,
   getDownloadDefaults,
   buildDownloadPlan,
   createDownloadTask,

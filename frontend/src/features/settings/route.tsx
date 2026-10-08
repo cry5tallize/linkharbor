@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
-import { App, Button, Collapse, Form, Input, InputNumber, Typography } from 'antd';
+import { App, Button, Card, Form, Input, InputNumber, Typography } from 'antd';
 import {
   DesktopOutlined,
   SunOutlined,
@@ -7,13 +7,16 @@ import {
   CheckOutlined,
   FolderOpenOutlined,
   CheckCircleOutlined,
+  DownloadOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThemeMode, type Bootstrap, type General, type UpdateGeneral } from '@/shared/contracts';
 import { useBootstrap, bootstrapKey } from '@/app/bootstrap-context';
 import { useTheme } from '@/app/theme/context';
-import { PageHeading } from '@/shared/components/Workspace';
 import { updateGeneral, chooseOutputDirectory } from './api';
+import { CacheMetricsCard } from './CacheMetricsCard';
+import { UnsavedSettingsGuard } from './UnsavedSettingsGuard';
 
 type FormValues = Pick<General, 'theme_mode' | 'max_concurrent_notes' | 'output_directory'>;
 const pickValues = (settings: General): FormValues => ({
@@ -79,18 +82,12 @@ function ThemePicker({
               [next]?.focus();
           }}
         >
-          <div className={'theme-miniature preview-' + option.appearance} aria-hidden="true">
-            <div className="mini-sidebar">
+          <div className={'theme-option-preview preview-' + option.appearance} aria-hidden="true">
+            <span />
+            <div>
               <i />
               <i />
               <i />
-            </div>
-            <div className="mini-content">
-              <i />
-              <div>
-                <i />
-                <i />
-              </div>
             </div>
           </div>
           <span className="theme-option-label">
@@ -110,6 +107,7 @@ export function Component() {
   const bootstrap = useBootstrap();
   const { settings } = bootstrap;
   const { preview, clearPreview } = useTheme();
+  const { dark } = useTheme();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
   const [baseline, setBaseline] = useState(() => pickValues(settings));
@@ -129,6 +127,15 @@ export function Component() {
     onError: (error: Error) => void message.error(error.message || '无法打开文件夹选择器'),
   });
   useEffect(() => clearPreview, [clearPreview]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const save = useMutation({
     mutationFn: (input: UpdateGeneral) => updateGeneral(input),
     onSuccess: (saved) => {
@@ -151,8 +158,10 @@ export function Component() {
   };
   return (
     <div className="page workspace-page calm-page preferences-page">
-      <PageHeading title="设置" />
+      <UnsavedSettingsGuard dirty={dirty} />
       <Form
+        id="settings-preferences"
+        aria-label="应用偏好"
         form={form}
         layout="vertical"
         initialValues={baseline}
@@ -162,123 +171,143 @@ export function Component() {
         }}
         onFinish={(values) => save.mutate({ ...values, expected_revision: editingRevision })}
       >
-        <section className="preference-section" aria-labelledby="appearance-heading">
-          <div className="preference-section-heading">
-            <h2 id="appearance-heading">外观</h2>
-            <p>选择你习惯的主题。</p>
-          </div>
-          <Form.Item name="theme_mode" rules={[{ required: true }]} noStyle>
-            <ThemePicker disabled={save.isPending} />
-          </Form.Item>
-        </section>
-        <section className="preference-section" aria-labelledby="download-heading">
-          <div className="preference-section-heading">
-            <h2 id="download-heading">下载</h2>
-            <p>新任务会使用这些偏好。</p>
-          </div>
-          <div className="preference-fields">
-            <div className="preference-field directory-preference">
-              <div className="preference-field-label">
-                <label htmlFor="download-directory">保存位置</label>
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => form.setFieldValue('output_directory', '')}
-                >
-                  恢复默认
-                </Button>
+        <div className="settings-grid">
+          <Card
+            className="settings-card"
+            title={
+              <span className="settings-card-title">
+                <DesktopOutlined />
+                外观
+              </span>
+            }
+          >
+            <Form.Item name="theme_mode" rules={[{ required: true }]} noStyle>
+              <ThemePicker disabled={save.isPending} />
+            </Form.Item>
+            <div className="theme-current-state">
+              <span>当前生效</span>
+              <strong>{dark ? '深色' : '浅色'}</strong>
+            </div>
+          </Card>
+          <Card
+            className="settings-card"
+            title={
+              <span className="settings-card-title">
+                <DownloadOutlined />
+                下载
+              </span>
+            }
+          >
+            <div className="preference-fields">
+              <div className="preference-field directory-preference">
+                <div className="preference-field-label">
+                  <label htmlFor="download-directory">保存位置</label>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => form.setFieldValue('output_directory', '')}
+                  >
+                    恢复默认
+                  </Button>
+                </div>
+                <div className="directory-input">
+                  <Form.Item name="output_directory" noStyle>
+                    <Input
+                      id="download-directory"
+                      aria-label="默认下载目录"
+                      allowClear
+                      placeholder={bootstrap.default_download_directory}
+                      autoComplete="off"
+                    />
+                  </Form.Item>
+                  <Button
+                    aria-label="选择下载目录"
+                    icon={<FolderOpenOutlined />}
+                    loading={chooseDirectory.isPending}
+                    onClick={() => chooseDirectory.mutate()}
+                  >
+                    选择文件夹
+                  </Button>
+                </div>
               </div>
-              <div className="directory-input">
-                <Form.Item name="output_directory" noStyle>
-                  <Input
-                    id="download-directory"
-                    aria-label="默认下载目录"
-                    allowClear
-                    placeholder={bootstrap.default_download_directory}
-                    autoComplete="off"
+              <div className="preference-field concurrency-preference">
+                <div>
+                  <label htmlFor="download-concurrency">同时下载</label>
+                  <p id="download-concurrency-help">建议 2–4 条，按网络情况调整。</p>
+                </div>
+                <Form.Item
+                  name="max_concurrent_notes"
+                  rules={[
+                    {
+                      required: true,
+                      type: 'number',
+                      min: 1,
+                      max: 32,
+                      message: '请输入 1–32 之间的整数',
+                    },
+                  ]}
+                  className="concurrency-input"
+                  style={{ marginBottom: 0 }}
+                >
+                  <InputNumber
+                    id="download-concurrency"
+                    aria-label="同时下载的笔记数"
+                    aria-describedby="download-concurrency-help"
+                    min={1}
+                    max={32}
+                    precision={0}
+                    suffix="条笔记"
                   />
                 </Form.Item>
-                <Button
-                  aria-label="选择下载目录"
-                  icon={<FolderOpenOutlined />}
-                  loading={chooseDirectory.isPending}
-                  onClick={() => chooseDirectory.mutate()}
-                >
-                  选择文件夹
-                </Button>
               </div>
             </div>
-            <div className="preference-field concurrency-preference">
-              <div>
-                <label htmlFor="download-concurrency">同时下载</label>
-                <p id="download-concurrency-help">建议 2–4 条，按网络情况调整。</p>
-              </div>
-              <Form.Item
-                name="max_concurrent_notes"
-                rules={[
-                  {
-                    required: true,
-                    type: 'number',
-                    min: 1,
-                    max: 32,
-                    message: '请输入 1–32 之间的整数',
-                  },
-                ]}
-                className="concurrency-input"
-                style={{ marginBottom: 0 }}
-              >
-                <InputNumber
-                  id="download-concurrency"
-                  aria-label="同时下载的笔记数"
-                  aria-describedby="download-concurrency-help"
-                  min={1}
-                  max={32}
-                  precision={0}
-                  suffix="条笔记"
-                />
-              </Form.Item>
-            </div>
-          </div>
-        </section>
-        {dirty && (
-          <div className="preferences-save-bar" role="region" aria-label="保存设置">
-            <span>有未保存的更改</span>
-            <div>
-              <Button aria-label="撤销" onClick={undo} disabled={save.isPending}>
-                撤销
-              </Button>
-              <Button
-                type="primary"
-                htmlType="submit"
-                aria-label="保存偏好"
-                icon={<CheckOutlined />}
-                loading={save.isPending}
-              >
-                保存更改
-              </Button>
-            </div>
-          </div>
-        )}
+          </Card>
+        </div>
       </Form>
-      <Collapse
-        ghost
-        className="preferences-about"
-        items={[
-          {
-            key: 'about',
-            label: '本地数据与版本',
-            extra: <span className="workspace-muted">v{bootstrap.version}</span>,
-            children: (
-              <div className="preferences-data">
-                <p>账号、笔记和下载记录保存在本机。</p>
-                <Typography.Text copyable>{bootstrap.data_directory}</Typography.Text>
-                <p>默认下载位置</p>
-                <Typography.Text copyable>{bootstrap.default_download_directory}</Typography.Text>
-              </div>
-            ),
-          },
-        ]}
-      />
+      <div className="settings-grid settings-secondary">
+        <CacheMetricsCard />
+        <Card
+          className="settings-card settings-data-card"
+          title={
+            <span className="settings-card-title">
+              <InfoCircleOutlined />
+              本地数据与版本
+            </span>
+          }
+          extra={<span className="workspace-muted">v{bootstrap.version}</span>}
+        >
+          <div className="settings-data-grid">
+            <div>
+              <label>数据目录</label>
+              <Typography.Text copyable>{bootstrap.data_directory}</Typography.Text>
+            </div>
+            <div>
+              <label>默认下载位置</label>
+              <Typography.Text copyable>{bootstrap.default_download_directory}</Typography.Text>
+            </div>
+          </div>
+        </Card>
+      </div>
+      {dirty && (
+        <div className="preferences-save-bar" role="region" aria-label="保存设置">
+          <span>有未保存的更改</span>
+          <div>
+            <Button aria-label="撤销" onClick={undo} disabled={save.isPending}>
+              撤销
+            </Button>
+            <Button
+              type="primary"
+              htmlType="submit"
+              form="settings-preferences"
+              aria-label="保存偏好"
+              icon={<CheckOutlined />}
+              loading={save.isPending}
+            >
+              保存更改
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

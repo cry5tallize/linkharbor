@@ -4,6 +4,7 @@ export {
   getParseJob,
   cancelParse,
   listNotes,
+  resolveNoteSummaries,
   getNote,
   getSnapshot,
   listSnapshots,

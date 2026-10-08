@@ -91,3 +91,26 @@ export type {
   Selection as SearchSelection,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/search/models';
 export type { SearchCard } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi/models';
+export type {
+  Input as UserInput,
+  Page as UserPage,
+  Profile as UserProfile,
+  ProfileInput as UserProfileInput,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace/models';
+export { Kind as UserListKind } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace/models';
+export type { CacheSnapshot } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/models';
+export {
+  LibrarySort,
+  LibraryLiveFilter,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes/models';
+export {
+  ListGroup as DownloadGroup,
+  BatchAction as DownloadBatchAction,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads/models';
+export type { BatchCommand as DownloadCommand } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads/models';
+export { HighlightKind } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace/models';
+export type {
+  Snapshot as WorkspaceSnapshot,
+  Input as WorkspaceInput,
+  Highlight as WorkspaceHighlight,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace/models';

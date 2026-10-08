@@ -4,15 +4,20 @@
 export {
     ErrorKind,
     Kind,
+    LibraryLiveFilter,
+    LibrarySort,
     ParseState
 } from "./models.js";
 
 export type {
     Detail,
+    Facets,
     Failure,
     ListInput,
     Page,
     ParseJob,
+    Resolved,
+    Selection,
     Snapshot,
     StartParse,
     Summary

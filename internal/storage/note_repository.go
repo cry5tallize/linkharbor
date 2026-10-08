@@ -84,15 +84,27 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 	return nil
 }
 func (s *Store) ListNotes(ctx context.Context, input notes.ListInput) (notes.Page, error) {
-	rows, err := s.reader.QueryContext(ctx, query("notes/list"), input.BeforeAtMS, input.BeforeAtMS, input.BeforeID, input.Limit+1)
+	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return notes.Page{}, err
+	}
+	defer tx.Rollback()
+	args := []any{sql.Named("search", input.Search), sql.Named("author", input.AuthorID), sql.Named("kind", input.Kind), sql.Named("live", input.LiveFilter)}
+	page := notes.Page{Items: []notes.Summary{}}
+	if err = tx.QueryRowContext(ctx, query("notes/count"), args...).Scan(&page.Total); err != nil {
+		return page, err
+	}
+	if err = tx.QueryRowContext(ctx, query("notes/facets"), args[:2]...).Scan(&page.Facets.All, &page.Facets.Images, &page.Facets.Videos, &page.Facets.Live); err != nil {
+		return page, err
+	}
+	rows, err := tx.QueryContext(ctx, query("notes/list"), append(args, sql.Named("cursor", input.BeforeID), sql.Named("at", input.BeforeAtMS), sql.Named("sort", input.Sort), sql.Named("limit", input.Limit+1))...)
 	if err != nil {
 		return notes.Page{}, err
 	}
 	defer rows.Close()
-	page := notes.Page{Items: []notes.Summary{}}
 	for rows.Next() {
 		var n notes.Summary
-		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount,
+		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.AuthorAvatar, &n.AccountID, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount,
 			&n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID); err != nil {
 			return notes.Page{}, err
 		}
@@ -106,8 +118,44 @@ func (s *Store) ListNotes(ctx context.Context, input notes.ListInput) (notes.Pag
 		page.Items = page.Items[:input.Limit]
 		last := page.Items[len(page.Items)-1]
 		page.NextAtMS, page.NextID = last.FetchedAtMS, last.ID
+		if input.Sort == notes.SortPublished {
+			page.NextAtMS = 1
+			if last.PublishedAtMS != nil {
+				page.NextAtMS = *last.PublishedAtMS + 2
+			}
+		}
 	}
-	return page, nil
+	if err = rows.Close(); err != nil {
+		return notes.Page{}, err
+	}
+	return page, tx.Commit()
+}
+func (s *Store) ResolveNoteSummaries(ctx context.Context, ids []string) (notes.Resolved, error) {
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return notes.Resolved{}, err
+	}
+	rows, err := s.reader.QueryContext(ctx, query("notes/resolve"), string(raw))
+	if err != nil {
+		return notes.Resolved{}, err
+	}
+	defer rows.Close()
+	out := notes.Resolved{Items: []notes.Summary{}, MissingIDs: []string{}}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var n notes.Summary
+		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.AuthorAvatar, &n.AccountID, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount, &n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID); err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, n)
+		seen[n.ID] = true
+	}
+	for _, id := range ids {
+		if !seen[id] {
+			out.MissingIDs = append(out.MissingIDs, id)
+		}
+	}
+	return out, rows.Err()
 }
 func scanDetail(row scanner) (notes.Detail, error) {
 	var d notes.Detail
