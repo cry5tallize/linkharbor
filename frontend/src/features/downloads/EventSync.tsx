@@ -54,6 +54,7 @@ export function DownloadEventSync() {
       if (batch.sequence !== sequence + 1) return false;
       invalidate(batch.changes ?? []);
       progressStore.merge(batch.changes ?? [], true);
+      progressStore.setMetrics(batch.metrics);
       sequence = batch.sequence;
       return true;
     };
@@ -70,6 +71,7 @@ export function DownloadEventSync() {
           force = false;
           progressStore.reset();
           progressStore.merge(current.tasks ?? [], true, true);
+          progressStore.setMetrics(current.metrics);
           void client.invalidateQueries({ queryKey: ['downloads'] });
           void client.invalidateQueries({ queryKey: ['workspace'] });
         }
@@ -85,6 +87,8 @@ export function DownloadEventSync() {
             force = true;
             break;
           }
+        progressStore.setMetrics(changes.metrics);
+        progressStore.merge([], true);
         const buffered = pending.sort((a, b) => a.sequence - b.sequence);
         pending = [];
         for (const batch of buffered)
@@ -114,14 +118,12 @@ export function DownloadEventSync() {
     const timer = setInterval(() => {
       void sync();
     }, 5000);
-    const speedTimer = setInterval(() => progressStore.tick(), 1000);
     return () => {
       controller.abort();
       clearInterval(timer);
-      clearInterval(speedTimer);
       clearTimeout(refreshTimer);
       off();
-      progressStore.merge([], false);
+      progressStore.release();
     };
   }, [client]);
   return null;

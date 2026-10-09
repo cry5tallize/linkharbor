@@ -18,6 +18,9 @@ export type {
     ItemQuery,
     Job,
     Origin,
+    ReparseInput,
+    ReparseOutcome,
+    ReparseResult,
     Source,
     Start
 } from "./models.js";

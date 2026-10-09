@@ -178,6 +178,7 @@ type Item struct {
 	Provider          accounts.SecretProvider `json:"-"`
 }
 type ItemQuery struct {
+	UsableOnly   bool      `json:"usable_only,omitempty"`
 	JobID        string    `json:"job_id"`
 	Limit        int       `json:"limit"`
 	AfterOrdinal int64     `json:"after_ordinal"`

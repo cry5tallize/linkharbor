@@ -5,10 +5,19 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { getSnapshot } from '@/features/notes/api';
 import { AuthorLink } from '@/shared/components/AuthorLink';
+import { NoteCover } from '@/shared/components/NoteCover';
 import { openAuthorProfile } from '@/shared/bridge';
 import { formatTime } from '@/features/notes/labels';
 
-export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack?: () => void }) {
+export function NotePreview({
+  snapshotID,
+  onBack,
+  embedded = false,
+}: {
+  snapshotID: string;
+  onBack?: () => void;
+  embedded?: boolean;
+}) {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const [playing, setPlaying] = useState(false);
@@ -50,13 +59,15 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
             返回结果
           </Button>
         )}
-        <Button
-          type="text"
-          size="small"
-          onClick={() => void navigate('/notes/' + note.id + '?snapshot=' + snapshot.id)}
-        >
-          完整详情 <ExportOutlined />
-        </Button>
+        {!embedded && (
+          <Button
+            type="text"
+            size="small"
+            onClick={() => void navigate('/notes/' + note.id + '?snapshot=' + snapshot.id)}
+          >
+            完整详情 <ExportOutlined />
+          </Button>
+        )}
       </div>
       <h2>{note.title || '无标题笔记'}</h2>
       <div className="parse-author">
@@ -116,9 +127,12 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
             />
           ) : (
             <button type="button" onClick={() => setPlaying(true)} aria-label="播放笔记视频">
-              {cover && (
-                <img src={cover} alt="视频封面" loading="lazy" referrerPolicy="no-referrer" />
-              )}
+              <NoteCover
+                src={cover || ''}
+                title="视频封面"
+                noteID={note.id}
+                version={snapshot.id}
+              />
               <span>
                 <PlayCircleOutlined />
                 播放视频
@@ -139,6 +153,11 @@ export function NotePreview({ snapshotID, onBack }: { snapshotID: string; onBack
                 <div className="parse-gallery-image" key={image.index}>
                   <Image
                     src={variant?.url}
+                    fallback={
+                      image === images[0]
+                        ? '/note-cover/' + note.id + '?snapshot=' + snapshot.id
+                        : undefined
+                    }
                     alt={'笔记图片 ' + (image.index + 1)}
                     loading="lazy"
                     referrerPolicy="no-referrer"

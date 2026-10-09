@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
-import { Alert, Button, Card, Collapse, Progress, Skeleton, Tooltip } from 'antd';
+import { Alert, Button, Card, Collapse, Progress, Skeleton } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { CloudOutlined, DatabaseOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
@@ -7,6 +8,7 @@ import { localCacheMetrics } from '@/shared/cache-observability';
 import { formatTime } from '@/features/notes/labels';
 import { getCacheSnapshot } from './api';
 import { hitRate, occupancy } from './cache-metrics';
+import { CoverCacheSettings } from './CoverCacheSettings';
 
 export const CacheMetricsCard = memo(function CacheMetricsCard() {
   const [params] = useSearchParams();
@@ -108,6 +110,7 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
           </Tooltip>
         }
       >
+        <CoverCacheSettings />
         <div className="cache-card-meta">
           <span>
             启动后累计

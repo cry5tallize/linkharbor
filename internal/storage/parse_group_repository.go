@@ -473,7 +473,7 @@ func (s *Store) RecoverParseGroups(ctx context.Context) error {
 	return tx.Commit()
 }
 func (s *Store) ListParseItems(ctx context.Context, q parsing.ItemQuery) (parsing.ItemPage, error) {
-	rows, err := s.reader.QueryContext(ctx, query("parse_groups/items"), q.JobID, q.AfterOrdinal, q.State, q.State, q.Limit+1)
+	rows, err := s.reader.QueryContext(ctx, query("parse_groups/items"), q.JobID, q.AfterOrdinal, q.State, q.State, q.UsableOnly, q.Limit+1)
 	if err != nil {
 		return parsing.ItemPage{}, err
 	}

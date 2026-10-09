@@ -19,6 +19,7 @@ type Paths struct {
 	DatabasePath      string
 	DownloadDirectory string
 	WebviewDirectory  string
+	CacheDirectory    string
 }
 
 // Resolve is side-effect-free; resources are only created after single-instance selection.
@@ -39,5 +40,5 @@ func Resolve(profile Profile, override string) (Paths, error) {
 		return Paths{}, err
 	}
 	return Paths{DataDirectory: absolute, DatabasePath: filepath.Join(absolute, "desktop.sqlite"),
-		DownloadDirectory: filepath.Join(absolute, "downloads"), WebviewDirectory: filepath.Join(absolute, "webview")}, nil
+		DownloadDirectory: filepath.Join(absolute, "downloads"), WebviewDirectory: filepath.Join(absolute, "webview"), CacheDirectory: filepath.Join(absolute, "cache", "note-covers")}, nil
 }

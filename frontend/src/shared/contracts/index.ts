@@ -53,6 +53,9 @@ export type {
   SavePreset as SaveDownloadPreset,
   PlanPreview,
   CreateBatch as CreateDownloadBatch,
+  ConfiguredEntry,
+  ConfiguredPreview,
+  Metrics as DownloadMetricsSnapshot,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads/models';
 export type {
   Task as DownloadTask,

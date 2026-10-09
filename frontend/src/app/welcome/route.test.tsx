@@ -24,9 +24,7 @@ const snapshot: WorkspaceSnapshot = {
     download_today_succeeded: 4,
     parse_active: 0,
   },
-  recent_notes: [],
   task_highlights: [],
-  recent_completed: [],
 };
 function Location() {
   const location = useLocation();
@@ -57,8 +55,8 @@ it('shows real metrics and opens the matching filtered task scope', async () => 
     'href',
     '/downloads?group=attention',
   );
-  fireEvent.click(screen.getByRole('link', { name: /进行中任务/ }));
-  expect(screen.getByTestId('home-location')).toHaveTextContent('/downloads?group=active');
+  fireEvent.click(screen.getByRole('link', { name: /下载中/ }));
+  expect(screen.getByTestId('home-location')).toHaveTextContent('/downloads?group=ongoing');
   expect(getWorkspaceSnapshot).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('link', { name: /今日完成/ })).toHaveAttribute(
     'href',

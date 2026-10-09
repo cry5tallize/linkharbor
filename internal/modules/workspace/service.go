@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
@@ -10,8 +11,17 @@ import (
 )
 
 type Input struct {
-	DayStartMS int64 `json:"day_start_ms"`
-	DayEndMS   int64 `json:"day_end_ms"`
+	DayBoundaries []int64 `json:"day_boundaries,omitempty"`
+	DayStartMS    int64   `json:"day_start_ms"`
+	DayEndMS      int64   `json:"day_end_ms"`
+}
+type DayCounts struct {
+	StartMS   int64 `json:"start_ms"`
+	EndMS     int64 `json:"end_ms"`
+	Succeeded int64 `json:"succeeded"`
+	Partial   int64 `json:"partial"`
+	Failed    int64 `json:"failed"`
+	Canceled  int64 `json:"canceled"`
 }
 type Counts struct {
 	NoteTotal              int64 `json:"note_total"`
@@ -47,13 +57,14 @@ type Highlight struct {
 	FailedCount     int64            `json:"failed_count"`
 }
 type Snapshot struct {
-	SampledAtMS     int64           `json:"sampled_at_ms"`
-	DayStartMS      int64           `json:"day_start_ms"`
-	DayEndMS        int64           `json:"day_end_ms"`
-	Counts          Counts          `json:"counts"`
-	RecentNotes     []notes.Summary `json:"recent_notes"`
-	TaskHighlights  []Highlight     `json:"task_highlights"`
-	RecentCompleted []Highlight     `json:"recent_completed"`
+	SampledAtMS    int64         `json:"sampled_at_ms"`
+	DayStartMS     int64         `json:"day_start_ms"`
+	DayEndMS       int64         `json:"day_end_ms"`
+	Counts         Counts        `json:"counts"`
+	TaskHighlights []Highlight   `json:"task_highlights"`
+	Trend          []DayCounts   `json:"trend,omitempty"`
+	Composition    *notes.Facets `json:"composition,omitempty"`
+	Covers         *covers.Stats `json:"covers,omitempty"`
 }
 type Repository interface {
 	WorkspaceSnapshot(context.Context, Input) (Snapshot, error)
@@ -64,6 +75,20 @@ func NewService(r Repository) *Service { return &Service{repository: r} }
 func (s *Service) Snapshot(ctx context.Context, input Input) (Snapshot, error) {
 	if input.DayStartMS < 0 || input.DayEndMS <= input.DayStartMS || input.DayEndMS-input.DayStartMS > 48*time.Hour.Milliseconds() {
 		return Snapshot{}, errors.New("概览时间范围无效")
+	}
+	if len(input.DayBoundaries) > 0 {
+		if len(input.DayBoundaries) != 8 {
+			return Snapshot{}, errors.New("趋势范围无效")
+		}
+		for n := 1; n < 8; n++ {
+			gap := input.DayBoundaries[n] - input.DayBoundaries[n-1]
+			if input.DayBoundaries[n-1] < 0 || gap < 20*time.Hour.Milliseconds() || gap > 28*time.Hour.Milliseconds() {
+				return Snapshot{}, errors.New("趋势日期无效")
+			}
+		}
+		if input.DayBoundaries[6] != input.DayStartMS || input.DayBoundaries[7] != input.DayEndMS {
+			return Snapshot{}, errors.New("趋势日期与今日不一致")
+		}
 	}
 	out, err := s.repository.WorkspaceSnapshot(ctx, input)
 	out.SampledAtMS = time.Now().UnixMilli()

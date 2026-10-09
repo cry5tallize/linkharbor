@@ -1,4 +1,5 @@
-import { Button, Checkbox, Tooltip } from 'antd';
+import { Button, Checkbox } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { DownloadOutlined, HeartOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import type { SearchCard } from '@/shared/contracts';
 import { NoteCover } from './NoteCover';

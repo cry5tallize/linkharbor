@@ -1,0 +1,1 @@
+UPDATE note_cover_cache SET state=:state,bytes=CASE WHEN :state=2 THEN :bytes WHEN :state=0 THEN 0 ELSE bytes END,cached_at_ms=CASE WHEN :state=2 THEN :at WHEN :state=0 THEN 0 ELSE cached_at_ms END,cached_snapshot_id=CASE WHEN :state=2 THEN snapshot_id ELSE cached_snapshot_id END,error=:error WHERE note_id=:note AND generation=:generation AND suppressed=0;

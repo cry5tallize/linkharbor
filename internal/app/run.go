@@ -25,6 +25,7 @@ func Run(assets fs.FS) (err error) {
 	var mainWindow atomic.Pointer[application.WebviewWindow]
 	var wails *application.App
 	runtime.SetDownloadEmitter(func(batch downloads.EventBatch) { wails.Event.Emit(downloads.EventName, batch) })
+	runtime.emitNotes = func(id string) { wails.Event.Emit("notes:changed", id) }
 	appearance := func(dark bool) {
 		window := mainWindow.Load()
 		if window == nil {
@@ -54,6 +55,7 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewSettingsService(runtime)),
 			application.NewService(bridge.NewAccountService(runtime)),
 			application.NewService(bridge.NewNoteService(runtime)),
+			application.NewService(bridge.NewNoteManagementService(runtime)),
 			application.NewService(bridge.NewParsingService(runtime)),
 			application.NewService(bridge.NewSearchService(runtime)),
 			application.NewService(bridge.NewUserService(runtime)),
@@ -62,7 +64,7 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewDownloadService(runtime, filemanager.OpenDirectory)),
 			application.NewService(bridge.NewFileService(chooseDirectory)),
 		},
-		Assets: application.AssetOptions{Handler: bridge.DownloadMediaHandler(runtime, application.AssetFileServerFS(assets))},
+		Assets: application.AssetOptions{Handler: bridge.NoteCoverHandler(runtime, bridge.DownloadMediaHandler(runtime, application.AssetFileServerFS(assets)))},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: instanceID,
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
@@ -77,7 +79,7 @@ func Run(assets fs.FS) (err error) {
 		Windows: application.WindowsOptions{WebviewUserDataPath: runtime.paths.WebviewDirectory},
 	})
 	mainWindow.Store(wails.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "main", Title: Name, Width: 1280, Height: 720, MinWidth: 1280, MinHeight: 720,
+		Name: "main", Title: Name, Width: 1320, Height: 800, MinWidth: 1320, MinHeight: 800,
 		Frameless: true, URL: "/", BackgroundColour: application.NewRGB(246, 247, 251),
 	}))
 	return wails.Run()

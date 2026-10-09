@@ -110,6 +110,8 @@ export function DownloadTaskCard({
             <NoteCover
               src={image ? downloadMediaURL(task.id, image.id, true) : preview?.cover_url || ''}
               title={task.title}
+              noteID={image ? '' : task.note_id}
+              version={task.snapshot_id}
             />
           )}
           <span className="download-cover-preview">

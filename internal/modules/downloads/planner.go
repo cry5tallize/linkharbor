@@ -17,8 +17,16 @@ import (
 )
 
 func (c Config) Validate() error {
-	if c.SchemaVersion != 1 {
+	if c.SchemaVersion != 1 && c.SchemaVersion != 2 {
 		return errors.New("不支持的下载配置版本")
+	}
+	if c.SchemaVersion == 1 && len(c.Selection.Images.ExcludedIndices) > 0 {
+		return errors.New("图片选择需要新版配置")
+	}
+	for _, n := range c.Selection.Images.ExcludedIndices {
+		if n < 1 {
+			return errors.New("图片序号无效")
+		}
 	}
 	if !filepath.IsAbs(c.Output.Directory) || strings.ContainsRune(c.Output.Directory, 0) {
 		return errors.New("请选择绝对路径下载目录")
@@ -143,6 +151,18 @@ func extension(format string, urls []string, fallback string) string {
 	return fallback
 }
 func BuildPlan(detail notes.Detail, c Config, raw []byte) (Plan, error) {
+	for _, index := range c.Selection.Images.ExcludedIndices {
+		valid := false
+		for _, image := range detail.Note.Images {
+			if image.Index+1 == index {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return Plan{}, errors.New("图片序号不属于此快照")
+		}
+	}
 	if err := c.Validate(); err != nil {
 		return Plan{}, err
 	}

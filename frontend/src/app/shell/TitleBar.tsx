@@ -1,4 +1,5 @@
-import { Button, Input, Popover, Tooltip } from 'antd';
+import { Button, Input, Popover } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { isUserID, userSpaceTarget } from '@/shared/navigation/user-space-target';
 import { primeUserEntry } from '@/features/users/state';
 import {
@@ -191,7 +192,7 @@ export function TitleBar({
             </form>
           }
         >
-          <Tooltip title="打开用户空间">
+          <Tooltip title="打开用户空间" placement="bottom">
             <Button
               type="text"
               aria-label="打开用户空间"

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DownloadState, type DownloadTask } from '@/shared/contracts';
 import { registerWindowBlocker } from '@/shared/overlay-state';
 import { DownloadMetrics } from './DownloadMetrics';
@@ -10,6 +10,7 @@ beforeEach(() => {
   progressStore.reset();
   resetTaskViews();
 });
+afterEach(() => progressStore.release());
 const task = {
   id: 'live',
   state: DownloadState.Running,
@@ -22,14 +23,24 @@ const task = {
 function sample() {
   act(() => {
     progressStore.merge([task], true, false, 0);
-    progressStore.tick(0);
-    progressStore.merge(
-      [{ ...task, transferred_bytes: 2048, current_bytes: 2048, updated_at_ms: 2 }],
-      true,
-      false,
-      1000,
-    );
-    progressStore.tick(1000);
+    const now = Date.now();
+    progressStore.setMetrics({
+      revision: 1,
+      sampled_at_ms: now,
+      expires_at_ms: now + 3000,
+      window_ms: 60000,
+      speed: 2048,
+      transferred: 2048,
+      running: 1,
+      queued: 0,
+      paused: 0,
+      limited: false,
+      rates: [{ id: 'live', speed: 2048 }],
+      history: [
+        { at_ms: now - 1000, speed: 0 },
+        { at_ms: now, speed: 2048 },
+      ],
+    });
   });
 }
 describe('floating download metrics', () => {
@@ -47,7 +58,6 @@ describe('floating download metrics', () => {
     fireEvent.keyDown(screen.getByRole('group', { name: '速度采样' }), { key: 'Home' });
     expect(screen.getByText('1 秒前 · 0 B/s')).toBeInTheDocument();
     act(() => progressStore.merge([], false));
-    act(() => progressStore.tick(2000));
     expect(progressStore.metrics().history).toEqual([0, 2048]);
     expect(screen.getByText('连接恢复中')).toBeInTheDocument();
     expect(within(readings).getAllByText('—')).toHaveLength(2);

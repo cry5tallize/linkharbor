@@ -28,6 +28,7 @@ type fakeFetcher struct {
 	repeated bool
 	block    chan struct{}
 	started  chan struct{}
+	amount   int
 }
 
 func (f *fakeFetcher) Profile(_ context.Context, _ string, _ int64, id string) (xhsapi.UserProfile, error) {
@@ -69,7 +70,31 @@ func (f *fakeFetcher) Fetch(ctx context.Context, _ string, _ int64, _ xhsapi.Use
 	if repeat {
 		next = cursor
 	}
-	return xhsapi.UserNotesPage{Items: []xhsapi.SearchEntry{{Card: xhsapi.SearchCard{ID: id, Title: kind.String()}, Ref: xhsapi.NoteRef{ID: id, Token: "private-token", Source: "pc_user"}}}, HasMore: true, Cursor: next}, nil
+	items := []xhsapi.SearchEntry{{Card: xhsapi.SearchCard{ID: id, Title: kind.String()}, Ref: xhsapi.NoteRef{ID: id, Token: "private-token", Source: "pc_user"}}}
+	if f.amount > 0 {
+		items = nil
+		for n := 0; n < f.amount; n++ {
+			id := fmt.Sprintf("%024x", n+1)
+			items = append(items, xhsapi.SearchEntry{Card: xhsapi.SearchCard{ID: id}, Ref: xhsapi.NoteRef{ID: id}})
+		}
+	}
+	return xhsapi.UserNotesPage{Items: items, HasMore: true, Cursor: next}, nil
+}
+func TestResponseSizeIsIndependentOfRequestedSize(t *testing.T) {
+	for _, count := range []int{1, 29, 30, 31, 60, 200, 201} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			s, _, f := setup(t)
+			f.amount = count
+			p, err := s.Start(context.Background(), input())
+			if count > 200 {
+				if err == nil {
+					t.Fatal("oversized response accepted")
+				}
+			} else if err != nil || len(p.Items) != count {
+				t.Fatal(count, p, err)
+			}
+		})
+	}
 }
 func setup(t *testing.T) (*Service, *fakeAccount, *fakeFetcher) {
 	a := &fakeAccount{}

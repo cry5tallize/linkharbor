@@ -7,6 +7,7 @@ export {
 
 export type {
     Counts,
+    DayCounts,
     Highlight,
     Input,
     Snapshot

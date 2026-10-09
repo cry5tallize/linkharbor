@@ -12,14 +12,15 @@ import {
   Select,
   Tabs,
   Tag,
-  Tooltip,
 } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   AppstoreOutlined,
   CaretRightOutlined,
   CheckSquareOutlined,
   CloseOutlined,
   DownloadOutlined,
+  DeleteOutlined,
   FileTextOutlined,
   FilterOutlined,
   FolderOpenOutlined,
@@ -64,6 +65,7 @@ import {
 } from './progress-store';
 import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
+import { AppModal } from '@/shared/components/AppModal';
 import { DownloadMetrics } from './DownloadMetrics';
 import { DownloadTaskCard } from './DownloadTaskCard';
 import {
@@ -169,6 +171,45 @@ export function TaskList() {
   const [redownload, setRedownload] = useState<DownloadTask | null>(null);
   const [pendingActions, setPendingActions] = useState(new Set<string>());
   const [pendingDirectories, setPendingDirectories] = useState(new Set<string>());
+  const [deleteIDs, setDeleteIDs] = useState<string[]>([]);
+  const [deleteFiles, setDeleteFiles] = useState(false);
+  const remove = useMutation({
+    mutationFn: ({ ids, files }: { ids: string[]; files: boolean }) =>
+      applyDownloadCommand({
+        request_id: crypto.randomUUID(),
+        action: DownloadBatchAction.ActionDelete,
+        task_ids: ids,
+        delete_files: files,
+      }),
+    onSuccess: (result) => {
+      const deleted = (result.items || []).filter((item) => !item.error).map((item) => item.id);
+      progressStore.remove(deleted);
+      setSelectedIDs((old) => new Map([...old].filter(([id]) => !deleted.includes(id))));
+      for (const id of deleted) {
+        client.removeQueries({ queryKey: ['download-task', id] });
+        client.removeQueries({ queryKey: ['download-items', id] });
+        client.removeQueries({ queryKey: ['download-preview-result', id] });
+      }
+      if (deleted.includes(params.get('task') || '')) update({ task: undefined, file: undefined });
+      void client.invalidateQueries({ queryKey: ['downloads'] });
+      void client.invalidateQueries({ queryKey: ['workspace'] });
+      const kept = (result.items || []).reduce((n, item) => n + (item.retained_files || 0), 0);
+      if (deleted.length)
+        void message.success(
+          '已删除 ' +
+            deleted.length +
+            ' 条记录' +
+            (kept ? '，' + kept + ' 个共用或预先存在的文件已保留' : ''),
+        );
+      setDeleteIDs([]);
+    },
+    onError: (error: Error) => void message.error(error.message),
+    retry: false,
+  });
+  const askDelete = (ids: string[]) => {
+    setDeleteFiles(false);
+    setDeleteIDs(ids);
+  };
   const [pageSize, setPageSize] = useState(() => taskViewState('downloads').pageSize);
   const scopeFor = (size: number) =>
     JSON.stringify([state, noteID, settledSearch, cutoff, batchID, group, until, authorID, size]);
@@ -346,6 +387,7 @@ export function TaskList() {
     const cancellable = pausable || resumable;
     const busy =
       pendingActions.has(task.id) ||
+      (remove.isPending && !!remove.variables?.ids.includes(task.id)) ||
       query.isPlaceholderData ||
       (batch.isPending && !!batch.variables?.ids.includes(task.id));
     return (
@@ -427,6 +469,17 @@ export function TaskList() {
                   ...(isFinishedDownload(task.state)
                     ? [{ key: 'redownload', label: '重新下载', icon: <DownloadOutlined /> }]
                     : []),
+                  ...(isFinishedDownload(task.state)
+                    ? [
+                        {
+                          key: 'delete',
+                          label: '删除下载记录',
+                          icon: <DeleteOutlined />,
+                          danger: true,
+                          disabled: busy,
+                        },
+                      ]
+                    : []),
                   ...(cancellable
                     ? [
                         { type: 'divider' as const },
@@ -445,6 +498,7 @@ export function TaskList() {
                   if (key === 'note')
                     void navigate('/notes/' + task.note_id + '?snapshot=' + task.snapshot_id);
                   if (key === 'redownload') setRedownload(task);
+                  if (key === 'delete') askDelete([task.id]);
                   if (key === 'cancel')
                     confirmWithWindowGuard(modal, {
                       title: '取消这条笔记的下载？',
@@ -537,7 +591,7 @@ export function TaskList() {
               icon={selecting ? <CloseOutlined /> : <CheckSquareOutlined />}
               aria-label="批量操作下载任务"
               aria-pressed={selecting}
-              disabled={batch.isPending}
+              disabled={batch.isPending || remove.isPending}
               onClick={() => {
                 setSelecting(!selecting);
                 if (selecting) setSelectedIDs(new Map());
@@ -566,7 +620,9 @@ export function TaskList() {
               aria-label="选择本页任务"
               checked={selectable.length > 0 && selectedVisible === selectable.length}
               indeterminate={selectedVisible > 0 && selectedVisible < selectable.length}
-              disabled={!selectable.length || batch.isPending || query.isPlaceholderData}
+              disabled={
+                !selectable.length || batch.isPending || remove.isPending || query.isPlaceholderData
+              }
               onChange={(event) =>
                 setSelectedIDs((previous) => {
                   const next = new Map(previous);
@@ -590,7 +646,12 @@ export function TaskList() {
                 <Button
                   key={kind}
                   icon={commandIcon(kind)}
-                  disabled={!eligible.length || batch.isPending || query.isPlaceholderData}
+                  disabled={
+                    !eligible.length ||
+                    batch.isPending ||
+                    remove.isPending ||
+                    query.isPlaceholderData
+                  }
                   loading={batch.isPending && batch.variables?.action === kind}
                   onClick={() =>
                     batch.mutate({
@@ -605,9 +666,40 @@ export function TaskList() {
               );
             })}
             <Button
+              danger
+              icon={<DeleteOutlined />}
+              disabled={
+                remove.isPending ||
+                batch.isPending ||
+                query.isPlaceholderData ||
+                ![...selectionSnapshots.values()].some((task) =>
+                  isFinishedDownload(overlayProgress(task, progressStore.snapshot().tasks).state),
+                )
+              }
+              onClick={() =>
+                askDelete(
+                  [...selectionSnapshots.values()]
+                    .filter((task) =>
+                      isFinishedDownload(
+                        overlayProgress(task, progressStore.snapshot().tasks).state,
+                      ),
+                    )
+                    .map((task) => task.id),
+                )
+              }
+            >
+              删除{' '}
+              {
+                [...selectionSnapshots.values()].filter((task) =>
+                  isFinishedDownload(overlayProgress(task, progressStore.snapshot().tasks).state),
+                ).length
+              }{' '}
+              条记录
+            </Button>
+            <Button
               type="text"
               icon={<CloseOutlined />}
-              disabled={!selectedIDs.size || batch.isPending}
+              disabled={!selectedIDs.size || batch.isPending || remove.isPending}
               onClick={() => setSelectedIDs(new Map())}
             >
               清空选择
@@ -769,6 +861,18 @@ export function TaskList() {
         )}
       </div>
       <div className="download-task-content" role="region" aria-label="下载任务内容">
+        {!!remove.data?.items?.some((item) => item.error) && (
+          <Alert
+            className="workspace-alert"
+            type="warning"
+            title="部分记录未能删除，已保留供重试"
+            description={remove.data.items
+              .filter((item) => item.error)
+              .slice(0, 5)
+              .map((item) => item.id + '：' + item.error)
+              .join('；')}
+          />
+        )}
         {!!batch.data?.items?.some((item) => item.error) && (
           <Alert
             className="workspace-alert"
@@ -890,6 +994,32 @@ export function TaskList() {
           />
         </nav>
       )}
+      <AppModal
+        title={'删除 ' + deleteIDs.length + ' 条下载记录？'}
+        open={deleteIDs.length > 0}
+        okText={deleteFiles ? '删除记录和文件' : '仅删除记录'}
+        okButtonProps={{ danger: true }}
+        confirmLoading={remove.isPending}
+        cancelButtonProps={{ disabled: remove.isPending }}
+        closable={!remove.isPending}
+        mask={{ closable: !remove.isPending }}
+        onCancel={() => {
+          if (!remove.isPending) setDeleteIDs([]);
+        }}
+        onOk={() => remove.mutate({ ids: [...deleteIDs], files: deleteFiles })}
+        destroyOnHidden
+      >
+        <p>仅删除已结束的下载记录，笔记库不受影响。</p>
+        <Checkbox
+          aria-label="同时删除已下载文件"
+          checked={deleteFiles}
+          disabled={remove.isPending}
+          onChange={(event) => setDeleteFiles(event.target.checked)}
+        >
+          同时删除已下载文件
+        </Checkbox>
+        <p className="workspace-muted">不勾选则保留文件；共用或预先存在的文件会保留。</p>
+      </AppModal>
       <TaskDrawer
         id={params.get('task')}
         fileID={params.get('file') || undefined}

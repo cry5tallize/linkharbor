@@ -213,6 +213,16 @@ func choose(catalog CandidateCatalog, c Config) ([]Candidate, []string, error) {
 		if r.ImageIndex != nil {
 			index = *r.ImageIndex
 		}
+		excluded := false
+		for _, n := range c.Selection.Images.ExcludedIndices {
+			if r.ImageIndex != nil && n == index {
+				excluded = true
+				break
+			}
+		}
+		if excluded {
+			continue
+		}
 		scope := fmt.Sprintf("%d:%d", candidate.Kind, index)
 		if candidate.Kind == MediaImage {
 			if !equalAny(r.Format, c.Selection.Images.Formats) || (c.Selection.Images.FirstIndex > 0 && index < c.Selection.Images.FirstIndex) || (c.Selection.Images.LastIndex > 0 && index > c.Selection.Images.LastIndex) {

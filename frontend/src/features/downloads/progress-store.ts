@@ -1,23 +1,28 @@
 import { useSyncExternalStore } from 'react';
-import type { DownloadTask } from '@/shared/contracts';
+import type { DownloadTask, DownloadMetricsSnapshot } from '@/shared/contracts';
 import { DownloadState } from '@/shared/contracts';
 
 const listeners = new Set<() => void>();
-type Sample = { at: number; bytes: number };
-const samples = new Map<string, Sample[]>();
 let snapshot = { tasks: new Map<string, DownloadTask>(), connected: false };
 let structure = 0;
-let metrics = {
+const emptyMetrics = () => ({
   speed: 0,
   transferred: 0,
   running: 0,
   queued: 0,
   paused: 0,
   history: [] as number[],
-};
-let speeds = new Map<string, number>();
-let transferred = 0;
-let lastTick = -Infinity;
+  historyAtMS: [] as number[],
+  sampledAtMS: 0,
+  fresh: false,
+  limited: false,
+});
+let metrics = emptyMetrics();
+let rates = new Map<string, number>();
+let metricsRevision = -1;
+let freshnessTimer: ReturnType<typeof setTimeout> | undefined;
+let historyTimer: ReturnType<typeof setTimeout> | undefined;
+const notify = () => listeners.forEach((listener) => listener());
 export const isActiveDownload = (state: DownloadState) =>
   [
     DownloadState.Queued,
@@ -25,7 +30,6 @@ export const isActiveDownload = (state: DownloadState) =>
     DownloadState.Running,
     DownloadState.WaitingRetry,
   ].includes(state);
-const notify = () => listeners.forEach((listener) => listener());
 export const isOngoingDownload = (state: DownloadState) =>
   isActiveDownload(state) || state === DownloadState.Paused || state === DownloadState.Interrupted;
 export const isFinishedDownload = (state: DownloadState) =>
@@ -40,25 +44,97 @@ const newer = (a: DownloadTask, b: DownloadTask) =>
   (a.revision === b.revision &&
     a.updated_at_ms >= b.updated_at_ms &&
     a.transferred_bytes >= b.transferred_bytes);
+function releaseTimers() {
+  clearTimeout(freshnessTimer);
+  clearTimeout(historyTimer);
+  freshnessTimer = undefined;
+  historyTimer = undefined;
+}
 
+// Metrics are backend snapshots. These one-shot deadlines only expire display data.
 export const progressStore = {
   snapshot: () => snapshot,
   structure: () => structure,
   metrics: () => metrics,
-  speed: (id: string) => speeds.get(id) || 0,
-  subscribe: (listener: () => void) => {
+  speed: (id: string) => (snapshot.connected && metrics.fresh ? rates.get(id) || 0 : 0),
+  subscribe(listener: () => void) {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
     };
   },
   reset() {
-    samples.clear();
-    speeds = new Map();
-    transferred = 0;
-    lastTick = -Infinity;
+    releaseTimers();
     snapshot = { tasks: new Map(), connected: false };
-    metrics = { speed: 0, transferred: 0, running: 0, queued: 0, paused: 0, history: [] };
+    rates = new Map();
+    metrics = emptyMetrics();
+    metricsRevision = -1;
+    structure++;
+    notify();
+  },
+  release() {
+    this.reset();
+  },
+  setMetrics(value?: DownloadMetricsSnapshot | null) {
+    if (!value || value.revision < metricsRevision) return;
+    const now = Date.now();
+    releaseTimers();
+    metricsRevision = value.revision;
+    const history = (value.history || [])
+      .filter((p) => p.at_ms > now - Math.min(60000, value.window_ms) && p.at_ms <= now)
+      .slice(-60);
+    metrics = {
+      speed: value.speed,
+      transferred: value.transferred,
+      running: value.running,
+      queued: value.queued,
+      paused: value.paused,
+      history: history.map((p) => p.speed),
+      historyAtMS: history.map((p) => p.at_ms),
+      sampledAtMS: value.sampled_at_ms,
+      fresh: value.expires_at_ms > now,
+      limited: value.limited,
+    };
+    rates = new Map((value.rates || []).slice(0, 4096).map((r) => [r.id, r.speed]));
+    if (!metrics.fresh) {
+      metrics.speed = 0;
+      rates.clear();
+    } else
+      freshnessTimer = setTimeout(
+        () => {
+          freshnessTimer = undefined;
+          rates.clear();
+          metrics = { ...metrics, speed: 0, fresh: false };
+          notify();
+        },
+        Math.min(value.running > 0 ? 3000 : 60000, Math.max(0, value.expires_at_ms - now)),
+      );
+    const prune = () => {
+      const at = Date.now();
+      const indices = metrics.historyAtMS
+        .map((time, index) => ({ time, index }))
+        .filter((p) => p.time > at - 60000);
+      metrics = {
+        ...metrics,
+        history: indices.map((p) => metrics.history[p.index]),
+        historyAtMS: indices.map((p) => p.time),
+      };
+      historyTimer = indices.length
+        ? setTimeout(prune, Math.max(1, indices[0].time + 60000 - at))
+        : undefined;
+      notify();
+    };
+    if (history.length)
+      historyTimer = setTimeout(prune, Math.max(1, history[0].at_ms + 60000 - now));
+    notify();
+  },
+  remove(ids: string[]) {
+    const next = new Map(snapshot.tasks);
+    for (const id of ids) {
+      next.delete(id);
+      rates.delete(id);
+    }
+    snapshot = { ...snapshot, tasks: next };
     structure++;
     notify();
   },
@@ -66,20 +142,18 @@ export const progressStore = {
     tasks: DownloadTask[],
     connected = snapshot.connected,
     replaceActive = false,
-    at = performance.now(),
+    _at?: number,
   ) {
+    void _at;
     const next = new Map(snapshot.tasks);
-    const connectionChanged = connected !== snapshot.connected;
-    let changed = connectionChanged;
-    let shapeChanged = false;
+    let changed = connected !== snapshot.connected;
+    let shape = false;
     if (replaceActive) {
-      const ids = new Set(tasks.map((task) => task.id));
+      const ids = new Set(tasks.map((t) => t.id));
       for (const [id, task] of next)
-        if (isActiveDownload(task.state) && !ids.has(id)) {
+        if (isOngoingDownload(task.state) && !ids.has(id)) {
           next.delete(id);
-          samples.delete(id);
-          shapeChanged = true;
-          changed = true;
+          shape = changed = true;
         }
     }
     for (const task of tasks) {
@@ -94,74 +168,37 @@ export const progressStore = {
         old.transferred_bytes === task.transferred_bytes
       )
         continue;
-      if (!old || old.state !== task.state) shapeChanged = true;
-      const points = samples.get(task.id) || [];
-      // A new stream, resume or resync starts a fresh speed baseline.
-      if (!old || old.state !== task.state || !snapshot.connected) points.length = 0;
-      points.push({ at, bytes: task.transferred_bytes });
-      while (points.length > 2 && points[1].at < at - 3000) points.shift();
-      samples.set(task.id, points);
-      if (old) transferred += Math.max(0, task.transferred_bytes - old.transferred_bytes);
+      if (!old || old.state !== task.state) shape = true;
       next.set(task.id, task);
       changed = true;
     }
     const finished = [...next.values()]
-      .filter((task) => !isActiveDownload(task.state) && task.state !== DownloadState.Paused)
+      .filter((t) => !isOngoingDownload(t.state))
       .sort((a, b) => b.updated_at_ms - a.updated_at_ms);
     for (const task of finished.slice(128)) {
       next.delete(task.id);
-      samples.delete(task.id);
+      rates.delete(task.id);
+    }
+    if (next.size > 4096) {
+      const oldest = [...next.values()].sort(
+        (a, b) =>
+          Number(b.state === DownloadState.Running) - Number(a.state === DownloadState.Running) ||
+          b.updated_at_ms - a.updated_at_ms,
+      );
+      for (const task of oldest.slice(4096)) {
+        next.delete(task.id);
+        rates.delete(task.id);
+      }
     }
     if (!changed) return;
     snapshot = { tasks: next, connected };
-    if (shapeChanged) structure++;
-    if (shapeChanged || connectionChanged || at - lastTick >= 500) this.tick(at, false);
-    notify();
-  },
-  tick(at = performance.now(), addHistory = true) {
-    lastTick = at;
-    const next = new Map<string, number>();
-    let running = 0,
-      queued = 0,
-      paused = 0;
-    for (const task of snapshot.tasks.values()) {
-      if (task.state === DownloadState.Running) running++;
-      else if (
-        [DownloadState.Queued, DownloadState.Resolving, DownloadState.WaitingRetry].includes(
-          task.state,
-        )
-      )
-        queued++;
-      else if (task.state === DownloadState.Paused) paused++;
-      const points = samples.get(task.id) || [];
-      while (points.length > 2 && points[1].at < at - 3000) points.shift();
-      const first = points[0],
-        last = points.at(-1);
-      const seconds = first ? (at - first.at) / 1000 : 0;
-      const speed =
-        snapshot.connected &&
-        task.state === DownloadState.Running &&
-        first &&
-        last &&
-        at - last.at < 3000 &&
-        seconds >= 0.2
-          ? Math.max(0, (last.bytes - first.bytes) / seconds)
-          : 0;
-      next.set(task.id, speed);
+    if (shape) structure++;
+    if (!connected) {
+      clearTimeout(freshnessTimer);
+      rates.clear();
+      metrics = { ...metrics, speed: 0, fresh: false };
     }
-    speeds = next;
-    const speed = [...next.values()].reduce((sum, value) => sum + value, 0);
-    metrics = {
-      ...metrics,
-      speed,
-      transferred,
-      running,
-      queued,
-      paused,
-      history:
-        addHistory && snapshot.connected ? [...metrics.history, speed].slice(-60) : metrics.history,
-    };
-    if (addHistory) notify();
+    notify();
   },
 };
 export const useDownloadProgress = () =>

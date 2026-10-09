@@ -26,17 +26,21 @@ const (
 	ActionPause  BatchAction = 1
 	ActionResume BatchAction = 2
 	ActionRetry  BatchAction = 3
+	ActionDelete BatchAction = 4
 )
 
 type BatchCommand struct {
-	RequestID string      `json:"request_id"`
-	Action    BatchAction `json:"action"`
-	TaskIDs   []string    `json:"task_ids"`
+	DeleteFiles bool        `json:"delete_files,omitempty"`
+	RequestID   string      `json:"request_id"`
+	Action      BatchAction `json:"action"`
+	TaskIDs     []string    `json:"task_ids"`
 }
 type CommandResult struct {
-	ID    string `json:"id"`
-	State State  `json:"state"`
-	Error string `json:"error"`
+	DeletedFiles  int    `json:"deleted_files,omitempty"`
+	RetainedFiles int    `json:"retained_files,omitempty"`
+	ID            string `json:"id"`
+	State         State  `json:"state"`
+	Error         string `json:"error"`
 }
 type BatchResult struct {
 	Items []CommandResult `json:"items"`
@@ -139,12 +143,13 @@ type VideoSelection struct {
 	AllowUnknown bool      `json:"allow_unknown"`
 }
 type ImageSelection struct {
-	Mode         ImageMode `json:"mode"`
-	CandidateIDs []string  `json:"candidate_ids"`
-	Scenes       []string  `json:"scenes"`
-	Formats      []string  `json:"formats"`
-	FirstIndex   int       `json:"first_index"`
-	LastIndex    int       `json:"last_index"`
+	ExcludedIndices []int     `json:"excluded_indices,omitempty"`
+	Mode            ImageMode `json:"mode"`
+	CandidateIDs    []string  `json:"candidate_ids"`
+	Scenes          []string  `json:"scenes"`
+	Formats         []string  `json:"formats"`
+	FirstIndex      int       `json:"first_index"`
+	LastIndex       int       `json:"last_index"`
 }
 type Selection struct {
 	Video     VideoSelection  `json:"video"`
@@ -251,7 +256,7 @@ type Config struct {
 }
 
 func Defaults(directory string) Config {
-	return Config{SchemaVersion: 1, Media: MediaConfig{Video: true, Images: true, LivePhotoMotion: true, Pretty: true, Manifest: true},
+	return Config{SchemaVersion: 2, Media: MediaConfig{Video: true, Images: true, LivePhotoMotion: true, Pretty: true, Manifest: true},
 		Output: OutputConfig{directory, Overwrite}, Dedup: DedupConfig{Mode: SameOutput}, Execution: ExecutionConfig{ContinueOnError: true, RetriesPerURL: 2, MaxAttempts: 12},
 		Selection: Selection{Video: VideoSelection{Mode: VideoBest, AllowUnknown: true}, Images: ImageSelection{Mode: ImageBest}, LivePhoto: LiveBoth}}
 }

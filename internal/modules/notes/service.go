@@ -151,7 +151,9 @@ func (s *Service) execute(w work) {
 		}
 		return
 	}
+	started := time.Now().UnixMilli()
 	payload, err := s.fetcher.FetchNote(ctx, w.account, w.ref)
+	payload.StartedAtMS = started
 	if err == nil && ctx.Err() == nil {
 		_, err = s.save(ctx, w.id, payload)
 		if err == nil {
@@ -209,6 +211,9 @@ func (s *Service) save(ctx context.Context, job string, p Payload) (Detail, erro
 // ImportPayload is used by the offline CLI through the same persistence path.
 // It does not create accounts or perform any network requests.
 func (s *Service) ImportPayload(ctx context.Context, p Payload) (Detail, error) {
+	if p.StartedAtMS == 0 {
+		p.StartedAtMS = time.Now().UnixMilli()
+	}
 	return s.save(ctx, "", p)
 }
 func (s *Service) GetParseJob(ctx context.Context, id string) (ParseJob, error) {

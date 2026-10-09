@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react';
-import { Alert, App, Button, Image, Tooltip, Input } from 'antd';
+import { Alert, App, Button, Image, Input } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   LeftOutlined,
   RightOutlined,

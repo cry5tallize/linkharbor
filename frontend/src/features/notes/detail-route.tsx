@@ -19,8 +19,10 @@ import {
   CopyOutlined,
   FileTextOutlined,
   DownloadOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { reparseNotes } from '@/shared/bridge';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { getNote, getSnapshot, listSnapshots, getRawSnapshot } from './api';
 import { formatTime } from './labels';
@@ -58,6 +60,7 @@ function RawResponse({ id }: { id: string }) {
 }
 
 export function Component() {
+  const reparse = useMutation({ mutationFn: (id: string) => reparseNotes([id]) });
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -100,6 +103,13 @@ export function Component() {
           笔记库
         </Button>
         <Space>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={reparse.isPending}
+            onClick={() => reparse.mutate(note.id)}
+          >
+            重新解析
+          </Button>
           <Button icon={<FileTextOutlined />} onClick={() => setPrettyOpen(true)}>
             Pretty 数据
           </Button>

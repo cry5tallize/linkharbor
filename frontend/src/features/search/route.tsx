@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Drawer, Input, Segmented, Select, Skeleton, Tooltip } from 'antd';
+import { Alert, Button, Checkbox, Drawer, Input, Segmented, Select, Skeleton } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   SearchOutlined,
   DownloadOutlined,

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, Tooltip } from 'antd';
+import { Button } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { DownOutlined, UpOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { formatBytes } from '@/features/notes/labels';
 import { useWindowNavigationBlocked } from '@/shared/overlay-state';
@@ -12,7 +13,15 @@ const height = 72;
 
 export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
   const metrics = useDownloadMetrics();
-  const connected = useDownloadConnection();
+  const connection = useDownloadConnection();
+  const connected = connection && metrics.fresh && !metrics.limited;
+  const connectionLabel = !connection
+    ? '连接恢复中'
+    : metrics.limited
+      ? '采样受限'
+      : metrics.fresh
+        ? '实时'
+        : '采样已过期';
   const blocked = useWindowNavigationBlocked();
   const [collapsed, setCollapsed] = useState(downloadMetricsView.collapsed);
   const [offset, setOffset] = useState<number | null>(null);
@@ -29,7 +38,9 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
   const ceiling = [1, 2, 5, 10]
     .map((step) => step * unit)
     .find((value) => value >= (peak || 1024))!;
-  const x = (index: number) => ((60 - metrics.history.length + index) / 59) * width;
+  const x = (index: number) =>
+    Math.max(0, Math.min(1, 1 - (metrics.sampledAtMS - metrics.historyAtMS[index]) / 60000)) *
+    width;
   const y = (speed: number) => height - (speed / ceiling) * height;
   const points = metrics.history.map((speed, index) => `${x(index)},${y(speed)}`).join(' ');
   const index =
@@ -63,7 +74,7 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
           >
             <ThunderboltOutlined aria-hidden="true" />
             <strong>{rate}</strong>
-            <span>{connected ? metrics.running + ' 条下载中' : '连接恢复中'}</span>
+            <span>{connected ? metrics.running + ' 条下载中' : connectionLabel}</span>
             <UpOutlined aria-hidden="true" />
           </button>
         </Tooltip>
@@ -75,7 +86,7 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
             </span>
             <span className={'download-metrics-connection' + (connected ? ' is-connected' : '')}>
               <i aria-hidden="true" />
-              {connected ? '实时' : '连接恢复中'}
+              {connectionLabel}
             </span>
             <Tooltip title="收起下载指标">
               <Button
@@ -101,7 +112,7 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
                     ? connected
                       ? '最近 60 秒'
                       : '末次连接采样'
-                    : `${metrics.history.length - 1 - index} 秒前 · ${speedLabel(sample)}`}
+                    : `${Math.max(0, Math.round((metrics.sampledAtMS - metrics.historyAtMS[index]) / 1000))} 秒前 · ${speedLabel(sample)}`}
                 </span>
                 <span>{speedLabel(ceiling)}</span>
               </div>
@@ -144,9 +155,19 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
                   onPointerMove={(event) => {
                     if (!metrics.history.length) return;
                     const bounds = event.currentTarget.getBoundingClientRect();
-                    const target =
-                      Math.round(((event.clientX - bounds.left) / Math.max(1, bounds.width)) * 59) -
-                      (60 - metrics.history.length);
+                    const time =
+                      metrics.sampledAtMS -
+                      (1 -
+                        Math.max(
+                          0,
+                          Math.min(1, (event.clientX - bounds.left) / Math.max(1, bounds.width)),
+                        )) *
+                        60000;
+                    const target = metrics.historyAtMS.reduce(
+                      (best, at, i) =>
+                        Math.abs(at - time) < Math.abs(metrics.historyAtMS[best] - time) ? i : best,
+                      0,
+                    );
                     setOffset(
                       metrics.history.length -
                         1 -
@@ -168,7 +189,7 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
                   {metrics.history.length > 1 && (
                     <>
                       <polygon
-                        points={`${x(0)},${height} ${points} ${width},${height}`}
+                        points={`${x(0)},${height} ${points} ${x(metrics.history.length - 1)},${height}`}
                         className="download-metrics-chart-fill"
                       />
                       <polyline points={points} className="download-metrics-chart-line" />
@@ -220,7 +241,7 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
                   <dd>{connected ? metrics.queued : '—'}</dd>
                 </div>
               </Tooltip>
-              <Tooltip title="当前连接期间新增网络传输量，包含重试，不包含历史文件复用">
+              <Tooltip title="后端本次运行新增网络传输量，包含重试，不包含历史文件复用">
                 <div>
                   <dt>本次传输</dt>
                   <dd>{formatBytes(metrics.transferred)}</dd>
@@ -238,7 +259,12 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
               <tbody>
                 {metrics.history.map((speed, index) => (
                   <tr key={index}>
-                    <td>{metrics.history.length - 1 - index}</td>
+                    <td>
+                      {Math.max(
+                        0,
+                        Math.round((metrics.sampledAtMS - metrics.historyAtMS[index]) / 1000),
+                      )}
+                    </td>
                     <td>{speedLabel(speed)}</td>
                   </tr>
                 ))}

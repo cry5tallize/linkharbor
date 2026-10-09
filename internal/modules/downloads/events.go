@@ -11,23 +11,26 @@ import (
 const EventName = "downloads:changed"
 
 type EventBatch struct {
-	SchemaVersion int    `json:"schema_version"`
-	RunID         string `json:"run_id"`
-	Sequence      int64  `json:"sequence"`
-	EmittedAtMS   int64  `json:"emitted_at_ms"`
-	NeedsResync   bool   `json:"needs_resync"`
-	Changes       []Task `json:"changes"`
+	Metrics       *Metrics `json:"metrics,omitempty"`
+	SchemaVersion int      `json:"schema_version"`
+	RunID         string   `json:"run_id"`
+	Sequence      int64    `json:"sequence"`
+	EmittedAtMS   int64    `json:"emitted_at_ms"`
+	NeedsResync   bool     `json:"needs_resync"`
+	Changes       []Task   `json:"changes"`
 }
 type ActiveSnapshot struct {
-	RunID    string `json:"run_id"`
-	Sequence int64  `json:"sequence"`
-	Tasks    []Task `json:"tasks"`
+	Metrics  *Metrics `json:"metrics,omitempty"`
+	RunID    string   `json:"run_id"`
+	Sequence int64    `json:"sequence"`
+	Tasks    []Task   `json:"tasks"`
 }
 type ChangesInput struct {
 	RunID    string `json:"run_id"`
 	Sequence int64  `json:"sequence"`
 }
 type Changes struct {
+	Metrics     *Metrics     `json:"metrics,omitempty"`
 	RunID       string       `json:"run_id"`
 	Sequence    int64        `json:"sequence"`
 	NeedsResync bool         `json:"needs_resync"`
@@ -37,28 +40,36 @@ type Changes struct {
 // Hub coalesces byte updates and bounds both pending changes and its replay ring.
 // The emitter runs on the hub goroutine, never on a download worker.
 type Hub struct {
-	mu       sync.Mutex
-	ctx      context.Context
-	cancel   context.CancelFunc
-	done     chan struct{}
-	wake     chan struct{}
-	run      string
-	sequence int64
-	pending  map[string]Task
-	ring     []EventBatch
-	overflow bool
-	emit     func(EventBatch)
-	once     sync.Once
+	mu           sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	done         chan struct{}
+	wake         chan struct{}
+	run          string
+	sequence     int64
+	pending      map[string]Task
+	ring         []EventBatch
+	overflow     bool
+	emit         func(EventBatch)
+	once         sync.Once
+	metrics      *metricSampler
+	metricsDirty bool
+	closed       bool
 }
 
 func NewHub(parent context.Context, emit func(EventBatch)) *Hub {
 	ctx, cancel := context.WithCancel(parent)
-	h := &Hub{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), run: rand.Text(), pending: map[string]Task{}, emit: emit}
+	h := &Hub{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), run: rand.Text(), pending: map[string]Task{}, emit: emit, metrics: newMetricSampler()}
 	go h.loop()
 	return h
 }
 func (h *Hub) Publish(t Task, immediate bool) {
 	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	h.metrics.update(t, time.Now())
 	if len(h.pending) >= 256 {
 		if _, exists := h.pending[t.ID]; !exists {
 			h.overflow = true
@@ -84,10 +95,29 @@ func (h *Hub) Publish(t Task, immediate bool) {
 		}
 	}
 }
+func (h *Hub) Remove(id string) {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	delete(h.metrics.tasks, id)
+	h.metrics.sample(time.Now())
+	h.metricsDirty = true
+	delete(h.pending, id)
+	h.overflow = true
+	h.mu.Unlock()
+	select {
+	case h.wake <- struct{}{}:
+	default:
+	}
+}
 func (h *Hub) loop() {
 	defer close(h.done)
 	ticker := time.NewTicker(200 * time.Millisecond)
+	sampler := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	defer sampler.Stop()
 	for {
 		select {
 		case <-h.ctx.Done():
@@ -96,24 +126,38 @@ func (h *Hub) loop() {
 			h.flush()
 		case <-ticker.C:
 			h.flush()
+		case now := <-sampler.C:
+			h.mu.Lock()
+			previous := h.metrics.current
+			current := h.metrics.sample(now)
+			h.metricsDirty = current.Running > 0 || len(previous.History) != len(current.History) || previous.Running != current.Running || previous.Queued != current.Queued || previous.Paused != current.Paused || previous.Transferred != current.Transferred
+			h.mu.Unlock()
+			h.flush()
 		}
 	}
 }
 func (h *Hub) flush() {
 	h.mu.Lock()
-	if len(h.pending) == 0 && !h.overflow {
+	if len(h.pending) == 0 && !h.overflow && !h.metricsDirty {
 		h.mu.Unlock()
 		return
 	}
 	h.sequence++
 	b := EventBatch{SchemaVersion: 1, RunID: h.run, Sequence: h.sequence, EmittedAtMS: time.Now().UnixMilli(), NeedsResync: h.overflow, Changes: make([]Task, 0, len(h.pending))}
+	if h.metricsDirty {
+		current := h.metrics.snapshot()
+		b.Metrics = &current
+		h.metricsDirty = false
+	}
 	for _, t := range h.pending {
 		b.Changes = append(b.Changes, t)
 	}
 	sort.Slice(b.Changes, func(i, j int) bool { return b.Changes[i].ID < b.Changes[j].ID })
 	h.pending = map[string]Task{}
 	h.overflow = false
-	h.ring = append(h.ring, b)
+	replay := b
+	replay.Metrics = nil
+	h.ring = append(h.ring, replay)
 	if len(h.ring) > 64 {
 		copy(h.ring, h.ring[len(h.ring)-64:])
 		h.ring = h.ring[:64]
@@ -132,6 +176,8 @@ func (h *Hub) Since(input ChangesInput) Changes {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := Changes{RunID: h.run, Sequence: h.sequence, Batches: []EventBatch{}}
+	current := h.metrics.snapshot()
+	out.Metrics = &current
 	if input.RunID != h.run || input.Sequence < 0 || input.Sequence > h.sequence || (len(h.ring) > 0 && input.Sequence < h.ring[0].Sequence-1) {
 		out.NeedsResync = true
 		return out
@@ -146,4 +192,30 @@ func (h *Hub) Since(input ChangesInput) Changes {
 	}
 	return out
 }
-func (h *Hub) Close() { h.once.Do(func() { h.cancel(); <-h.done }) }
+func (h *Hub) Seed(tasks []Task) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return
+	}
+	now := time.Now()
+	for _, task := range tasks {
+		h.metrics.update(task, now)
+	}
+	h.metrics.sample(now)
+}
+func (h *Hub) Metrics() Metrics { h.mu.Lock(); defer h.mu.Unlock(); return h.metrics.snapshot() }
+func (h *Hub) Close() {
+	h.once.Do(func() {
+		h.cancel()
+		<-h.done
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.closed = true
+		h.pending = nil
+		h.ring = nil
+		h.metrics = newMetricSampler()
+		h.metricsDirty = false
+		h.emit = nil
+	})
+}

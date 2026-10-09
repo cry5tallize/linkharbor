@@ -30,7 +30,9 @@ export function inspectInput(text: string, mode: CollectionMode) {
         invalid++;
         continue;
       }
-      if (url.pathname.includes('/user/profile/')) profiles++;
+      if (/^\/user\/profile\/[a-f\d]{24}\/[a-f\d]{24}\/?$/i.test(url.pathname)) notes++;
+      else if (/^\/user\/profile\/[a-f\d]{24}\/?$/i.test(url.pathname)) profiles++;
+      else if (url.pathname.startsWith('/user/profile/')) invalid++;
       else if (url.pathname.includes('/explore/') || url.pathname.includes('/discovery/item/'))
         notes++;
     } catch {

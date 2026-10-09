@@ -7,6 +7,7 @@
 @import './home.css';
 @import './download-workspace.css';
 @import './scrollbars.css';
+@import './note-workspace.css';
 
 html,
 body,
@@ -34,6 +35,16 @@ html[data-theme='dark'] {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+#workspace-popups {
+  position: fixed;
+  inset: calc(var(--titlebar-height, 48px) + 8px) 8px 8px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1000;
+}
+#workspace-popups > div {
+  pointer-events: auto;
 }
 .desktop-body {
   flex: 1;

@@ -173,7 +173,7 @@ describe('native titlebar commands', () => {
     expect(highestDrawer).toBeGreaterThanOrEqual(1000);
     expect(Number(titlebarStyle.zIndex) || 0).toBeGreaterThan(highestDrawer);
     expect(titlebarStyle.position).toBe('relative');
-    expect(titlebarStyle.height).toBe('56px');
+    expect(titlebarStyle.height).toBe('48px');
     for (const drawer of drawers) expect(getComputedStyle(drawer).top).toBe(titlebarStyle.height);
     fireEvent.click(view.container.querySelector<HTMLButtonElement>('[aria-label="最小化"]')!);
     fireEvent.click(view.container.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!);

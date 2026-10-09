@@ -16,7 +16,7 @@ type commandEntry struct {
 
 func (s *Service) ApplyBatch(ctx context.Context, input BatchCommand) (BatchResult, error) {
 	out := BatchResult{Items: []CommandResult{}}
-	if input.RequestID == "" || len(input.RequestID) > 128 || len(input.TaskIDs) < 1 || len(input.TaskIDs) > 200 || input.Action < ActionPause || input.Action > ActionRetry {
+	if input.RequestID == "" || len(input.RequestID) > 128 || len(input.TaskIDs) < 1 || len(input.TaskIDs) > 200 || input.Action < ActionPause || input.Action > ActionDelete || (input.DeleteFiles && input.Action != ActionDelete) {
 		return out, errors.New("批量任务操作参数无效")
 	}
 	ids := []string{}
@@ -66,6 +66,16 @@ func (s *Service) ApplyBatch(ctx context.Context, input BatchCommand) (BatchResu
 		}
 		if old, ok := entry.results[id]; ok {
 			out.Items = append(out.Items, old)
+			continue
+		}
+		if input.Action == ActionDelete {
+			counts, err := s.removeRecord(ctx, id, ids, input.DeleteFiles)
+			result := CommandResult{ID: id, State: counts.State, DeletedFiles: counts.DeletedFiles, RetainedFiles: counts.RetainedFiles}
+			if err != nil {
+				result.Error = err.Error()
+			}
+			entry.results[id] = result
+			out.Items = append(out.Items, result)
 			continue
 		}
 		t, err := s.GetTask(ctx, id)

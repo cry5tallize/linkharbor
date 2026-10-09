@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, Collapse, Input, Modal, Select, Skeleton, Space, Tooltip } from 'antd';
+import { Alert, App, Button, Collapse, Input, Modal, Select, Skeleton, Space } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   CheckCircleOutlined,
   DownloadOutlined,

@@ -6,6 +6,7 @@ import * as AppService from "./appservice.js";
 import * as CacheService from "./cacheservice.js";
 import * as DownloadService from "./downloadservice.js";
 import * as FileService from "./fileservice.js";
+import * as NoteManagementService from "./notemanagementservice.js";
 import * as NoteService from "./noteservice.js";
 import * as ParsingService from "./parsingservice.js";
 import * as SearchService from "./searchservice.js";
@@ -18,6 +19,7 @@ export {
     CacheService,
     DownloadService,
     FileService,
+    NoteManagementService,
     NoteService,
     ParsingService,
     SearchService,

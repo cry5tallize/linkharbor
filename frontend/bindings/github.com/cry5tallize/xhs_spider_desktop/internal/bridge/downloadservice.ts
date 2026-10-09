@@ -25,6 +25,10 @@ export function Cancel(id: string): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(4108082228, id);
 }
 
+export function CreateConfiguredTasks(i: downloads$0.ConfiguredInput): $CancellablePromise<downloads$0.Batch> {
+    return $Call.ByID(3402811556, i);
+}
+
 export function CreateTask(i: downloads$0.CreateTask): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(2516981815, i);
 }
@@ -83,6 +87,10 @@ export function OpenFile(taskID: string, itemID: string): $CancellablePromise<vo
 
 export function Pause(id: string): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(838565016, id);
+}
+
+export function PreviewConfiguredPlans(i: downloads$0.ConfiguredInput): $CancellablePromise<downloads$0.ConfiguredPreview[] | null> {
+    return $Call.ByID(2163273302, i);
 }
 
 export function PreviewPlans(i: downloads$0.BatchPlanInput): $CancellablePromise<downloads$0.PlanPreview[] | null> {

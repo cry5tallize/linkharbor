@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import {
   DownloadState,
+  DownloadBatchAction,
   ThemeMode,
   type DownloadConfig,
   type DownloadTask,
@@ -85,6 +86,37 @@ const pageButton = (number: number) =>
   within(screen.getByLabelText('下载任务分页')).getByRole('button', {
     name: '第 ' + number + ' 页',
   });
+it('confirms batch record deletion and only removes files when checked', async () => {
+  vi.mocked(listDownloadTasks).mockResolvedValue(
+    page([task('done-a', DownloadState.Succeeded), task('done-b', DownloadState.Failed)]),
+  );
+  vi.mocked(applyDownloadCommand).mockResolvedValue({
+    items: [
+      { id: 'done-a', state: DownloadState.Succeeded, error: '' },
+      { id: 'done-b', state: DownloadState.Failed, error: '' },
+    ],
+  });
+  renderTasks();
+  await screen.findByRole('button', { name: 'done-a' });
+  fireEvent.click(screen.getByRole('button', { name: '批量操作下载任务' }));
+  fireEvent.click(screen.getByLabelText('选择本页任务'));
+  fireEvent.click(screen.getByRole('button', { name: /删除 2 条记录/ }));
+  const dialog = await screen.findByRole('dialog');
+  const checkbox = within(dialog).getByLabelText('同时删除已下载文件');
+  expect(checkbox).not.toBeChecked();
+  expect(applyDownloadCommand).not.toHaveBeenCalled();
+  fireEvent.click(checkbox);
+  fireEvent.click(within(dialog).getByRole('button', { name: '删除记录和文件' }));
+  await waitFor(() =>
+    expect(applyDownloadCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: DownloadBatchAction.ActionDelete,
+        task_ids: ['done-a', 'done-b'],
+        delete_files: true,
+      }),
+    ),
+  );
+});
 function renderTasks(
   path = '/downloads',
   client = new QueryClient({

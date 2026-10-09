@@ -8,6 +8,7 @@ import (
 	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
@@ -46,10 +47,12 @@ type Runtime struct {
 	search        *search.Service
 	users         *userspace.Service
 	workspace     *workspace.Service
+	covers        *covers.Service
 	collection    *xhsadapter.CollectionFetcher
 	parseFetcher  parsing.Fetcher
 	dataLock      *datalock.Lock
 	emitDownloads func(downloads.EventBatch)
+	emitNotes     func(string)
 	cancel        context.CancelFunc
 	ctx           context.Context
 	closeErr      error
@@ -148,6 +151,15 @@ func (r *Runtime) Start(parent context.Context) error {
 	r.search = search.NewService(r.accounts, xhsadapter.SearchFetcher{Sessions: r.sessions})
 	r.users = userspace.NewService(r.accounts, xhsadapter.UserFetcher{Sessions: r.sessions})
 	r.workspace = workspace.NewService(store)
+	r.covers, err = covers.New(ctx, store, r.paths.CacheDirectory, func(id string) {
+		if r.emitNotes != nil {
+			r.emitNotes(id)
+		}
+	})
+	if err != nil {
+		cancel()
+		return errors.Join(err, r.users.Close(), r.search.Close(), r.downloads.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
+	}
 	r.store, r.settings, r.state = store, service, dto.StateReady
 	return nil
 }
@@ -163,6 +175,9 @@ func (r *Runtime) Close() error {
 		// No new command can Add after closing. Even Wails' detached incoming
 		// contexts are canceled before waiting, so no DB call outlives Close.
 		r.commands.Wait()
+		if r.covers != nil {
+			r.closeErr = errors.Join(r.closeErr, r.covers.Close())
+		}
 		if r.search != nil {
 			r.closeErr = errors.Join(r.closeErr, r.search.Close())
 		}

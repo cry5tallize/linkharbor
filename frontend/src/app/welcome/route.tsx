@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Alert, App, Button, Skeleton, Tooltip } from 'antd';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Alert, Button, Card, Empty, List, Progress, Skeleton, Space, Statistic, Tag } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   ArrowRightOutlined,
   DownloadOutlined,
-  FolderOpenOutlined,
   LinkOutlined,
   ReloadOutlined,
   SearchOutlined,
   UserOutlined,
+  FileTextOutlined,
+  WarningOutlined,
+  CheckCircleOutlined,
+  DatabaseOutlined,
 } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { getWorkspaceSnapshot, openDownloadDirectory } from '@/shared/bridge';
+import { useQuery } from '@tanstack/react-query';
+import { getWorkspaceSnapshot } from '@/shared/bridge';
 import {
   AccountStatus,
   DownloadState,
@@ -19,19 +23,21 @@ import {
   type WorkspaceHighlight,
 } from '@/shared/contracts';
 import { listAccounts } from '@/features/accounts/api';
-import { NoteCover } from '@/shared/components/NoteCover';
-import { AuthorLink } from '@/shared/components/AuthorLink';
 import { states } from '@/features/downloads/labels';
 import { collectionStates } from '@/features/parsing/labels';
 import { parseStates, formatTime, formatBytes } from '@/features/notes/labels';
 import { useDownloadMetrics, useDownloadConnection } from '@/features/downloads/progress-store';
+const Charts = lazy(() => import('./WorkspaceCharts'));
 
 function localDay() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { day_start_ms: start.getTime(), day_end_ms: end.getTime() };
+  const day_boundaries = Array.from({ length: 8 }, (_, i) => {
+    const date = new Date(start);
+    date.setDate(date.getDate() + i - 6);
+    return date.getTime();
+  });
+  return { day_start_ms: day_boundaries[6], day_end_ms: day_boundaries[7], day_boundaries };
 }
 function target(item: WorkspaceHighlight) {
   return item.kind === HighlightKind.Download
@@ -42,7 +48,7 @@ function target(item: WorkspaceHighlight) {
         ? '/notes/' + item.note_id + '?snapshot=' + item.snapshot_id
         : '/parse?legacy=' + encodeURIComponent(item.id);
 }
-function highlightState(item: WorkspaceHighlight) {
+function label(item: WorkspaceHighlight) {
   return item.kind === HighlightKind.Download
     ? states[item.download_state]?.label
     : item.kind === HighlightKind.ParseGroup
@@ -51,7 +57,6 @@ function highlightState(item: WorkspaceHighlight) {
 }
 export function Component() {
   const navigate = useNavigate();
-  const { message } = App.useApp();
   const [day, setDay] = useState(localDay);
   useEffect(() => {
     const update = () => setDay(localDay());
@@ -74,7 +79,7 @@ export function Component() {
     queryFn: ({ signal }) => listAccounts(signal),
     staleTime: 30000,
   });
-  const defaultAccount = accounts.data?.find((a) => a.is_default);
+  const account = accounts.data?.find((a) => a.is_default);
   const usable = accounts.data?.some(
     (a) =>
       a.enabled &&
@@ -86,20 +91,30 @@ export function Component() {
         AccountStatus.Error,
       ].includes(a.status),
   );
-  const metrics = useDownloadMetrics();
-  const connected = useDownloadConnection();
-  const open = useMutation({
-    mutationFn: openDownloadDirectory,
-    onError: (error: Error) => void message.error(error.message),
-  });
   const snapshot = query.data;
-  const links = [
-    { label: '本地笔记', value: snapshot?.counts.note_total, to: '/notes' },
-    { label: '进行中任务', value: snapshot?.counts.download_active, to: '/downloads?group=active' },
+  const metrics = useDownloadMetrics();
+  const connected = useDownloadConnection() && metrics.fresh && !metrics.limited;
+  const cards = [
+    {
+      label: '本地笔记',
+      value: snapshot?.counts.note_total,
+      to: '/notes',
+      icon: <FileTextOutlined />,
+      color: 'blue',
+    },
+    {
+      label: '下载中',
+      value: snapshot?.counts.download_active,
+      to: '/downloads?group=ongoing',
+      icon: <DownloadOutlined />,
+      color: 'cyan',
+    },
     {
       label: '需处理下载',
       value: snapshot?.counts.download_attention,
       to: '/downloads?group=attention',
+      icon: <WarningOutlined />,
+      color: 'amber',
     },
     {
       label: '今日完成',
@@ -111,60 +126,50 @@ export function Component() {
         day.day_start_ms +
         '&until=' +
         day.day_end_ms,
+      icon: <CheckCircleOutlined />,
+      color: 'green',
+    },
+  ];
+  const total = snapshot?.composition?.all || 0;
+  const composition = [
+    { name: '图文', count: snapshot?.composition?.images || 0, kind: 'image', color: '#2b9d88' },
+    { name: '视频', count: snapshot?.composition?.videos || 0, kind: 'video', color: '#5274d8' },
+    {
+      name: '其他',
+      count: total - (snapshot?.composition?.images || 0) - (snapshot?.composition?.videos || 0),
+      kind: '',
+      color: '#9b8cba',
     },
   ];
   return (
-    <div className="page workspace-page home-page" aria-label="工作空间概览">
-      <section className="home-overview" aria-label="业务指标">
-        {links.map((item) => (
-          <Link key={item.label} to={item.to} className="home-metric">
-            <span>{item.label}</span>
-            <strong>{item.value ?? '—'}</strong>
-            <ArrowRightOutlined />
-          </Link>
-        ))}
-        <Tooltip title="刷新概览">
-          <Button
-            type="text"
-            icon={<ReloadOutlined />}
-            aria-label="刷新概览"
-            loading={query.isFetching}
-            onClick={() => void query.refetch()}
-          />
-        </Tooltip>
-      </section>
-      <div className="home-sample">
-        <span>
-          {snapshot ? '更新于 ' + formatTime(snapshot.sampled_at_ms) : '正在读取本地数据'}
-        </span>
-        {connected && metrics.running > 0 && (
-          <span>
-            {metrics.running} 条下载中 · {formatBytes(Math.round(metrics.speed))}/s
-          </span>
-        )}
+    <div className="page workspace-page home-page dashboard-page" aria-label="工作空间概览">
+      <div className="dashboard-toolbar">
+        <Space wrap>
+          <Button type="primary" icon={<LinkOutlined />} onClick={() => void navigate('/parse')}>
+            解析链接
+          </Button>
+          <Button icon={<SearchOutlined />} onClick={() => void navigate('/search')}>
+            搜索笔记
+          </Button>
+          <Button icon={<UserOutlined />} onClick={() => void navigate('/users')}>
+            打开用户空间
+          </Button>
+        </Space>
+        <Space>
+          <Link to="/accounts">{account?.nickname || account?.name || '管理账号'}</Link>
+          <Tooltip title="刷新概览">
+            <Button
+              type="text"
+              icon={<ReloadOutlined />}
+              aria-label="刷新概览"
+              loading={query.isFetching}
+              onClick={() => void query.refetch()}
+            />
+          </Tooltip>
+        </Space>
       </div>
-      <section className="home-shortcuts" aria-label="快捷操作">
-        <Button type="primary" icon={<LinkOutlined />} onClick={() => void navigate('/parse')}>
-          解析链接
-        </Button>
-        <Button icon={<SearchOutlined />} onClick={() => void navigate('/search')}>
-          搜索笔记
-        </Button>
-        <Button icon={<UserOutlined />} onClick={() => void navigate('/users')}>
-          打开用户空间
-        </Button>
-        <Link to="/accounts" className="home-account">
-          {accounts.isError
-            ? '账号读取失败'
-            : defaultAccount
-              ? defaultAccount.nickname || defaultAccount.name
-              : '配置访问账号'}
-          <ArrowRightOutlined />
-        </Link>
-      </section>
       {!accounts.isPending && !usable && (
         <Alert
-          className="workspace-alert"
           type="info"
           title="暂无可用访问账号"
           action={<Button onClick={() => void navigate('/accounts')}>管理账号</Button>}
@@ -172,140 +177,130 @@ export function Component() {
       )}
       {query.isError && (
         <Alert
-          className="workspace-alert"
           type="warning"
           title={snapshot ? '刷新失败，保留上次概览' : '概览加载失败'}
           description={query.error.message}
           action={<Button onClick={() => void query.refetch()}>重试</Button>}
         />
       )}
-      <div className="home-work-grid">
-        <section className="home-recent" aria-label="最近笔记">
+      <section className="dashboard-metrics" aria-label="业务指标">
+        {cards.map((item) => (
+          <Link key={item.label} to={item.to} className="dashboard-metric">
+            <Card size="small">
+              <div className="metric-topline">
+                <span className={'metric-icon metric-' + item.color}>{item.icon}</span>
+                <ArrowRightOutlined />
+              </div>
+              <Statistic title={item.label} value={item.value ?? '—'} />
+            </Card>
+          </Link>
+        ))}
+      </section>
+      <Suspense
+        fallback={
+          <div className="dashboard-chart-grid">
+            <Skeleton active />
+            <Skeleton active />
+          </div>
+        }
+      >
+        <Charts
+          history={metrics.history}
+          historyAtMS={metrics.historyAtMS}
+          sampledAtMS={metrics.sampledAtMS}
+          connected={connected}
+          trend={snapshot?.trend || []}
+          running={metrics.running}
+          queued={metrics.queued}
+          speed={metrics.speed}
+        />
+      </Suspense>
+      <div className="dashboard-bottom-grid">
+        <section className="dashboard-composition" aria-label="笔记构成">
           <div className="home-section-heading">
-            <h2>最近笔记</h2>
+            <h2>笔记构成</h2>
             <Link to="/notes">
               笔记库 <ArrowRightOutlined />
             </Link>
           </div>
-          {query.isPending ? (
-            <Skeleton active paragraph={{ rows: 5 }} />
-          ) : snapshot?.recent_notes?.length ? (
-            <div className="home-note-grid">
-              {snapshot.recent_notes.map((note) => (
-                <article key={note.id}>
-                  <Link
-                    to={'/notes/' + note.id}
-                    className="home-note-cover"
-                    aria-label={'查看笔记：' + (note.title || note.id)}
-                  >
-                    <NoteCover src={note.cover_url} title={note.title} />
-                  </Link>
-                  <Link to={'/notes/' + note.id} className="home-note-title">
-                    {note.title || '无标题笔记'}
-                  </Link>
-                  <AuthorLink
-                    userID={note.author_id}
-                    name={note.author_name}
-                    avatarURL={note.author_avatar}
-                    accountID={note.account_id}
-                  />
-                </article>
-              ))}
-            </div>
-          ) : (
-            !query.isError && <div className="home-empty">暂无保存的笔记</div>
-          )}
+          {composition.map((item) => (
+            <Link
+              key={item.name}
+              to={'/notes' + (item.kind ? '?kind=' + item.kind : '')}
+              className="composition-row"
+            >
+              <span>{item.name}</span>
+              <Progress
+                percent={total ? Math.round((item.count / total) * 100) : 0}
+                showInfo={false}
+                strokeColor={item.color}
+              />
+              <strong>{item.count}</strong>
+            </Link>
+          ))}
+          <div className="dashboard-cache-summary">
+            <span>
+              <Tag>LivePhoto</Tag>
+              {snapshot?.composition?.live || 0} 条
+            </span>
+            <Link to="/settings?section=cache">
+              <DatabaseOutlined /> 本地封面 {snapshot?.covers?.count || 0} 张 ·{' '}
+              {formatBytes(snapshot?.covers?.bytes || 0)}
+            </Link>
+          </div>
         </section>
         <section aria-label="当前任务">
           <div className="home-section-heading">
             <h2>当前任务</h2>
-            <Link to="/downloads?group=pending">
+            <Link to="/downloads?group=ongoing">
               任务队列 <ArrowRightOutlined />
             </Link>
           </div>
           {query.isPending ? (
-            <Skeleton active paragraph={{ rows: 5 }} />
-          ) : snapshot?.task_highlights?.length ? (
-            <div className="home-task-list">
-              {snapshot.task_highlights.map((item) => (
-                <div className="home-task" key={item.kind + ':' + item.id}>
-                  <Link to={target(item)}>
-                    <span>{item.title || '无标题任务'}</span>
-                    <small>{highlightState(item) || '待处理'}</small>
-                    <ArrowRightOutlined />
-                  </Link>
-                  <div className="home-task-outcome">
-                    {item.item_count > 0 ? (
-                      <span>
-                        {item.completed_count} / {item.item_count}{' '}
-                        {item.kind === HighlightKind.Download ? '个文件' : '条笔记'}
-                      </span>
-                    ) : (
-                      <span>正在发现笔记</span>
-                    )}
-                    {item.failed_count > 0 && (
-                      <span className="home-task-error">{item.failed_count} 项未完成</span>
-                    )}
-                  </div>
-                  {item.author_id && (
-                    <AuthorLink
-                      userID={item.author_id}
-                      name={item.author_name}
-                      accountID={item.account_id}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            <Skeleton active />
           ) : (
-            !query.isError && <div className="home-empty">暂无进行中或待处理任务</div>
+            <List
+              size="small"
+              className="dashboard-task-list"
+              dataSource={snapshot?.task_highlights || []}
+              locale={{
+                emptyText: (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无待处理任务" />
+                ),
+              }}
+              renderItem={(item) => (
+                <List.Item>
+                  <Link to={target(item)} className="dashboard-task">
+                    <div>
+                      <strong>{item.title || '解析作业'}</strong>
+                      <span>{label(item)}</span>
+                    </div>
+                    <Progress
+                      size="small"
+                      percent={
+                        item.item_count
+                          ? Math.round((item.completed_count / item.item_count) * 100)
+                          : 0
+                      }
+                      status={item.failed_count ? 'exception' : 'normal'}
+                      showInfo={false}
+                    />
+                    <small>
+                      {item.completed_count} / {item.item_count}
+                      {item.failed_count ? ' · ' + item.failed_count + ' 项失败' : ''}
+                    </small>
+                  </Link>
+                </List.Item>
+              )}
+            />
           )}
         </section>
       </div>
-      <section className="home-completed" aria-label="最近完成">
-        <div className="home-section-heading">
-          <h2>最近完成</h2>
-          <Link to="/downloads?group=finished">
-            已完成任务 <ArrowRightOutlined />
-          </Link>
-        </div>
-        {query.isPending ? (
-          <Skeleton active />
-        ) : snapshot?.recent_completed?.length ? (
-          <div className="home-completed-list">
-            {snapshot.recent_completed.map((item) => (
-              <div className="home-completed-row" key={item.id}>
-                <DownloadOutlined />
-                <Link to={'/downloads?group=finished&task=' + item.id}>
-                  {item.title || '无标题笔记'}
-                </Link>
-                <AuthorLink
-                  userID={item.author_id}
-                  name={item.author_name}
-                  accountID={item.account_id}
-                />
-                <time>{formatTime(item.updated_at_ms)}</time>
-                <Tooltip title="打开文件夹">
-                  <Button
-                    type="text"
-                    icon={<FolderOpenOutlined />}
-                    aria-label={'打开目录：' + item.title}
-                    loading={open.isPending && open.variables === item.id}
-                    onClick={() => open.mutate(item.id)}
-                  />
-                </Tooltip>
-              </div>
-            ))}
-          </div>
-        ) : (
-          !query.isError && <div className="home-empty">暂无完成记录</div>
-        )}
-      </section>
-      <div className="home-footer">
-        <Link to="/settings?section=cache">
-          缓存与运行指标 <ArrowRightOutlined />
+      <div className="dashboard-sample">
+        {snapshot ? '更新于 ' + formatTime(snapshot.sampled_at_ms) : '正在读取本地数据'}
+        <Link to="/downloads?group=finished">
+          已完成任务 <ArrowRightOutlined />
         </Link>
-        <Link to="/settings">偏好设置</Link>
       </div>
     </div>
   );

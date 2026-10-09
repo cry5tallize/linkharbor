@@ -15,7 +15,7 @@ func linkRef(input string) (string, url.Values, error) {
 		return input, nil, nil
 	}
 	u, e := url.Parse(input)
-	if e != nil || (u.Scheme != "https" && u.Scheme != "http") {
+	if e != nil || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", nil, fmt.Errorf("use a complete xiaohongshu URL or 24-character ID")
 	}
 	host := strings.ToLower(u.Hostname())
@@ -37,6 +37,18 @@ func lastQuery(q url.Values, name string) string {
 	return values[len(values)-1]
 }
 func ParseNoteURL(input string) (NoteRef, error) {
+	if !objectID.MatchString(input) {
+		u, e := url.Parse(input)
+		if e != nil {
+			return NoteRef{}, e
+		}
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) >= 2 && parts[0] == "user" && parts[1] == "profile" {
+			if len(parts) != 4 || !objectID.MatchString(parts[2]) || !objectID.MatchString(parts[3]) {
+				return NoteRef{}, fmt.Errorf("use a note URL, not a user profile")
+			}
+		}
+	}
 	id, q, e := linkRef(input)
 	if e != nil {
 		return NoteRef{}, e
@@ -48,6 +60,16 @@ func ParseNoteURL(input string) (NoteRef, error) {
 	return NoteRef{id, lastQuery(q, "xsec_token"), source}, nil
 }
 func ParseUserURL(input string) (UserRef, error) {
+	if !objectID.MatchString(input) {
+		u, e := url.Parse(input)
+		if e != nil {
+			return UserRef{}, e
+		}
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) != 3 || parts[0] != "user" || parts[1] != "profile" || !objectID.MatchString(parts[2]) {
+			return UserRef{}, fmt.Errorf("use a user profile URL or user ID")
+		}
+	}
 	id, q, e := linkRef(input)
 	if e != nil {
 		return UserRef{}, e

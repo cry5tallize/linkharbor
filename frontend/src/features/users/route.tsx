@@ -9,9 +9,9 @@ import {
   Select,
   Skeleton,
   Tabs,
-  Tooltip,
   Typography,
 } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   UserOutlined,
   DownloadOutlined,

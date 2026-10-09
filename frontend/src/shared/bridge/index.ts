@@ -10,6 +10,9 @@ import * as SearchService from '../../../bindings/github.com/cry5tallize/xhs_spi
 import * as UserService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/userservice';
 import * as CacheService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/cacheservice';
 import * as WorkspaceService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/workspaceservice';
+import * as NoteManagementService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/notemanagementservice';
+import type { ConfiguredEntry } from '../contracts';
+import { reparseFeedback } from '../reparse-feedback-store';
 import type { WorkspaceInput, DownloadCommand } from '../contracts';
 import type { UserInput, UserProfileInput } from '../contracts';
 import type { SearchInput, SearchPageInput, SearchSelection } from '../contracts';
@@ -169,3 +172,44 @@ export const pauseCollection = (id: string) => withSignal(ParsingService.Pause(i
 export const cancelCollection = (id: string) => withSignal(ParsingService.Cancel(id));
 export const resumeCollection = (id: string) => withSignal(ParsingService.Resume(id));
 export const retryCollection = (id: string) => withSignal(ParsingService.RetryFailed(id));
+export const ensureNoteCovers = (ids: string[]) =>
+  withSignal(NoteManagementService.EnsureCovers(ids));
+export const clearNoteCovers = (ids: string[]) =>
+  withSignal(NoteManagementService.ClearCovers(ids));
+export const removeNotes = (ids: string[]) => withSignal(NoteManagementService.Remove(ids));
+export const reparseNotes = async (
+  note_ids: string[],
+  account_id = '',
+  request_id = crypto.randomUUID(),
+) => {
+  try {
+    reparseFeedback.begin(request_id, new Set(note_ids).size);
+  } catch (error) {
+    reparseFeedback.reportError(error instanceof Error ? error.message : '未能创建重解析反馈');
+    throw error;
+  }
+  try {
+    const result = await withSignal(
+      NoteManagementService.Reparse({ note_ids, account_id, request_id }),
+    );
+    reparseFeedback.accepted(
+      request_id,
+      (result.items || []).map((item) => item.job_id).filter(Boolean),
+      (result.items || []).filter((item) => item.error).length,
+    );
+    return result;
+  } catch (error) {
+    reparseFeedback.failed(request_id, error instanceof Error ? error.message : '重解析请求失败');
+    throw error;
+  }
+};
+export const getNoteCoverStats = (signal?: AbortSignal) =>
+  withSignal(NoteManagementService.CoverStats(), signal);
+export const getParseDownloadDefaults = (signal?: AbortSignal) =>
+  withSignal(NoteManagementService.GetDownloadDefaults(), signal);
+export const saveParseDownloadDefaults = (config: DownloadConfig) =>
+  withSignal(NoteManagementService.SaveDownloadDefaults(config));
+export const previewConfiguredPlans = (entries: ConfiguredEntry[], signal?: AbortSignal) =>
+  withSignal(DownloadService.PreviewConfiguredPlans({ entries, request_id: '' }), signal);
+export const createConfiguredTasks = (entries: ConfiguredEntry[], request_id: string) =>
+  withSignal(DownloadService.CreateConfiguredTasks({ entries, request_id }));

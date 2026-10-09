@@ -30,6 +30,9 @@ export type {
     ChangesInput,
     CommandResult,
     Config,
+    ConfiguredEntry,
+    ConfiguredInput,
+    ConfiguredPreview,
     CreateBatch,
     CreateTask,
     DedupConfig,
@@ -42,6 +45,7 @@ export type {
     ListInput,
     LivePair,
     MediaConfig,
+    Metrics,
     Naming,
     OutputConfig,
     Page,
@@ -56,7 +60,9 @@ export type {
     SavePreset,
     SavedPreviewFile,
     Selection,
+    SpeedSample,
     Task,
     TaskPreview,
+    TaskRate,
     VideoSelection
 } from "./models.js";

@@ -319,7 +319,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	if err != nil {
 		return Page{}, err
 	}
-	if len(result.Items) > pageSize {
+	if len(result.Items) > 200 {
 		return Page{}, errors.New("用户列表单页笔记数量超出请求上限")
 	}
 	if result.HasMore && (result.Cursor == "" || v.seen[result.Cursor] || result.Cursor == v.cursor) {

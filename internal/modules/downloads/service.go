@@ -122,6 +122,13 @@ func NewService(parent context.Context, r Repository, e Executor, max int, emit 
 	ctx, cancel := context.WithCancel(parent)
 	s := &Service{repository: r, executor: e, ctx: ctx, cancel: cancel, max: max, active: map[string]*activeTask{}, wake: make(chan struct{}, 1), dispatcher: make(chan struct{})}
 	s.hub = NewHub(ctx, emit)
+	initial, err := r.ActiveDownloadTasks(parent)
+	if err != nil {
+		s.hub.Close()
+		cancel()
+		return nil, err
+	}
+	s.hub.Seed(initial)
 	go s.dispatchLoop()
 	return s, nil
 }
@@ -630,7 +637,8 @@ func (s *Service) Active(ctx context.Context) (ActiveSnapshot, error) {
 		}
 	}
 	s.mu.Unlock()
-	return ActiveSnapshot{run, seq, tasks}, nil
+	metrics := s.hub.Metrics()
+	return ActiveSnapshot{RunID: run, Sequence: seq, Tasks: tasks, Metrics: &metrics}, nil
 }
 func (s *Service) Changes(input ChangesInput) Changes { return s.hub.Since(input) }
 func (s *Service) Close() error {

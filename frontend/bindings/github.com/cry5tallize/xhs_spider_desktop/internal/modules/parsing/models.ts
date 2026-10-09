@@ -76,6 +76,7 @@ export interface ItemPage {
 }
 
 export interface ItemQuery {
+    "usable_only"?: boolean;
     "job_id": string;
     "limit": number;
     "after_ordinal": number;
@@ -145,6 +146,22 @@ export interface Origin {
     "target_id": string;
     "account_id": string;
     "pages": number;
+}
+
+export interface ReparseInput {
+    "request_id": string;
+    "note_ids": string[] | null;
+    "account_id": string;
+}
+
+export interface ReparseOutcome {
+    "note_id": string;
+    "job_id": string;
+    "error": string;
+}
+
+export interface ReparseResult {
+    "items": ReparseOutcome[] | null;
 }
 
 export interface Source {

@@ -51,6 +51,13 @@ func (s *Store) CreateDownloadBatch(ctx context.Context, b downloads.Batch, requ
 		return err
 	}
 	for index, p := range plans {
+		var visible int
+		if err = tx.QueryRowContext(ctx, query("downloads/note_visible"), p.NoteID).Scan(&visible); err != nil {
+			return err
+		}
+		if visible == 0 {
+			return errors.New("笔记已从库删除，请重新解析后下载")
+		}
 		if err = createDownloadTaskTx(ctx, tx, b.TaskIDs[index], b.ID+"/"+p.NoteID, b.ID, p, b.CreatedAtMS); err != nil {
 			return err
 		}

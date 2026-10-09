@@ -22,6 +22,7 @@
 | [12-user-space-and-cache-settings.md](12-user-space-and-cache-settings.md) | 用户发布/收藏、游标分页缓存、统一指标与卡片式设置页 |
 | [13-desktop-ux-reconstruction-plan.md](13-desktop-ux-reconstruction-plan.md) | 全宽TitleBar、统一用户入口、内容布局、首页与设置改版总方案 |
 | [14-desktop-ux-implementation.md](14-desktop-ux-implementation.md) | 本轮UX-00至UX-08实施顺序、文件范围、接口改动与验收 |
+| [15-workspace-notes-parse-review-plan.md](15-workspace-notes-parse-review-plan.md) | 已实施的设计基线：工作空间图表、紧凑笔记库、本地WebP封面与管理、统一解析流程、分页异常与浮层安全区 |
 
 既有算法与接口记录继续保留：[MIGRATION.md](../MIGRATION.md)、[XHSAPI_PLAN.md](../XHSAPI_PLAN.md)、[NOTE_RESPONSE_PLAN.md](../NOTE_RESPONSE_PLAN.md)、[PROGRESS.md](../PROGRESS.md)。新的应用开发进度集中更新到本文档组，不另建重复台账。
 

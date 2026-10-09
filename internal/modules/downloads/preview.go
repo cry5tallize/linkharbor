@@ -32,7 +32,7 @@ type PlanPreview struct {
 }
 
 func hasCustomSelection(c Config) bool {
-	return c.Selection.Video.Mode == VideoCustom || c.Selection.Images.Mode == ImageCustom || (c.Selection.Motion != nil && c.Selection.Motion.Mode == VideoCustom)
+	return len(c.Selection.Images.ExcludedIndices) > 0 || c.Selection.Video.Mode == VideoCustom || c.Selection.Images.Mode == ImageCustom || (c.Selection.Motion != nil && c.Selection.Motion.Mode == VideoCustom)
 }
 func (s *Service) PreviewPlans(ctx context.Context, input BatchPlanInput) ([]PlanPreview, error) {
 	if len(input.SnapshotIDs) == 0 || len(input.SnapshotIDs) > 200 {

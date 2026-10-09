@@ -66,7 +66,7 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 	}
 	if _, err = tx.ExecContext(ctx, query("notes/upsert_note"), projection.ID, nullString(projection.AuthorID), projection.Kind, projection.RawKind, projection.Title, projection.Description,
 		projection.HasLivePhoto, projection.ImageCount, projection.VideoStreamCount, projection.MotionStreamCount, projection.CoverURL, projection.PublishedAtMS, projection.ModifiedAtMS,
-		at, d.Snapshot.ID, at, at); err != nil {
+		at, d.Snapshot.ID, at, at, p.StartedAtMS); err != nil {
 		return err
 	}
 	var version any
@@ -79,6 +79,10 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 	}
 	if _, err = tx.ExecContext(ctx, query("notes/create_snapshot"), d.Snapshot.ID, d.Snapshot.NoteID, d.Snapshot.ParserVersion, nullString(d.Snapshot.AccountID), version,
 		string(pretty), string(raw), d.Snapshot.RawSHA256, string(warnings), at); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, query("notes/cover_refresh"), d.Note.ID)
+	if err != nil {
 		return err
 	}
 	return nil

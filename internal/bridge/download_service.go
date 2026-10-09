@@ -66,6 +66,16 @@ func (s *DownloadService) GetCandidates(ctx context.Context, id string) (downloa
 func (s *DownloadService) CreateTasks(ctx context.Context, i downloads.CreateBatch) (downloads.Batch, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Batch, error) { return d.CreateTasks(ctx, i) })
 }
+func (s *DownloadService) PreviewConfiguredPlans(ctx context.Context, i downloads.ConfiguredInput) ([]downloads.ConfiguredPreview, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.ConfiguredPreview, error) {
+		return d.PreviewConfiguredPlans(ctx, i)
+	})
+}
+func (s *DownloadService) CreateConfiguredTasks(ctx context.Context, i downloads.ConfiguredInput) (downloads.Batch, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Batch, error) {
+		return d.CreateConfiguredTasks(ctx, i)
+	})
+}
 func (s *DownloadService) BuildPlans(ctx context.Context, i downloads.BatchPlanInput) ([]downloads.Plan, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.Plan, error) { return d.BuildPlans(ctx, i) })
 }

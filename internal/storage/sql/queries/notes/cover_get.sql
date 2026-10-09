@@ -1,0 +1,1 @@
+SELECT c.note_id,c.snapshot_id,c.generation,c.state,c.suppressed,c.bytes,c.cached_at_ms,c.error,c.cached_snapshot_id FROM note_cover_cache c JOIN notes n ON n.note_id=c.note_id WHERE c.note_id=? AND n.library_deleted_at_ms IS NULL;

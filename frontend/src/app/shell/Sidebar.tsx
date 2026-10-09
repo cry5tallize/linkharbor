@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { Tooltip } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   AppstoreOutlined,
   LinkOutlined,

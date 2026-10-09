@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as covers$0 from "../covers/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as downloads$0 from "../downloads/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,6 +20,15 @@ export interface Counts {
     "download_attention": number;
     "download_today_succeeded": number;
     "parse_active": number;
+}
+
+export interface DayCounts {
+    "start_ms": number;
+    "end_ms": number;
+    "succeeded": number;
+    "partial": number;
+    "failed": number;
+    "canceled": number;
 }
 
 export interface Highlight {
@@ -50,6 +62,7 @@ export enum HighlightKind {
 };
 
 export interface Input {
+    "day_boundaries"?: number[] | null;
     "day_start_ms": number;
     "day_end_ms": number;
 }
@@ -59,7 +72,8 @@ export interface Snapshot {
     "day_start_ms": number;
     "day_end_ms": number;
     "counts": Counts;
-    "recent_notes": notes$0.Summary[] | null;
     "task_highlights": Highlight[] | null;
-    "recent_completed": Highlight[] | null;
+    "trend"?: DayCounts[] | null;
+    "composition"?: notes$0.Facets | null;
+    "covers"?: covers$0.Stats | null;
 }

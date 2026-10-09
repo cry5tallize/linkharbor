@@ -13,6 +13,7 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "downloads:changed": downloads$0.EventBatch;
+            "notes:changed": string;
         }
     }
 }

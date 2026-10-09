@@ -1,16 +1,6 @@
 import { useState } from 'react';
-import {
-  Alert,
-  App,
-  Button,
-  Dropdown,
-  Form,
-  Input,
-  Popover,
-  Switch,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { Alert, App, Button, Dropdown, Form, Input, Popover, Switch, Typography } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   PlusOutlined,
   ReloadOutlined,

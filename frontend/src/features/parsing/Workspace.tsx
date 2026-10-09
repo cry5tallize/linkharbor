@@ -1,50 +1,62 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   App,
   Button,
+  Card,
   Checkbox,
   Collapse,
-  Drawer,
+  Empty,
+  List,
+  Select,
   Skeleton,
   Space,
+  Tabs,
   Tag,
-  Tooltip,
 } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
-  ArrowRightOutlined,
+  DownloadOutlined,
+  LeftOutlined,
+  RightOutlined,
   PauseOutlined,
   CaretRightOutlined,
   ReloadOutlined,
   StopOutlined,
-  EditOutlined,
-  LinkOutlined,
-  DownloadOutlined,
-  LeftOutlined,
-  RightOutlined,
+  SettingOutlined,
+  HistoryOutlined,
+  SaveOutlined,
 } from '@ant-design/icons';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import {
-  AccountStatus,
   CollectionMode,
   CollectionState,
   CollectionItemState,
-  SourceState,
   type CollectionItem,
   type CollectionJob,
+  type DownloadConfig,
+  type ConfiguredEntry,
 } from '@/shared/contracts';
-import { WorkspaceEmpty } from '@/shared/components/Workspace';
 import { NoteCover } from '@/shared/components/NoteCover';
-import { UserAvatar } from '@/shared/components/UserAvatar';
 import { AuthorLink } from '@/shared/components/AuthorLink';
+import { AppModal } from '@/shared/components/AppModal';
 import { confirmWithWindowGuard } from '@/shared/overlay-state';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
-import { DownloadPanel } from '@/features/downloads/DownloadPanel';
-import { listParseJobs } from '@/features/notes/api';
-import { parseStates, isActiveParse, formatTime } from '@/features/notes/labels';
+import {
+  getParseDownloadDefaults,
+  saveParseDownloadDefaults,
+  listDownloadPresets,
+  previewConfiguredPlans,
+  createConfiguredTasks,
+  ensureNoteCovers,
+} from '@/shared/bridge';
+import { NoteContent } from '@/features/notes/NoteContent';
+import { NoteConfigModal } from '@/features/downloads/NoteConfigEditor';
+import { applyConfigPatch, configPatch, type ConfigPatch } from '@/features/downloads/config-patch';
+import { initialDownloadConfig, changeVideo, codecLabel } from '@/features/downloads/selection';
+import { formatBytes, formatTime } from '@/features/notes/labels';
 import { InputComposer } from './InputComposer';
-import { NotePreview } from './NotePreview';
 import {
   getCollectionDefaults,
   listAccounts,
@@ -59,57 +71,414 @@ import {
 } from './api';
 import { collectionActive, collectionStates, collectionItemLabels } from './labels';
 
+type Draft = { selected: Set<string> | null; patches: Map<string, ConfigPatch> };
+const drafts = new Map<string, Draft>();
+const emptyItems: CollectionItem[] = [];
 const usable = (item: CollectionItem) =>
   !!item.snapshot_id &&
   [CollectionItemState.Complete, CollectionItemState.Incomplete].includes(item.state);
-const workspaceSelections = new Map<string, Set<string>>();
+
 export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string }) {
-  const { message, modal } = App.useApp();
-  const client = useQueryClient();
-  const navigate = useNavigate();
   const { params, update } = usePageFilters();
-  const jobID = params.get('job') || initialJobID;
-  const [chosenMode, setChosenMode] = useState<CollectionMode>();
-  const [editing, setEditing] = useState(false);
-  const [recentOpen, setRecentOpen] = useState(false);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const accounts = useQuery({
+    queryKey: ['accounts'],
+    queryFn: ({ signal }) => listAccounts(signal),
+  });
   const config = useQuery({
     queryKey: ['collection-defaults'],
     queryFn: ({ signal }) => getCollectionDefaults(signal),
     staleTime: Infinity,
   });
-  const accounts = useQuery({
-    queryKey: ['accounts'],
-    queryFn: ({ signal }) => listAccounts(signal),
+  const defaults = useQuery({
+    queryKey: ['parse-download-defaults'],
+    queryFn: ({ signal }) => getParseDownloadDefaults(signal),
+    staleTime: 30000,
   });
+  const history = useQuery({
+    queryKey: ['collections'],
+    queryFn: ({ signal }) => listCollections(signal),
+    enabled: historyOpen,
+    staleTime: 10000,
+  });
+  const jobID = params.get('job') || initialJobID;
   const job = useQuery({
     queryKey: ['collection', jobID],
     enabled: !!jobID,
     queryFn: ({ signal }) => getCollection(jobID, signal),
-    staleTime: 0,
-    refetchInterval: (q) => (q.state.data && collectionActive(q.state.data.state) ? 1000 : false),
+    refetchInterval: (q) => (q.state.data && collectionActive(q.state.data.state) ? 1500 : false),
   });
-  const active = !!job.data && collectionActive(job.data.state);
+  const onCreated = (next: CollectionJob) => {
+    client.setQueryData(['collection', next.id], next);
+    void client.invalidateQueries({ queryKey: ['workspace'] });
+    if (initialJobID) void navigate('/parse?job=' + next.id);
+    else update({ job: next.id, mode: undefined });
+  };
+  return (
+    <div className="page workspace-page parse-workspace parse-workbench">
+      {accounts.isError && (
+        <Alert
+          type="error"
+          title="账号加载失败"
+          action={<Button onClick={() => void accounts.refetch()}>重试</Button>}
+        />
+      )}
+      <div className="parse-top-tools">
+        {config.isSuccess ? (
+          <InputComposer
+            defaults={config.data}
+            accounts={accounts.data || []}
+            onCreated={onCreated}
+          />
+        ) : config.isError ? (
+          <Alert
+            type="error"
+            title="解析选项加载失败"
+            action={<Button onClick={() => void config.refetch()}>重试</Button>}
+          />
+        ) : (
+          <Skeleton active />
+        )}
+        {defaults.isSuccess ? (
+          <DefaultConfigCard defaults={defaults.data}>
+            {(value) => (
+              <Results key={jobID || 'empty'} jobID={jobID} job={job.data} config={value} />
+            )}
+          </DefaultConfigCard>
+        ) : defaults.isError ? (
+          <Alert
+            type="error"
+            title="下载默认配置加载失败"
+            action={<Button onClick={() => void defaults.refetch()}>重试</Button>}
+          />
+        ) : (
+          <Skeleton active />
+        )}
+      </div>
+      {job.isError && (
+        <Alert
+          type="error"
+          title="解析记录加载失败"
+          description={job.error.message}
+          action={<Button onClick={() => void job.refetch()}>重试</Button>}
+        />
+      )}
+      <Tooltip title="解析任务">
+        <Button
+          className="parse-history-button"
+          icon={<HistoryOutlined />}
+          aria-label="解析任务"
+          onClick={() => setHistoryOpen(true)}
+        />
+      </Tooltip>
+      <AppModal
+        title="解析任务"
+        open={historyOpen}
+        onCancel={() => setHistoryOpen(false)}
+        footer={null}
+        width={720}
+      >
+        <List
+          loading={history.isPending}
+          dataSource={(history.data || []).filter((j) => j.state !== CollectionState.Succeeded)}
+          locale={{ emptyText: '暂无待处理解析任务' }}
+          renderItem={(item) => (
+            <List.Item
+              actions={[
+                <Button
+                  type="link"
+                  key="open"
+                  onClick={() => {
+                    setHistoryOpen(false);
+                    onCreated(item);
+                  }}
+                >
+                  查看
+                </Button>,
+              ]}
+            >
+              <List.Item.Meta
+                title={
+                  (item.mode === CollectionMode.ModeUsers ? '用户来源' : '笔记解析') +
+                  ' · ' +
+                  item.completed +
+                  ' 条已完成'
+                }
+                description={formatTime(item.created_at_ms)}
+              />
+              <Tag>{collectionStates[item.state].label}</Tag>
+            </List.Item>
+          )}
+        />
+        {history.isError && (
+          <Alert
+            type="error"
+            title={history.error.message}
+            action={<Button onClick={() => void history.refetch()}>重试</Button>}
+          />
+        )}
+      </AppModal>
+    </div>
+  );
+}
+
+function DefaultConfigCard({
+  defaults,
+  children,
+}: {
+  defaults: DownloadConfig;
+  children: (value: DownloadConfig) => React.ReactNode;
+}) {
+  const { message } = App.useApp();
+  const [value, setValue] = useState(() => initialDownloadConfig(defaults, defaults));
+  const [open, setOpen] = useState(false);
+  const presets = useQuery({
+    queryKey: ['download-presets'],
+    queryFn: ({ signal }) => listDownloadPresets(signal),
+    staleTime: 30000,
+  });
+  const save = useMutation({
+    mutationFn: () => saveParseDownloadDefaults(value),
+    onSuccess: () => void message.success('已设为解析默认'),
+    onError: (e: Error) => void message.error(e.message),
+  });
+  return (
+    <>
+      <Card
+        size="small"
+        className="parse-default-card"
+        title="默认下载配置"
+        extra={
+          <Space size={0}>
+            <Tooltip title="设为解析默认">
+              <Button
+                type="text"
+                icon={<SaveOutlined />}
+                aria-label="设为解析默认"
+                loading={save.isPending}
+                onClick={() => save.mutate()}
+              />
+            </Tooltip>
+            <Tooltip title="编辑默认配置">
+              <Button
+                type="text"
+                icon={<SettingOutlined />}
+                aria-label="编辑默认配置"
+                onClick={() => setOpen(true)}
+              />
+            </Tooltip>
+          </Space>
+        }
+      >
+        <div className="default-config-summary">
+          <Checkbox
+            checked={value.media.video}
+            onChange={(e) =>
+              setValue({ ...value, media: { ...value.media, video: e.target.checked } })
+            }
+          >
+            视频
+          </Checkbox>
+          <Checkbox
+            checked={value.media.images}
+            onChange={(e) =>
+              setValue({ ...value, media: { ...value.media, images: e.target.checked } })
+            }
+          >
+            普通图片
+          </Checkbox>
+        </div>
+        <Space.Compact block>
+          <Select
+            aria-label="默认视频编码"
+            value={value.selection.video.codec_groups?.[0] || ''}
+            onChange={(codec) =>
+              setValue(
+                changeVideo(value, { codec_groups: codec ? [codec] : [], candidate_ids: [] }),
+              )
+            }
+            options={[
+              { value: '', label: '自动编码' },
+              ...['h264', 'h265', 'av1', 'vp9'].map((codec) => ({
+                value: codec,
+                label: codecLabel(codec),
+              })),
+            ]}
+          />
+          <Select
+            aria-label="默认视频清晰度"
+            value={value.selection.video.max_short_edge || 0}
+            onChange={(max_short_edge) =>
+              setValue(changeVideo(value, { width: 0, height: 0, max_short_edge }))
+            }
+            options={[
+              { value: 0, label: '最佳清晰度' },
+              ...[2160, 1080, 720, 480].map((edge) => ({ value: edge, label: edge + 'p以内' })),
+            ]}
+          />
+        </Space.Compact>
+        <Select
+          aria-label="下载预设"
+          placeholder="使用预设"
+          allowClear
+          options={(presets.data || []).map((p) => ({ value: p.id, label: p.name }))}
+          onChange={(id) => {
+            const p = presets.data?.find((v) => v.id === id);
+            if (p) {
+              const next = initialDownloadConfig(defaults, p.config);
+              if (!next.output.directory) next.output.directory = defaults.output.directory;
+              setValue(next);
+            }
+          }}
+        />
+        <TypographyPath path={value.output.directory} />
+        {open && (
+          <NoteConfigModal
+            open
+            value={value}
+            defaults={defaults}
+            title="默认下载配置"
+            onClose={() => setOpen(false)}
+            onApply={(next) => setValue(next || defaults)}
+          />
+        )}
+      </Card>
+      {children(value)}
+    </>
+  );
+}
+function TypographyPath({ path }: { path: string }) {
+  return (
+    <span className="default-output-path" title={path}>
+      {path}
+    </span>
+  );
+}
+
+function Results({
+  jobID,
+  job,
+  config,
+}: {
+  jobID: string;
+  job?: CollectionJob;
+  config: DownloadConfig;
+}) {
+  const { message, modal } = App.useApp();
+  const client = useQueryClient();
+  const saved = drafts.get(jobID);
+  const [selection, setSelection] = useState<Set<string> | null>(saved?.selected || null);
+  const [patches, setPatches] = useState(saved?.patches || new Map<string, ConfigPatch>());
+  const [filter, setFilter] = useState<'all' | 'success' | 'failed'>('all');
+  const [page, setPage] = useState(1);
+  const [focus, setFocus] = useState<{ item: CollectionItem; mode: 'detail' | 'config' }>();
+  const [submitted, setSubmitted] = useState('');
+  const [batchID, setBatchID] = useState('');
+  const request = useRef({ key: '', id: '' });
+  const active = !!job && collectionActive(job.state);
+  const sources = useQuery({
+    queryKey: ['collection-sources', jobID, job?.revision],
+    enabled:
+      !!jobID &&
+      !!job &&
+      !active &&
+      [CollectionState.Failed, CollectionState.Partial, CollectionState.Limited].includes(
+        job.state,
+      ),
+    queryFn: ({ signal }) => getCollectionSources(jobID, signal),
+    staleTime: 30000,
+  });
+  const sourceFailures = (sources.data || []).filter((source) => source.failure);
+  const items = useInfiniteQuery({
+    queryKey: ['collection-items', jobID, filter],
+    enabled: !!jobID,
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      getCollectionItems(
+        {
+          job_id: jobID,
+          limit: 50,
+          after_ordinal: pageParam,
+          state:
+            filter === 'failed' ? CollectionItemState.ItemFailed : CollectionItemState.ItemUnknown,
+          usable_only: filter === 'success',
+        },
+        signal,
+      ),
+    getNextPageParam: (p) => (p.has_more ? p.next_ordinal : undefined),
+    staleTime: 30000,
+  });
   useEffect(() => {
-    if (job.data?.completed) {
+    if (job?.revision) {
+      void client.invalidateQueries({ queryKey: ['collection-items', jobID] });
       void client.invalidateQueries({ queryKey: ['notes'] });
       void client.invalidateQueries({ queryKey: ['workspace'] });
     }
-  }, [client, job.data?.completed]);
-  const mode =
-    chosenMode ||
-    job.data?.mode ||
-    (params.get('mode') === 'users' ? CollectionMode.ModeUsers : CollectionMode.ModeNotes);
-  const recent = useQuery({
-    queryKey: ['collections'],
-    queryFn: ({ signal }) => listCollections(signal),
-    staleTime: 10000,
+  }, [client, jobID, job?.revision]);
+  useEffect(() => {
+    drafts.set(jobID, { selected: selection, patches });
+    if (drafts.size > 16) drafts.delete(drafts.keys().next().value!);
+  }, [jobID, selection, patches]);
+  const pages = items.data?.pages || [];
+  const current = Math.min(page, Math.max(1, pages.length));
+  const rows = pages[current - 1]?.items || emptyItems;
+  const allScopes = client.getQueriesData<NonNullable<typeof items.data>>({
+    queryKey: ['collection-items', jobID],
   });
-  const legacy = useQuery({
-    queryKey: ['parse-jobs'],
-    queryFn: ({ signal }) => listParseJobs(signal),
-    staleTime: 10000,
-    refetchInterval: (q) =>
-      q.state.data?.some((item) => isActiveParse(item.state)) ? 2000 : false,
+  const loaded = [
+    ...new Map(
+      allScopes
+        .flatMap(([, data]) => data?.pages.flatMap((p) => p.items || []) || [])
+        .filter(usable)
+        .map((i) => [i.snapshot_id, i]),
+    ).values(),
+  ];
+  const selected =
+    selection || new Set((pages[0]?.items || []).filter(usable).map((i) => i.snapshot_id));
+  const targets = loaded.filter((i) => selected.has(i.snapshot_id));
+  const entries: ConfiguredEntry[] = targets.map((i) => ({
+    snapshot_id: i.snapshot_id,
+    config: applyConfigPatch(config, patches.get(i.snapshot_id)),
+  }));
+  const liveKey = JSON.stringify(entries);
+  const [settled, setSettled] = useState(liveKey);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(liveKey), 250);
+    return () => clearTimeout(timer);
+  }, [liveKey]);
+  const preview = useQuery({
+    queryKey: ['configured-preview', settled],
+    enabled: entries.length > 0,
+    queryFn: ({ signal }) =>
+      previewConfiguredPlans(JSON.parse(settled) as ConfiguredEntry[], signal),
+    staleTime: Infinity,
+    gcTime: 60000,
+    retry: false,
+  });
+  const ready =
+    settled === liveKey && preview.isSuccess && !preview.isFetching && entries.length > 0;
+  const problems = ready ? (preview.data || []).filter((p) => p.error) : [];
+  const create = useMutation({
+    mutationFn: () => {
+      setSelection(new Set(selected));
+      const frozen = entries.map((entry) => ({
+        ...entry,
+        expected_plan_hash:
+          preview.data?.find((p) => p.snapshot_id === entry.snapshot_id)?.hash || '',
+      }));
+      if (request.current.key !== liveKey)
+        request.current = { key: liveKey, id: crypto.randomUUID() };
+      return createConfiguredTasks(frozen, request.current.id);
+    },
+    onSuccess: (batch) => {
+      setSubmitted(liveKey);
+      setBatchID(batch.id);
+      void client.invalidateQueries({ queryKey: ['downloads'] });
+      void message.success('已加入下载队列');
+    },
+    onError: (e: Error) => void message.error(e.message),
   });
   const action = useMutation({
     mutationFn: (kind: 'pause' | 'resume' | 'retry' | 'cancel') =>
@@ -119,676 +488,364 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
         retry: retryCollection,
         cancel: cancelCollection,
       })[kind](jobID),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['collection', jobID] });
-      void client.invalidateQueries({ queryKey: ['collections'] });
-    },
-    onError: (error: Error) => {
-      void message.error(error.message);
-    },
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['collection', jobID] }),
+    onError: (e: Error) => void message.error(e.message),
   });
-  const onCreated = (next: CollectionJob) => {
-    void client.invalidateQueries({ queryKey: ['workspace'] });
-    client.setQueryData(['collection', next.id], next);
-    setChosenMode(next.mode);
-    setEditing(false);
-    setRecentOpen(false);
-    if (initialJobID) void navigate('/parse?job=' + next.id);
-    else update({ job: next.id, mode: undefined });
-  };
-  const visibleRecent = recentOpen ? recent.data || [] : (recent.data || []).slice(0, 4);
-  const focusedLegacy = legacy.data?.find((item) => item.id === params.get('legacy'));
-  return (
-    <div className="page workspace-page calm-page parse-workspace">
-      {jobID && (
-        <div className="content-toolbar parse-content-toolbar">
-          <div className="content-toolbar-actions">
-            {jobID && (
-              <Button
-                type="text"
-                icon={<EditOutlined />}
-                onClick={() => setEditing((value) => !value)}
-              >
-                {editing ? '收起输入' : '编辑输入'}
-              </Button>
-            )}
-            <Button
-              type="text"
-              icon={<LinkOutlined />}
-              onClick={() => {
-                if (initialJobID) void navigate('/parse');
-                else update({ job: undefined });
-                setEditing(false);
-              }}
-            >
-              新解析
-            </Button>
-          </div>
-        </div>
-      )}
-      {accounts.isError && (
-        <Alert
-          type="error"
-          title="账号加载失败"
-          description={accounts.error.message}
-          action={<Button onClick={() => void accounts.refetch()}>重试</Button>}
-        />
-      )}
-      {focusedLegacy && (
-        <Alert
-          className="workspace-alert"
-          type={focusedLegacy.failure ? 'warning' : 'info'}
-          title={'单条解析 · ' + parseStates[focusedLegacy.state].label}
-          description={focusedLegacy.failure?.message || focusedLegacy.note_id}
-          action={
-            focusedLegacy.snapshot_id ? (
-              <Button
-                onClick={() =>
-                  void navigate(
-                    '/notes/' + focusedLegacy.note_id + '?snapshot=' + focusedLegacy.snapshot_id,
-                  )
-                }
-              >
-                查看笔记
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
-      {!accounts.isPending &&
-        !accounts.isError &&
-        !accounts.data?.some(
-          (account) =>
-            account.enabled &&
-            account.has_cookie &&
-            ![
-              AccountStatus.Expired,
-              AccountStatus.Restricted,
-              AccountStatus.Disabled,
-              AccountStatus.Error,
-            ].includes(account.status),
-        ) && (
-          <Alert
-            className="workspace-alert"
-            type="info"
-            title="需要一个可用的解析账号"
-            action={<Button onClick={() => void navigate('/accounts')}>添加或校验账号</Button>}
-          />
-        )}
-      <div hidden={!!jobID && !editing}>
-        {config.isPending ? (
-          <Skeleton active paragraph={{ rows: 4 }} />
-        ) : config.isError ? (
-          <Alert
-            type="error"
-            title="解析选项加载失败"
-            description={config.error.message}
-            action={<Button onClick={() => void config.refetch()}>重试</Button>}
-          />
-        ) : (
-          <InputComposer
-            mode={mode}
-            onMode={setChosenMode}
-            defaults={config.data}
-            accounts={accounts.data || []}
-            onCreated={onCreated}
-          />
-        )}
-      </div>
-      {jobID && (
-        <>
-          <div className="parse-job-toolbar">
-            <div>
-              <Tag color={job.data ? collectionStates[job.data.state].color : undefined}>
-                {job.data ? collectionStates[job.data.state].label : '读取结果'}
-              </Tag>
-              <span>
-                {job.data?.mode === CollectionMode.ModeUsers ? '用户主页' : '笔记链接'}
-                {job.data && ' · ' + job.data.source_count + ' 个来源'}
-              </span>
-              {job.data && (
-                <small>
-                  {job.data.completed} 条已完成
-                  {job.data.failed_items > 0 && ' · ' + job.data.failed_items + ' 条失败'}
-                  {active && ' · 已发现 ' + job.data.discovered + ' 条'}
-                </small>
-              )}
-            </div>
-            <Space size={8}>
-              {active && (
-                <Button
-                  size="small"
-                  icon={<PauseOutlined />}
-                  disabled={action.isPending}
-                  onClick={() => action.mutate('pause')}
-                >
-                  暂停
-                </Button>
-              )}
-              {job.data &&
-                [CollectionState.Paused, CollectionState.Interrupted].includes(job.data.state) && (
-                  <Button
-                    size="small"
-                    icon={<CaretRightOutlined />}
-                    disabled={action.isPending}
-                    onClick={() => action.mutate('resume')}
-                  >
-                    继续解析
-                  </Button>
-                )}
-              {job.data &&
-                [CollectionState.Failed, CollectionState.Partial].includes(job.data.state) && (
-                  <Button
-                    size="small"
-                    icon={<ReloadOutlined />}
-                    disabled={action.isPending}
-                    onClick={() => action.mutate('retry')}
-                  >
-                    重试失败项
-                  </Button>
-                )}
-              {job.data &&
-                [
-                  CollectionState.Queued,
-                  CollectionState.Running,
-                  CollectionState.Paused,
-                  CollectionState.Interrupted,
-                ].includes(job.data.state) && (
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<StopOutlined />}
-                    disabled={action.isPending}
-                    onClick={() =>
-                      confirmWithWindowGuard(modal, {
-                        title: '取消本次解析？',
-                        content: '已解析的笔记会保留。',
-                        okText: '取消解析',
-                        cancelText: '继续解析',
-                        onOk: () => action.mutateAsync('cancel'),
-                      })
-                    }
-                  >
-                    取消
-                  </Button>
-                )}
-            </Space>
-          </div>
-          {job.isError ? (
-            <Alert
-              type="error"
-              title="解析记录加载失败"
-              description={job.error.message}
-              action={<Button onClick={() => void job.refetch()}>重试</Button>}
-            />
-          ) : (
-            <WorkspaceResults
-              key={jobID}
-              jobID={jobID}
-              job={job.data}
-              active={active}
-              revision={job.data?.revision}
-            />
-          )}
-        </>
-      )}
-      {(!!recent.data?.length || !!legacy.data?.length) && (
-        <section className="parse-recent">
-          <div className="parse-recent-heading">
-            <h2>最近解析</h2>
-            <Button type="text" size="small" onClick={() => setRecentOpen((value) => !value)}>
-              {recentOpen ? '收起' : '查看全部'}
-            </Button>
-          </div>
-          <div className="parse-recent-list">
-            {visibleRecent.map((item) => (
-              <button
-                type="button"
-                className={item.id === jobID ? 'parse-recent-row is-current' : 'parse-recent-row'}
-                key={item.id}
-                onClick={() => {
-                  setEditing(false);
-                  if (initialJobID) void navigate('/parse?job=' + item.id);
-                  else update({ job: item.id });
-                }}
-              >
-                <span>
-                  {item.mode === CollectionMode.ModeUsers
-                    ? '用户主页'
-                    : item.source_count > 1
-                      ? '多条笔记'
-                      : '单条笔记'}{' '}
-                  · {item.completed} 条已解析
-                </span>
-                <small>{formatTime(item.created_at_ms)}</small>
-                <span>{collectionStates[item.state].label}</span>
-                <ArrowRightOutlined />
-              </button>
-            ))}
-            {(recentOpen ? legacy.data || [] : (legacy.data || []).slice(0, 2)).map((item) => (
-              <button
-                type="button"
-                className="parse-recent-row"
-                key={item.id}
-                disabled={!item.snapshot_id}
-                onClick={() =>
-                  void navigate('/notes/' + item.note_id + '?snapshot=' + item.snapshot_id)
-                }
-              >
-                <span>旧版单条记录 · {item.note_id}</span>
-                <small>{formatTime(item.created_at_ms)}</small>
-                <span>{parseStates[item.state].label}</span>
-                <ArrowRightOutlined />
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-function WorkspaceResults({
-  jobID,
-  job,
-  active,
-  revision,
-}: {
-  jobID: string;
-  job?: CollectionJob;
-  active: boolean;
-  revision?: number;
-}) {
-  const client = useQueryClient();
-  const [focusedID, setFocusedID] = useState('');
-  const [selection, setSelection] = useState(
-    () => workspaceSelections.get(jobID) || new Set<string>(),
-  );
-  const [downloadIDs, setDownloadIDs] = useState<string[]>([]);
-  const [downloadOpen, setDownloadOpen] = useState(false);
-  useEffect(() => {
-    workspaceSelections.set(jobID, selection);
-    if (workspaceSelections.size > 16)
-      workspaceSelections.delete(workspaceSelections.keys().next().value!);
-  }, [jobID, selection]);
-  const [filter, setFilter] = useState<'all' | 'success' | 'failed'>('all');
-  const items = useInfiniteQuery({
-    queryKey: ['collection-items', jobID],
-    initialPageParam: {
-      job_id: jobID,
-      limit: 50,
-      after_ordinal: 0,
-      state: CollectionItemState.ItemUnknown,
-    },
-    queryFn: ({ pageParam, signal }) => getCollectionItems(pageParam, signal),
-    staleTime: 0,
-    getNextPageParam: (page) =>
-      page.has_more
-        ? {
-            job_id: jobID,
-            limit: 50,
-            after_ordinal: page.next_ordinal,
-            state: CollectionItemState.ItemUnknown,
-          }
-        : undefined,
-  });
-  useEffect(() => {
-    void client.invalidateQueries({ queryKey: ['collection-items', jobID] });
-    if (revision !== undefined && !active) void client.invalidateQueries({ queryKey: ['notes'] });
-  }, [client, jobID, revision, active]);
-  const sources = useQuery({
-    queryKey: ['collection-sources', jobID],
-    enabled: !!job && !active,
-    queryFn: ({ signal }) => getCollectionSources(jobID, signal),
-    staleTime: 0,
-  });
-  const rows = items.data?.pages.flatMap((page) => page.items || []) || [];
-  const successful = rows.filter(usable);
-  const filtered = rows.filter((item) =>
-    filter === 'success'
-      ? usable(item)
-      : filter === 'failed'
-        ? item.state === CollectionItemState.ItemFailed
-        : true,
-  );
-  const selected = successful.filter((item) => selection.has(item.snapshot_id));
-  const autoSingle = rows.length === 1 && successful.length === 1 && !items.hasNextPage && !active;
-  const focus = successful.find((item) => item.snapshot_id === focusedID);
-  const targets = autoSingle
-    ? [successful[0]]
-    : successful.filter((item) => downloadIDs.includes(item.snapshot_id));
-  const openDownload = (ids: string[]) => {
-    setDownloadIDs(ids);
-    setDownloadOpen(true);
-  };
-  const hint = {
-    images: targets.some(
-      (item) => item.image_count > item.live_photo_count && item.raw_kind !== 'video',
-    ),
-    videos: targets.some((item) => item.video_stream_count > 0),
-    covers: targets.some((item) => item.image_count > 0 && item.raw_kind === 'video'),
-    live: targets.some((item) => item.has_live_photo),
-  };
-  const failures =
-    sources.data?.filter((source) => source.state === SourceState.SourceFailed || source.failure) ||
-    [];
-  const choose = (item: CollectionItem, checked: boolean) =>
-    setSelection((current) => {
-      const next = new Set(current);
-      if (checked && next.size < 200) next.add(item.snapshot_id);
-      if (!checked) next.delete(item.snapshot_id);
+  function choose(id: string, checked: boolean) {
+    setSelection((old) => {
+      const next = new Set(old || selected);
+      if (checked && next.size < 200) next.add(id);
+      else if (!checked) next.delete(id);
       return next;
     });
-  const chooseAll = (checked: boolean) =>
-    setSelection((current) => {
-      const next = new Set(current);
-      for (const item of filtered.filter(usable)) {
-        if (checked && next.size < 200) next.add(item.snapshot_id);
-        if (!checked) next.delete(item.snapshot_id);
-      }
-      return next;
-    });
+  }
+  const all =
+    rows.filter(usable).length > 0 && rows.filter(usable).every((i) => selected.has(i.snapshot_id));
+  async function nextPage() {
+    if (current < pages.length) setPage(current + 1);
+    else {
+      const result = await items.fetchNextPage();
+      if (!result.isError) setPage(current + 1);
+    }
+  }
+  useEffect(() => {
+    const ids = rows.filter(usable).map((i) => i.note_id);
+    if (ids.length) void ensureNoteCovers(ids).catch(() => undefined);
+  }, [rows]);
+  const finalConfig = focus
+    ? applyConfigPatch(config, patches.get(focus.item.snapshot_id))
+    : config;
   return (
-    <section className="parse-result-section">
-      {job?.mode === CollectionMode.ModeUsers && !!sources.data?.length && (
-        <div className="parse-source-users">
-          {sources.data.map((source) => (
-            <AuthorLink
-              key={source.id}
-              userID={source.target_id}
-              name={source.user_name || source.target_id}
-              accountID={source.account_id}
-            />
-          ))}
-        </div>
-      )}
-      {job?.limit_reason && (
-        <Alert
-          className="workspace-alert"
-          type="info"
-          title="达到本次解析范围"
-          description={job.limit_reason}
-        />
-      )}
-      {job?.failure && (
-        <Alert className="workspace-alert" type="warning" title={job.failure.message} />
-      )}
-      {failures.length > 0 && (
-        <Collapse
-          className="workspace-alert"
+    <section className="parse-results-workbench">
+      <div className="parse-result-toolbar">
+        <Tabs
+          activeKey={filter}
+          onChange={(key) => {
+            setSelection(new Set(selected));
+            setFilter(key as typeof filter);
+            setPage(1);
+          }}
           items={[
-            {
-              key: 'sources',
-              label: failures.length + ' 个来源未能完成',
-              children: failures.map((source) => (
-                <p key={source.id}>
-                  输入 {source.index} ·{' '}
-                  {source.failure?.message || source.limit_reason || '来源解析失败'}
-                </p>
-              )),
-            },
+            { key: 'all', label: '全部' },
+            { key: 'success', label: '可下载' },
+            { key: 'failed', label: '失败' },
           ]}
         />
-      )}
-      {rows.length > 1 && (
-        <div className="parse-results-heading">
-          <div className="parse-result-filters">
-            {[
-              { value: 'all', label: '全部结果' },
-              { value: 'success', label: '可下载' },
-              { value: 'failed', label: '失败' },
-            ].map((tab) => (
-              <button
-                type="button"
-                aria-pressed={filter === tab.value}
-                className={filter === tab.value ? 'is-active' : ''}
-                key={tab.value}
-                onClick={() => setFilter(tab.value as typeof filter)}
+        {job && (
+          <Space wrap>
+            <Tag color={collectionStates[job.state].color}>{collectionStates[job.state].label}</Tag>
+            <span>
+              {job.completed} 已解析{job.failed_items ? ' · ' + job.failed_items + ' 失败' : ''}
+            </span>
+            {active && (
+              <Tooltip title="暂停解析">
+                <Button
+                  icon={<PauseOutlined />}
+                  onClick={() => action.mutate('pause')}
+                  disabled={action.isPending}
+                />
+              </Tooltip>
+            )}
+            {[CollectionState.Paused, CollectionState.Interrupted].includes(job.state) && (
+              <Button icon={<CaretRightOutlined />} onClick={() => action.mutate('resume')}>
+                继续
+              </Button>
+            )}
+            {[CollectionState.Partial, CollectionState.Failed].includes(job.state) && (
+              <Button icon={<ReloadOutlined />} onClick={() => action.mutate('retry')}>
+                重试失败
+              </Button>
+            )}
+            {active && (
+              <Tooltip title="取消解析">
+                <Button
+                  icon={<StopOutlined />}
+                  onClick={() =>
+                    confirmWithWindowGuard(modal, {
+                      title: '取消本次解析？',
+                      content: '已解析笔记会保留。',
+                      onOk: () => action.mutateAsync('cancel'),
+                    })
+                  }
+                />
+              </Tooltip>
+            )}
+          </Space>
+        )}
+      </div>
+      <div className="parse-results-scroll" role="region" aria-label="解析结果">
+        {!!sourceFailures.length && (
+          <Collapse
+            items={[
+              {
+                key: 'sources',
+                label: sourceFailures.length + ' 个输入未完成',
+                children: (
+                  <List
+                    size="small"
+                    dataSource={sourceFailures}
+                    pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                    renderItem={(source) => (
+                      <List.Item>
+                        输入 {source.index}：{source.failure?.message}
+                      </List.Item>
+                    )}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+        {sources.isError && (
+          <Alert
+            type="warning"
+            title="输入错误详情读取失败"
+            action={<Button onClick={() => void sources.refetch()}>重试</Button>}
+          />
+        )}
+        {job?.failure && <Alert type="warning" title={job.failure.message} />}
+        {job?.limit_reason && <Alert type="info" title={job.limit_reason} />}
+        {items.isError && (
+          <Alert
+            type="error"
+            title="结果加载失败"
+            description={items.error.message}
+            action={<Button onClick={() => void items.refetch()}>重试</Button>}
+          />
+        )}
+        {!jobID ? (
+          <Empty description="暂无解析结果" />
+        ) : items.isPending ? (
+          <Skeleton active />
+        ) : !rows.length ? (
+          <Empty description={active ? '正在解析' : '没有匹配的结果'} />
+        ) : (
+          <div className="parse-results-grid">
+            {rows.map((item) => (
+              <Card
+                size="small"
+                className={
+                  'parse-result-card' + (selected.has(item.snapshot_id) ? ' is-selected' : '')
+                }
+                key={item.id}
+                cover={
+                  <div className="parse-result-cover-wrap">
+                    <button
+                      type="button"
+                      className="parse-result-cover"
+                      disabled={!usable(item)}
+                      aria-label={'选择笔记：' + (item.title || item.note_id)}
+                      onClick={() => choose(item.snapshot_id, !selected.has(item.snapshot_id))}
+                    >
+                      <NoteCover
+                        src={item.cover_url}
+                        title={item.title}
+                        noteID={item.note_id}
+                        version={item.snapshot_id}
+                      />
+                    </button>
+                    {usable(item) && (
+                      <Checkbox
+                        className="note-card-checkbox"
+                        checked={selected.has(item.snapshot_id)}
+                        disabled={selected.size >= 200 && !selected.has(item.snapshot_id)}
+                        aria-label={'选择解析笔记：' + (item.title || item.note_id)}
+                        onChange={(e) => choose(item.snapshot_id, e.target.checked)}
+                      />
+                    )}
+                  </div>
+                }
               >
-                {tab.label}
-              </button>
+                <button
+                  type="button"
+                  className="workspace-title-button parse-card-title"
+                  disabled={!usable(item)}
+                  onClick={() => choose(item.snapshot_id, !selected.has(item.snapshot_id))}
+                >
+                  {item.title || item.note_id}
+                </button>
+                <AuthorLink
+                  userID={item.author_id}
+                  name={item.author_name}
+                  avatarURL={item.author_avatar}
+                  accountID={item.account_id}
+                />
+                <div className="parse-card-config-summary">
+                  {item.raw_kind === 'video' ? '视频' : item.image_count + ' 张图片'}
+                  {patches.has(item.snapshot_id) ? ' · 已自定义' : ' · 默认配置'}
+                </div>
+                {usable(item) ? (
+                  <div className="parse-card-footer">
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<SettingOutlined />}
+                      onClick={() => {
+                        setSelection(new Set(selected));
+                        setFocus({ item, mode: 'config' });
+                      }}
+                    >
+                      下载配置
+                    </Button>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => setFocus({ item, mode: 'detail' })}
+                    >
+                      查看详情
+                    </Button>
+                  </div>
+                ) : (
+                  <Alert
+                    type={item.failure ? 'error' : 'info'}
+                    title={item.failure?.message || collectionItemLabels[item.state]}
+                    showIcon
+                  />
+                )}
+              </Card>
             ))}
           </div>
-          <Button
-            icon={<DownloadOutlined />}
-            disabled={!successful.length}
-            onClick={() => openDownload(successful.slice(0, 200).map((item) => item.snapshot_id))}
-          >
-            下载已加载结果（{Math.min(successful.length, 200)}）
-          </Button>
-        </div>
-      )}
-      {rows.length > 1 && (
-        <div
-          className="selection-toolbar parse-batch-toolbar"
-          role="region"
-          aria-label="批量下载操作"
-        >
+        )}
+      </div>
+      <footer className="parse-submit-footer">
+        <div className="parse-selection-tools">
           <Checkbox
-            aria-label="全选解析结果"
-            checked={
-              filtered.filter(usable).length > 0 &&
-              filtered.filter(usable).every((item) => selection.has(item.snapshot_id))
-            }
-            indeterminate={
-              filtered.some((item) => usable(item) && selection.has(item.snapshot_id)) &&
-              !filtered.filter(usable).every((item) => selection.has(item.snapshot_id))
-            }
-            onChange={(event) => chooseAll(event.target.checked)}
+            checked={all}
+            indeterminate={!all && rows.some((i) => selected.has(i.snapshot_id))}
+            disabled={!rows.some(usable) || create.isPending}
+            onChange={(e) => {
+              const next = new Set(selected);
+              for (const i of rows.filter(usable)) {
+                if (e.target.checked && next.size < 200) next.add(i.snapshot_id);
+                else if (!e.target.checked) next.delete(i.snapshot_id);
+              }
+              setSelection(next);
+            }}
           >
-            全选当前结果
+            全选本页
           </Checkbox>
-          <span>
-            已选 {selected.length} 条{selection.size >= 200 && ' · 单次最多 200 条'}
-          </span>
-          {selection.size > 0 && (
+          <span>已选 {selected.size}</span>
+          {!!selected.size && (
             <Button type="text" size="small" onClick={() => setSelection(new Set())}>
-              清除选择
+              清除
             </Button>
           )}
+        </div>
+        <div className="parse-plan-status">
+          {preview.isError ? (
+            <Button type="link" danger onClick={() => void preview.refetch()}>
+              计划失败，重试
+            </Button>
+          ) : problems.length ? (
+            <Tooltip title={problems.map((p) => p.error).join('；')}>
+              <span>{problems.length} 条需调整</span>
+            </Tooltip>
+          ) : entries.length ? (
+            ready ? (
+              <span>
+                {preview.data?.reduce((n, p) => n + (p.plan.files?.length || 0), 0)} 个文件 · 已知{' '}
+                {formatBytes((preview.data || []).reduce((n, p) => n + p.plan.known_bytes, 0))}
+              </span>
+            ) : (
+              <span>准备下载计划…</span>
+            )
+          ) : null}
+        </div>
+        <Space>
+          <Tooltip title="上一页">
+            <Button
+              icon={<LeftOutlined />}
+              aria-label="上一页解析结果"
+              disabled={current <= 1 || items.isFetching}
+              onClick={() => setPage(current - 1)}
+            />
+          </Tooltip>
+          <span>{current}</span>
+          <Tooltip title="下一页">
+            <Button
+              icon={<RightOutlined />}
+              aria-label="下一页解析结果"
+              disabled={items.isFetching || !(current < pages.length || items.hasNextPage)}
+              onClick={() => void nextPage()}
+            />
+          </Tooltip>
+        </Space>
+        {submitted === liveKey && batchID ? (
+          <Link className="parse-submitted-link" to={'/downloads?batch=' + batchID}>
+            已加入队列 · 查看任务
+          </Link>
+        ) : (
           <Button
             type="primary"
             icon={<DownloadOutlined />}
-            disabled={!selected.length}
-            onClick={() => openDownload(selected.map((item) => item.snapshot_id))}
+            disabled={!ready || !!problems.length}
+            loading={create.isPending}
+            onClick={() => create.mutate()}
           >
-            下载所选 {selected.length} 条
+            下载所选 {entries.length} 条
           </Button>
-        </div>
-      )}
-      {items.isError && (
-        <Alert
-          type="error"
-          title="结果加载失败"
-          description={items.error.message}
-          action={<Button onClick={() => void items.refetch()}>重试</Button>}
-        />
-      )}
-      <div className={'parse-result-layout' + (autoSingle ? ' has-download' : '')}>
-        <div className="parse-result-content">
-          {autoSingle ? (
-            <NotePreview key={successful[0].snapshot_id} snapshotID={successful[0].snapshot_id} />
-          ) : items.isPending || (active && !rows.length) ? (
-            <div className="parse-results-loading">
-              <Skeleton active paragraph={{ rows: 4 }} />
-              <span className="workspace-muted">正在解析，结果会出现在这里。</span>
-            </div>
-          ) : rows.length ? (
-            filtered.length ? (
-              <div className="parse-results-grid">
-                {filtered.map((item) => {
-                  const valid = usable(item);
-                  return (
-                    <article
-                      className={
-                        'parse-result-card' +
-                        (selection.has(item.snapshot_id) ? ' is-selected' : '')
-                      }
-                      key={item.id}
-                    >
-                      <button
-                        type="button"
-                        className="parse-result-cover"
-                        disabled={!valid}
-                        aria-label={'预览笔记：' + (item.title || item.note_id)}
-                        onClick={() => setFocusedID(item.snapshot_id)}
-                      >
-                        <NoteCover src={item.cover_url} title={item.title || item.note_id} />
-                      </button>
-                      {valid && (
-                        <Checkbox
-                          className="note-card-checkbox"
-                          aria-label={'选择解析笔记：' + (item.title || item.note_id)}
-                          disabled={selection.size >= 200 && !selection.has(item.snapshot_id)}
-                          checked={selection.has(item.snapshot_id)}
-                          onChange={(event) => choose(item, event.target.checked)}
-                        />
-                      )}
-                      <button
-                        type="button"
-                        className="workspace-title-button"
-                        disabled={!valid}
-                        onClick={() => setFocusedID(item.snapshot_id)}
-                      >
-                        {item.title || item.note_id}
-                      </button>
-                      <div className="parse-card-author">
-                        {valid ? (
-                          <AuthorLink
-                            userID={item.author_id}
-                            name={item.author_name}
-                            avatarURL={item.author_avatar}
-                            accountID={item.account_id}
-                          />
-                        ) : (
-                          <>
-                            <UserAvatar url={item.author_avatar} name="未知作者" size={22} />
-                            <span>{collectionItemLabels[item.state]}</span>
-                          </>
-                        )}
-                      </div>
-                      {valid && (
-                        <div className="parse-card-download">
-                          <span>
-                            {item.raw_kind === 'video' ? '视频' : item.image_count + ' 张图片'}
-                            {item.has_live_photo && ' · 实况'}
-                          </span>
-                          <Tooltip title="下载这条笔记">
-                            <Button
-                              size="small"
-                              type="text"
-                              icon={<DownloadOutlined />}
-                              aria-label={'下载解析笔记：' + (item.title || item.note_id)}
-                              onClick={() => openDownload([item.snapshot_id])}
-                            />
-                          </Tooltip>
-                        </div>
-                      )}
-                      {item.failure && <p className="parse-card-error">{item.failure.message}</p>}
-                      {item.skip_reason && !valid && (
-                        <p className="workspace-muted">{item.skip_reason}</p>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <WorkspaceEmpty
-                icon={<LinkOutlined />}
-                title="当前结果没有匹配内容"
-                description="更换筛选，或继续加载更多结果。"
-                action="查看全部结果"
-                onAction={() => setFilter('all')}
-              />
-            )
-          ) : (
-            !items.isError && (
-              <WorkspaceEmpty
-                icon={<LinkOutlined />}
-                title="暂无解析结果"
-                description="检查来源和解析账号，或重新输入链接。"
-              />
-            )
-          )}
-          {items.hasNextPage && !autoSingle && (
-            <div className="load-more">
-              <Button loading={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>
-                加载更多结果
-              </Button>
-            </div>
-          )}
-        </div>
-        {autoSingle && targets.length > 0 && (
-          <DownloadPanel
-            draftKey={'parse:' + jobID}
-            snapshotIDs={targets.map((item) => item.snapshot_id)}
-            hints={hint}
-          />
         )}
-      </div>
-      <Drawer
-        title="笔记预览"
-        open={!!focus && !autoSingle}
-        onClose={() => setFocusedID('')}
-        size={760}
-        destroyOnHidden
-      >
-        {focus && (
-          <>
-            <div className="parse-preview-navigation">
-              <Tooltip title="上一条笔记">
-                <Button
-                  icon={<LeftOutlined />}
-                  aria-label="上一条解析笔记"
-                  disabled={successful.indexOf(focus) === 0}
-                  onClick={() =>
-                    setFocusedID(successful[successful.indexOf(focus) - 1].snapshot_id)
-                  }
-                />
-              </Tooltip>
-              <span>
-                {successful.indexOf(focus) + 1} / {successful.length}
-              </span>
-              <Tooltip title="下一条笔记">
-                <Button
-                  icon={<RightOutlined />}
-                  aria-label="下一条解析笔记"
-                  disabled={successful.indexOf(focus) === successful.length - 1}
-                  onClick={() =>
-                    setFocusedID(successful[successful.indexOf(focus) + 1].snapshot_id)
-                  }
-                />
-              </Tooltip>
-              <Checkbox
-                checked={selection.has(focus.snapshot_id)}
-                disabled={selection.size >= 200 && !selection.has(focus.snapshot_id)}
-                onChange={(event) => choose(focus, event.target.checked)}
-              >
-                选择这条
-              </Checkbox>
+      </footer>
+      {focus?.mode === 'detail' && (
+        <AppModal
+          title={focus.item.title || '笔记详情'}
+          open
+          width={1040}
+          onCancel={() => setFocus(undefined)}
+          footer={
+            <Space>
               <Button
-                icon={<DownloadOutlined />}
                 onClick={() => {
-                  openDownload([focus.snapshot_id]);
-                  setFocusedID('');
+                  const index = loaded.findIndex((i) => i.snapshot_id === focus.item.snapshot_id);
+                  if (index > 0) setFocus({ item: loaded[index - 1], mode: 'detail' });
+                }}
+                disabled={loaded[0]?.snapshot_id === focus.item.snapshot_id}
+                icon={<LeftOutlined />}
+              />
+              <Button
+                onClick={() => {
+                  const index = loaded.findIndex((i) => i.snapshot_id === focus.item.snapshot_id);
+                  if (index < loaded.length - 1)
+                    setFocus({ item: loaded[index + 1], mode: 'detail' });
+                }}
+                disabled={loaded.at(-1)?.snapshot_id === focus.item.snapshot_id}
+                icon={<RightOutlined />}
+              />
+              <Button
+                icon={<SettingOutlined />}
+                onClick={() => {
+                  setSelection(new Set(selected));
+                  setFocus({ ...focus, mode: 'config' });
                 }}
               >
-                下载这条
+                下载配置
               </Button>
-            </div>
-            <NotePreview key={focus.snapshot_id} snapshotID={focus.snapshot_id} />
-          </>
-        )}
-      </Drawer>
-      <Drawer
-        title={targets.length > 1 ? '批量下载 · ' + targets.length + ' 条笔记' : '下载笔记'}
-        size={520}
-        open={downloadOpen}
-        onClose={() => setDownloadOpen(false)}
-      >
-        {downloadIDs.length > 0 && (
-          <DownloadPanel draftKey={'parse:' + jobID} snapshotIDs={downloadIDs} hints={hint} />
-        )}
-      </Drawer>
+            </Space>
+          }
+          destroyOnHidden
+        >
+          <NoteContent key={focus.item.snapshot_id} snapshotID={focus.item.snapshot_id} />
+        </AppModal>
+      )}
+      {focus?.mode === 'config' && (
+        <NoteConfigModal
+          key={focus.item.snapshot_id}
+          open
+          value={finalConfig}
+          defaults={config}
+          snapshotID={focus.item.snapshot_id}
+          title={'下载配置 · ' + (focus.item.title || focus.item.note_id)}
+          onClose={() => setFocus(undefined)}
+          onApply={(next) =>
+            setPatches((old) => {
+              const updated = new Map(old);
+              if (next) updated.set(focus.item.snapshot_id, configPatch(config, next));
+              else updated.delete(focus.item.snapshot_id);
+              return updated;
+            })
+          }
+        />
+      )}
     </section>
   );
 }

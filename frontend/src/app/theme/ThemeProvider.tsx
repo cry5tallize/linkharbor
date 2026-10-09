@@ -46,6 +46,7 @@ export function ThemeProvider({
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    document.documentElement.style.setProperty('--titlebar-height', TITLEBAR_HEIGHT + 'px');
   }, [dark]);
   useEffect(() => {
     mirrorThemePreference(savedMode);
@@ -55,6 +56,14 @@ export function ThemeProvider({
     <ThemeContext value={value}>
       <ConfigProvider
         locale={zhCN}
+        popupOverflow="scroll"
+        getPopupContainer={(trigger) =>
+          !trigger || trigger === document.body || trigger === document.documentElement
+            ? document.body
+            : (trigger?.closest('.ant-modal, .ant-drawer-content') as HTMLElement | null) ||
+              document.getElementById('workspace-popups') ||
+              document.body
+        }
         drawer={{ styles: { root: { top: TITLEBAR_HEIGHT } } }}
         modal={{ styles: { wrapper: { top: TITLEBAR_HEIGHT }, mask: { top: TITLEBAR_HEIGHT } } }}
         image={{ styles: { popup: { root: { top: TITLEBAR_HEIGHT } } } }}

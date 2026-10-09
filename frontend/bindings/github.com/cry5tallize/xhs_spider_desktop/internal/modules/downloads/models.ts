@@ -6,6 +6,7 @@
 import * as xhsapi$0 from "../../xhsapi/models.js";
 
 export interface ActiveSnapshot {
+    "metrics"?: Metrics | null;
     "run_id": string;
     "sequence": number;
     "tasks": Task[] | null;
@@ -26,9 +27,11 @@ export enum BatchAction {
     ActionPause = 1,
     ActionResume = 2,
     ActionRetry = 3,
+    ActionDelete = 4,
 };
 
 export interface BatchCommand {
+    "delete_files"?: boolean;
     "request_id": string;
     "action": BatchAction;
     "task_ids": string[] | null;
@@ -65,6 +68,7 @@ export interface CandidateCatalog {
 }
 
 export interface Changes {
+    "metrics"?: Metrics | null;
     "run_id": string;
     "sequence": number;
     "needs_resync": boolean;
@@ -77,6 +81,8 @@ export interface ChangesInput {
 }
 
 export interface CommandResult {
+    "deleted_files"?: number;
+    "retained_files"?: number;
     "id": string;
     "state": State;
     "error": string;
@@ -90,6 +96,24 @@ export interface Config {
     "execution": ExecutionConfig;
     "selection": Selection;
     "naming": Naming;
+}
+
+export interface ConfiguredEntry {
+    "snapshot_id": string;
+    "config": Config;
+    "expected_plan_hash"?: string;
+}
+
+export interface ConfiguredInput {
+    "request_id": string;
+    "entries": ConfiguredEntry[] | null;
+}
+
+export interface ConfiguredPreview {
+    "snapshot_id": string;
+    "plan": PlanPreview;
+    "hash": string;
+    "error": string;
 }
 
 export interface CreateBatch {
@@ -134,6 +158,7 @@ export enum ErrorKind {
 };
 
 export interface EventBatch {
+    "metrics"?: Metrics | null;
     "schema_version": number;
     "run_id": string;
     "sequence": number;
@@ -202,6 +227,7 @@ export enum ImageMode {
 };
 
 export interface ImageSelection {
+    "excluded_indices"?: number[] | null;
     "mode": ImageMode;
     "candidate_ids": string[] | null;
     "scenes": string[] | null;
@@ -336,6 +362,21 @@ export enum MediaKind {
     MediaRaw = 6,
     MediaManifest = 7,
 };
+
+export interface Metrics {
+    "revision": number;
+    "sampled_at_ms": number;
+    "expires_at_ms": number;
+    "window_ms": number;
+    "speed": number;
+    "transferred": number;
+    "running": number;
+    "queued": number;
+    "paused": number;
+    "limited": boolean;
+    "history": SpeedSample[] | null;
+    "rates": TaskRate[] | null;
+}
 
 export interface Naming {
     "directory_template": string;
@@ -472,6 +513,11 @@ export enum SkipReason {
     SkipFileExists = 2,
 };
 
+export interface SpeedSample {
+    "at_ms": number;
+    "speed": number;
+}
+
 export enum State {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -536,6 +582,11 @@ export interface TaskPreview {
     "reused": number;
     "files": SavedPreviewFile[] | null;
     "active_millis": number | null;
+}
+
+export interface TaskRate {
+    "id": string;
+    "speed": number;
 }
 
 export enum VideoMode {

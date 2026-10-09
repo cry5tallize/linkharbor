@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
-import { ThemeMode, CollectionMode, CollectionItemState } from '@/shared/contracts';
+import { ThemeMode } from '@/shared/contracts';
 import {
   fixtureAccount,
   fixtureCollectionConfig,
-  fixtureDetail,
+  fixtureDownloadConfig,
   fixtureItem,
   fixtureJob,
   fixtureNoteID,
@@ -17,38 +17,70 @@ import {
   startCollection,
   getCollectionDefaults,
   listAccounts,
-  listCollections,
   getCollection,
   getCollectionItems,
-  getCollectionSources,
 } from './api';
-import { getSnapshot, listParseJobs } from '@/features/notes/api';
-
+import {
+  getParseDownloadDefaults,
+  previewConfiguredPlans,
+  createConfiguredTasks,
+} from '@/shared/bridge';
 vi.mock('./api', () => ({
   startCollection: vi.fn(),
   getCollectionDefaults: vi.fn(),
   listAccounts: vi.fn(),
-  listCollections: vi.fn(),
+  listCollections: vi.fn(async () => []),
   getCollection: vi.fn(),
   getCollectionItems: vi.fn(),
-  getCollectionSources: vi.fn(),
+  getCollectionSources: vi.fn(async () => []),
   pauseCollection: vi.fn(),
   resumeCollection: vi.fn(),
   retryCollection: vi.fn(),
   cancelCollection: vi.fn(),
 }));
-vi.mock('@/features/notes/api', () => ({ getSnapshot: vi.fn(), listParseJobs: vi.fn() }));
-vi.mock('@/features/accounts/api', () => ({ validateAccount: vi.fn() }));
-vi.mock('@/shared/bridge', () => ({ openAuthorProfile: vi.fn(async () => undefined) }));
-vi.mock('@/features/downloads/DownloadPanel', () => ({
-  DownloadPanel: vi.fn(({ snapshotIDs }: { snapshotIDs: string[] }) => (
-    <div data-testid="download-targets">{snapshotIDs.join(',')}</div>
-  )),
+vi.mock('@/shared/bridge', () => ({
+  getParseDownloadDefaults: vi.fn(),
+  saveParseDownloadDefaults: vi.fn(),
+  listDownloadPresets: vi.fn(async () => []),
+  previewConfiguredPlans: vi.fn(),
+  createConfiguredTasks: vi.fn(),
+  ensureNoteCovers: vi.fn(async () => undefined),
+  openAuthorProfile: vi.fn(),
+  getMediaCandidates: vi.fn(),
+  chooseOutputDirectory: vi.fn(),
 }));
-function renderWorkspace(path = '/parse') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+vi.mock('@/features/notes/NoteContent', () => ({
+  NoteContent: ({ snapshotID }: { snapshotID: string }) => (
+    <div data-testid="note-content">{snapshotID}</div>
+  ),
+}));
+vi.mock('@/features/downloads/NoteConfigEditor', () => ({
+  NoteConfigModal: ({
+    onApply,
+    onClose,
+    value,
+  }: {
+    onApply: (value: unknown) => void;
+    onClose: () => void;
+    value: unknown;
+  }) => (
+    <div role="dialog">
+      <button
+        onClick={() => {
+          onApply(value);
+          onClose();
+        }}
+      >
+        应用配置
+      </button>
+    </div>
+  ),
+}));
+function mount(path = '/parse?job=job') {
   render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <ThemeProvider mode={ThemeMode.ThemeLight}>
         <MemoryRouter initialEntries={[path]}>
           <ParseWorkspace />
@@ -60,135 +92,59 @@ function renderWorkspace(path = '/parse') {
 beforeEach(() => {
   vi.mocked(getCollectionDefaults).mockResolvedValue(fixtureCollectionConfig);
   vi.mocked(listAccounts).mockResolvedValue([fixtureAccount]);
-  vi.mocked(listCollections).mockResolvedValue([]);
-  vi.mocked(listParseJobs).mockResolvedValue([]);
-  vi.mocked(startCollection).mockResolvedValue(fixtureJob);
+  vi.mocked(getParseDownloadDefaults).mockResolvedValue(fixtureDownloadConfig());
   vi.mocked(getCollection).mockResolvedValue(fixtureJob);
-  vi.mocked(getCollectionSources).mockResolvedValue([]);
+  vi.mocked(startCollection).mockResolvedValue(fixtureJob);
   vi.mocked(getCollectionItems).mockResolvedValue({
     items: [fixtureItem],
     has_more: false,
     next_ordinal: 0,
   });
-  vi.mocked(getSnapshot).mockResolvedValue(fixtureDetail);
-});
-describe('parse workspace flow', () => {
-  it('parses shared text and shows the author and download target without leaving the page', async () => {
-    renderWorkspace();
-    const input = await screen.findByRole('textbox', { name: '笔记链接输入' });
-    fireEvent.change(input, {
-      target: {
-        value:
-          '分享一条笔记\nhttps://www.xiaohongshu.com/explore/' +
-          fixtureNoteID +
-          '?xsec_token=token\n打开小红书查看',
+  vi.mocked(previewConfiguredPlans).mockImplementation(async (entries) =>
+    entries.map((entry) => ({
+      snapshot_id: entry.snapshot_id,
+      hash: 'plan-hash',
+      error: '',
+      plan: {
+        snapshot_id: entry.snapshot_id,
+        note_id: fixtureNoteID,
+        title: '笔记',
+        directory: 'notes',
+        files: [],
+        known_bytes: 0,
+        unknown_sizes: 0,
+        warnings: [],
       },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^arrow-right 解\s*析$/ }));
-    await waitFor(() => expect(startCollection).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(startCollection).mock.calls[0][0]).toMatchObject({
-      mode: CollectionMode.ModeNotes,
-      account_id: fixtureAccount.id,
-      text: 'https://www.xiaohongshu.com/explore/' + fixtureNoteID + '?xsec_token=token',
-    });
-    expect(await screen.findByRole('img', { name: '测试作者的头像' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '解析结果' })).toBeInTheDocument();
-    expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot');
-    fireEvent.click(screen.getByRole('button', { name: /编辑输入/ }));
-    expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toHaveValue(
-      '分享一条笔记\nhttps://www.xiaohongshu.com/explore/' +
-        fixtureNoteID +
-        '?xsec_token=token\n打开小红书查看',
-    );
+    })),
+  );
+  vi.mocked(createConfiguredTasks).mockResolvedValue({
+    id: 'batch',
+    task_ids: ['task'],
+    created_at_ms: 1,
   });
-  it('restores results from a job URL without creating a new parse', async () => {
-    renderWorkspace('/parse?job=job');
-    expect(await screen.findByRole('img', { name: '测试作者的头像' })).toBeInTheDocument();
-    expect(getSnapshot).toHaveBeenCalledWith('snapshot', expect.any(AbortSignal));
-    expect(startCollection).not.toHaveBeenCalled();
+});
+it('keeps input visible with a single result and only one submit command', async () => {
+  mount('/parse?job=constant-input');
+  await screen.findByLabelText('选择解析笔记：解析结果');
+  expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toBeVisible();
+  expect(screen.queryByText('用户主页')).not.toBeInTheDocument();
+  expect(screen.queryByText(/下载已加载结果/)).not.toBeInTheDocument();
+  const submit = screen.getByRole('button', { name: /下载所选 1 条/ });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  await waitFor(() => expect(createConfiguredTasks).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(createConfiguredTasks).mock.calls[0][0][0]).toMatchObject({
+    snapshot_id: fixtureItem.snapshot_id,
+    expected_plan_hash: 'plan-hash',
   });
-  it('keeps batch selection across result filters', async () => {
-    vi.mocked(getCollection).mockResolvedValue({
-      ...fixtureJob,
-      source_count: 3,
-      discovered: 3,
-      completed: 2,
-      failed_items: 1,
-    });
-    vi.mocked(getCollectionItems).mockResolvedValue({
-      items: [
-        fixtureItem,
-        {
-          ...fixtureItem,
-          id: 'second',
-          note_id: 'cccccccccccccccccccccccc',
-          snapshot_id: 'snapshot2',
-          title: '第二笔记',
-          ordinal: 2,
-        },
-        {
-          ...fixtureItem,
-          id: 'failed',
-          title: '失败笔记',
-          snapshot_id: '',
-          state: CollectionItemState.ItemFailed,
-          ordinal: 3,
-        },
-      ],
-      has_more: false,
-      next_ordinal: 0,
-    });
-    renderWorkspace('/parse?job=job');
-    fireEvent.click(await screen.findByLabelText('选择解析笔记：解析结果'));
-    fireEvent.click(screen.getByText('失败', { selector: 'button' }));
-    expect(screen.getByText('下载所选 1 条').closest('button')).toBeEnabled();
-    fireEvent.click(screen.getByText('全部结果', { selector: 'button' }));
-    fireEvent.click(screen.getByLabelText('选择解析笔记：第二笔记'));
-    fireEvent.click(screen.getByText('下载所选 2 条'));
-    expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot,snapshot2');
-  });
-  it('preserves drafts when switching between note links and user profiles', async () => {
-    renderWorkspace();
-    const notes = await screen.findByRole('textbox', { name: '笔记链接输入' });
-    fireEvent.change(notes, { target: { value: 'https://xhslink.com/a/note' } });
-    fireEvent.click(screen.getByRole('button', { name: '用户主页' }));
-    fireEvent.change(screen.getByRole('textbox', { name: '用户主页输入' }), {
-      target: { value: 'https://www.xiaohongshu.com/user/profile/bbbbbbbbbbbbbbbbbbbbbbbb' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: '笔记链接' }));
-    expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toHaveValue(
-      'https://xhslink.com/a/note',
-    );
-    expect(startCollection).not.toHaveBeenCalled();
-  });
-  it('keeps the result grid and checked notes while previewing another note', async () => {
-    vi.mocked(getCollectionItems).mockResolvedValue({
-      items: [
-        fixtureItem,
-        {
-          ...fixtureItem,
-          id: 'preview-second',
-          snapshot_id: 'preview-second',
-          title: '预览第二条',
-          ordinal: 2,
-        },
-      ],
-      has_more: false,
-      next_ordinal: 0,
-    });
-    renderWorkspace('/parse?job=preview-selection');
-    fireEvent.click(await screen.findByLabelText('选择解析笔记：解析结果'));
-    const grid = document.querySelector('.parse-results-grid');
-    fireEvent.click(screen.getByLabelText('预览笔记：预览第二条'));
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-    expect(dialog).not.toBeNull();
-    expect(document.querySelector('.parse-results-grid')).toBe(grid);
-    expect(screen.getByLabelText('选择解析笔记：解析结果')).toBeChecked();
-    fireEvent.click(within(dialog).getByText('选择这条'));
-    fireEvent.click(within(dialog).getByLabelText('关闭'));
-    expect(screen.getByLabelText('选择解析笔记：预览第二条')).toBeChecked();
-    fireEvent.click(screen.getByText('下载所选 2 条'));
-    expect(screen.getByTestId('download-targets')).toHaveTextContent('snapshot,preview-second');
-    expect(startCollection).not.toHaveBeenCalled();
-  });
+});
+it('opens full detail in a modal without changing selection', async () => {
+  mount('/parse?job=modal-detail');
+  const selected = await screen.findByLabelText('选择解析笔记：解析结果');
+  expect(selected).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByTestId('note-content')).toHaveTextContent(fixtureItem.snapshot_id);
+  expect(selected).toBeChecked();
+  expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toBeVisible();
 });

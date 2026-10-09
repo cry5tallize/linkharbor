@@ -16,6 +16,12 @@ import { libraryState } from './library-state';
 import { CreateDownloadDrawer } from '@/features/downloads/CreateDrawer';
 
 vi.mock('./api', () => ({ listNotes: vi.fn(), resolveNoteSummaries: vi.fn() }));
+vi.mock('@/shared/bridge', () => ({
+  ensureNoteCovers: vi.fn(async () => undefined),
+  clearNoteCovers: vi.fn(async () => undefined),
+  removeNotes: vi.fn(async () => undefined),
+  reparseNotes: vi.fn(async () => ({ items: [] })),
+}));
 vi.mock('@/features/downloads/CreateDrawer', () => ({ CreateDownloadDrawer: vi.fn(() => null) }));
 
 const note = (id: string, kind = NoteKind.KindImage): NoteSummary => ({

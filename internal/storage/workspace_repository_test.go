@@ -105,7 +105,7 @@ func TestWorkspaceCountersAndDownloadCompletionPagination(t *testing.T) {
 		}
 	}
 	result, err := s.WorkspaceSnapshot(ctx, workspace.Input{DayStartMS: 1000, DayEndMS: 1300})
-	if err != nil || result.Counts.NoteTotal != 1 || result.Counts.DownloadActive != 1 || result.Counts.DownloadAttention != 1 || result.Counts.DownloadTodaySucceeded != 1 || len(result.RecentNotes) != 1 || len(result.RecentCompleted) != 2 {
+	if err != nil || result.Counts.NoteTotal != 1 || result.Counts.DownloadActive != 2 || result.Counts.DownloadAttention != 1 || result.Counts.DownloadTodaySucceeded != 1 || result.Composition.All != 1 {
 		t.Fatal(result, err)
 	}
 	first, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 1}, true)

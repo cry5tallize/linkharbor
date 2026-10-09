@@ -131,6 +131,7 @@ type Detail struct {
 
 // Payload is private to adapters/storage. Raw is excluded from normal DTOs.
 type Payload struct {
+	StartedAtMS       int64
 	Note              xhsapi.Note
 	Raw               json.RawMessage
 	Warnings          []string

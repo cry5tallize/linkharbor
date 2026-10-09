@@ -1,4 +1,5 @@
-import { Button, Tooltip } from 'antd';
+import { Button } from 'antd';
+import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { DatabaseOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router';
 import type { SearchPage } from '@/shared/contracts';

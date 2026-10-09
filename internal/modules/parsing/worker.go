@@ -323,6 +323,7 @@ func (s *Service) detail(ctx context.Context, j Job, i Item) error {
 	}
 	request, cancel := context.WithTimeout(ctx, 45*time.Second)
 	p, err := s.fetcher.FetchNote(request, i.AccountID, ref)
+	p.StartedAtMS = j.CreatedAtMS
 	cancel()
 	if err != nil {
 		if ctx.Err() != nil || fatal(err) {

@@ -7,4 +7,5 @@ raw_kind=excluded.raw_kind, title=excluded.title, description=excluded.descripti
 has_live_photo=excluded.has_live_photo, image_count=excluded.image_count,
 video_stream_count=excluded.video_stream_count, motion_stream_count=excluded.motion_stream_count,
 cover_url=excluded.cover_url, published_at_ms=excluded.published_at_ms, modified_at_ms=excluded.modified_at_ms,
-fetched_at_ms=excluded.fetched_at_ms, current_snapshot_id=excluded.current_snapshot_id, updated_at_ms=excluded.updated_at_ms;
+fetched_at_ms=excluded.fetched_at_ms, current_snapshot_id=excluded.current_snapshot_id, updated_at_ms=excluded.updated_at_ms,
+library_deleted_at_ms=CASE WHEN library_deleted_at_ms IS NULL OR library_deleted_at_ms<? THEN NULL ELSE library_deleted_at_ms END;

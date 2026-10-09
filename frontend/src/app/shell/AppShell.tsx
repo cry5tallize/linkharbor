@@ -6,6 +6,8 @@ import { useDelayedBusy } from '@/shared/hooks/use-delayed-busy';
 import { rememberPage } from '../navigation-state';
 import { TitleBar } from './TitleBar';
 import { recordNavigation, useNavigationSession } from './navigation-session';
+import { NoteEventSync } from '@/features/notes/NoteEventSync';
+import { ReparseMessageSync } from '@/features/notes/ReparseMessageSync';
 
 const scrollPositions = new Map<string, number>();
 
@@ -56,6 +58,8 @@ export function AppShell() {
   }, [scrollKey]);
   return (
     <Layout className="desktop-shell">
+      <NoteEventSync />
+      <ReparseMessageSync />
       <TitleBar
         collapsed={collapsed}
         onToggleSidebar={() => setCollapsed(!collapsed)}
@@ -79,6 +83,7 @@ export function AppShell() {
           </Layout.Content>
         </Layout>
       </Layout>
+      <div id="workspace-popups" />
     </Layout>
   );
 }

@@ -122,7 +122,17 @@ func (s *Store) GetDownloadTask(ctx context.Context, id string) (downloads.Task,
 	return scanTask(s.reader.QueryRowContext(ctx, query("downloads/get"), id))
 }
 func (s *Store) FindDownloadRequest(ctx context.Context, id string) (downloads.Task, error) {
-	return scanTask(s.reader.QueryRowContext(ctx, query("downloads/find_request"), id))
+	task, err := scanTask(s.reader.QueryRowContext(ctx, query("downloads/find_request"), id))
+	if errors.Is(err, downloads.ErrNotFound) {
+		var deleted bool
+		if e := s.reader.QueryRowContext(ctx, query("downloads/deleted_request"), id).Scan(&deleted); e != nil {
+			return task, e
+		}
+		if deleted {
+			return task, errors.New("下载记录已删除，请发起新的下载请求")
+		}
+	}
+	return task, err
 }
 func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput, history bool) (downloads.Page, error) {
 	name := "downloads/list"

@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { DownloadState, type DownloadTask } from '@/shared/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DownloadState, type DownloadTask, type DownloadMetricsSnapshot } from '@/shared/contracts';
 import { progressStore, useTaskProgress, useDownloadStructure } from './progress-store';
 
 function task(id: string, bytes = 0, revision = 1): DownloadTask {
@@ -15,6 +15,10 @@ function task(id: string, bytes = 0, revision = 1): DownloadTask {
   } as DownloadTask;
 }
 beforeEach(() => progressStore.reset());
+afterEach(() => {
+  progressStore.release();
+  vi.useRealTimers();
+});
 describe('download progress subscriptions and speed', () => {
   it('updates only the affected task without rerendering the list membership or another row', () => {
     const a = task('a'),
@@ -44,42 +48,36 @@ describe('download progress subscriptions and speed', () => {
     expect(renders.b).toBe(initial.b);
     expect(renders.list).toBe(initial.list);
   });
-  it('sums concurrent network rates and excludes history reuse from new transfer bytes', () => {
-    progressStore.merge([task('a', 5000), task('b', 8000)], true, false, 0);
-    progressStore.merge([task('a', 6000), task('b', 10000)], true, false, 1000);
-    progressStore.tick(1000);
+  it('only displays backend rates and expires deadlines without collecting data', () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    progressStore.merge([task('a', 5000)], true);
+    progressStore.merge([task('a', 7000)], true);
+    expect(progressStore.speed('a')).toBe(0);
+    expect(progressStore.metrics().history).toEqual([]);
+    progressStore.setMetrics({
+      revision: 1,
+      sampled_at_ms: now,
+      expires_at_ms: now + 3000,
+      window_ms: 60000,
+      speed: 1000,
+      transferred: 2000,
+      running: 1,
+      queued: 0,
+      paused: 0,
+      limited: false,
+      rates: [{ id: 'a', speed: 1000 }],
+      history: [{ at_ms: now - 1000, speed: 1000 }],
+    } as DownloadMetricsSnapshot);
     expect(progressStore.speed('a')).toBe(1000);
-    expect(progressStore.speed('b')).toBe(2000);
-    expect(progressStore.metrics().speed).toBe(3000);
-    expect(progressStore.metrics().transferred).toBe(3000);
-    progressStore.merge(
-      [{ ...task('reuse', 0), state: DownloadState.Succeeded, completed_bytes: 1000000 }],
-      true,
-      false,
-      1000,
-    );
-    expect(progressStore.metrics().transferred).toBe(3000);
-  });
-  it('clears paused, disconnected and stale rates without negative spikes on a new file', () => {
-    progressStore.merge([task('a')], true, false, 0);
-    progressStore.merge([task('a', 1000)], true, false, 1000);
-    progressStore.merge([{ ...task('a', 2000, 2), current_bytes: 0 }], true, false, 2000);
-    expect(progressStore.speed('a')).toBe(1000);
-    progressStore.tick(6000);
+    vi.advanceTimersByTime(3000);
     expect(progressStore.speed('a')).toBe(0);
-    progressStore.merge(
-      [{ ...task('a', 2000, 3), state: DownloadState.Paused }],
-      true,
-      false,
-      6000,
-    );
-    expect(progressStore.speed('a')).toBe(0);
-    progressStore.merge([{ ...task('a', 3000, 4) }], true, false, 7000);
-    expect(progressStore.speed('a')).toBe(0);
-    progressStore.merge([task('a', 4000, 4)], true, false, 8000);
-    expect(progressStore.speed('a')).toBe(1000);
-    progressStore.merge([], false, false, 8000);
-    expect(progressStore.speed('a')).toBe(0);
+    expect(progressStore.metrics().history).toEqual([1000]);
+    vi.advanceTimersByTime(57000);
+    expect(progressStore.metrics().history).toEqual([]);
+    progressStore.release();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(progressStore.snapshot().tasks.size).toBe(0);
   });
   it('rejects older snapshots with the same revision and regressed bytes', () => {
     progressStore.merge([task('a', 3000)], true, false, 0);
