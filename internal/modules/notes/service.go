@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -33,17 +34,28 @@ type AccountSource interface {
 	List(context.Context) ([]accounts.Account, error)
 }
 type Fetcher interface {
-	FetchNote(context.Context, string, xhsapi.NoteRef) (Payload, error)
+	FetchNote(context.Context, string, site.Platform, xhsapi.NoteRef) (Payload, error)
 }
+
+// Resolver turns a pasted link or ID into the platform that owns it and the
+// reference its fetcher understands. It performs no network access, so a short
+// link still has to go through the batch path.
+type Resolver interface {
+	Resolve(string) (site.Platform, xhsapi.NoteRef, error)
+}
+
 type work struct {
-	id, account string
-	ref         xhsapi.NoteRef
+	id       string
+	account  string
+	platform site.Platform
+	ref      xhsapi.NoteRef
 }
 
 type Service struct {
 	repository Repository
 	accounts   AccountSource
 	fetcher    Fetcher
+	resolver   Resolver
 	ctx        context.Context
 	cancel     context.CancelFunc
 	mu         sync.Mutex
@@ -55,12 +67,12 @@ type Service struct {
 	closeErr   error
 }
 
-func NewService(parent context.Context, repository Repository, accounts AccountSource, fetcher Fetcher) (*Service, error) {
+func NewService(parent context.Context, repository Repository, accounts AccountSource, resolver Resolver, fetcher Fetcher) (*Service, error) {
 	if err := repository.InterruptParseJobs(parent, time.Now().UnixMilli()); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	s := &Service{repository: repository, accounts: accounts, fetcher: fetcher, ctx: ctx, cancel: cancel,
+	s := &Service{repository: repository, accounts: accounts, fetcher: fetcher, resolver: resolver, ctx: ctx, cancel: cancel,
 		queue: make(chan work, 32), active: make(map[string]context.CancelFunc)}
 	for i := 0; i < 2; i++ {
 		s.workers.Add(1)
@@ -77,9 +89,9 @@ func (s *Service) StartParse(ctx context.Context, input StartParse) (ParseJob, e
 	if len(input.Input) > 8192 {
 		return ParseJob{}, errors.New("笔记链接过长")
 	}
-	ref, err := xhsapi.ParseNoteURL(input.Input)
+	platform, ref, err := s.resolver.Resolve(input.Input)
 	if err != nil {
-		return ParseJob{}, errors.New("请输入完整的小红书笔记链接或 24 位笔记 ID；短链接可使用批量解析")
+		return ParseJob{}, errors.New("请输入完整的小红书笔记链接、快手作品链接或笔记 ID；短链接可使用批量解析")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,24 +114,29 @@ func (s *Service) StartParse(ctx context.Context, input StartParse) (ParseJob, e
 	}
 	var chosen string
 	for _, a := range available {
-		if a.Enabled && a.HasCookie && (a.ID == input.AccountID || (input.AccountID == "" && a.IsDefault)) {
+		// A credential only works on the platform that issued it, so an account
+		// from the other platform is never a fallback.
+		if a.Platform != platform || !a.Enabled || !a.HasCookie {
+			continue
+		}
+		if a.ID == input.AccountID || (input.AccountID == "" && a.IsDefault) {
 			chosen = a.ID
 			break
 		}
 	}
 	if chosen == "" {
-		return ParseJob{}, errors.New("请选择已启用且保存了 Cookie 的账号")
+		return ParseJob{}, errors.New("请选择这个平台下已启用且保存了 Cookie 的账号")
 	}
 	if len(s.queue) == cap(s.queue) {
 		return ParseJob{}, ErrQueueFull
 	}
 	now := time.Now().UnixMilli()
-	job := ParseJob{ID: rand.Text(), RequestID: input.RequestID, AccountID: chosen, NoteID: ref.ID, State: ParseQueued, CreatedAtMS: now, UpdatedAtMS: now, Revision: 1}
+	job := ParseJob{ID: rand.Text(), RequestID: input.RequestID, AccountID: chosen, Platform: platform, NoteID: ref.ID, State: ParseQueued, CreatedAtMS: now, UpdatedAtMS: now, Revision: 1}
 	if err = s.repository.CreateParseJob(ctx, job); err != nil {
 		return ParseJob{}, err
 	}
 	// The queue holds request tokens only in memory, never in logs or ordinary job DTOs.
-	s.queue <- work{job.ID, chosen, ref}
+	s.queue <- work{id: job.ID, account: chosen, platform: platform, ref: ref}
 	return job, nil
 }
 
@@ -152,8 +169,8 @@ func (s *Service) execute(w work) {
 		return
 	}
 	started := time.Now().UnixMilli()
-	payload, err := s.fetcher.FetchNote(ctx, w.account, w.ref)
-	payload.StartedAtMS = started
+	payload, err := s.fetcher.FetchNote(ctx, w.account, w.platform, w.ref)
+	payload.Platform, payload.StartedAtMS = w.platform, started
 	if err == nil && ctx.Err() == nil {
 		_, err = s.save(ctx, w.id, payload)
 		if err == nil {

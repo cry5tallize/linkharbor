@@ -13,7 +13,6 @@ import {
 } from 'antd';
 import { ArrowRightOutlined, UploadOutlined, SlidersOutlined } from '@ant-design/icons';
 import { useMutation } from '@tanstack/react-query';
-import { Link } from 'react-router';
 import {
   AccountMode,
   AccountStatus,
@@ -21,11 +20,13 @@ import {
   CollectionMode,
   LiveFilter,
   NoteKind,
+  Platform,
   type Account,
   type CollectionConfig,
   type CollectionJob,
 } from '@/shared/contracts';
 import { AppModal } from '@/shared/components/AppModal';
+import { platformShortLabels } from '@/shared/contracts/labels';
 import { startCollection } from './api';
 import { inspectInput } from './input';
 import { reparseFeedback } from '@/shared/reparse-feedback-store';
@@ -46,7 +47,7 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const request = useRef({ key: '', id: '' });
   const file = useRef<HTMLInputElement>(null);
-  const available = accounts.filter(
+  const usable = accounts.filter(
     (a) =>
       a.enabled &&
       a.has_cookie &&
@@ -57,15 +58,38 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
         AccountStatus.Error,
       ].includes(a.status),
   );
+  // A batch of author pages is an author job; anything else parses works. The
+  // mode is derived from what was pasted, so one box serves both.
+  const probe = inspectInput(text, CollectionMode.ModeNotes);
+  const mode =
+    probe.profiles > 0 && probe.notes === 0 ? CollectionMode.ModeUsers : CollectionMode.ModeNotes;
+  const inspection = inspectInput(text, mode);
+  // A credential only works on the platform that issued it, so once the input
+  // names a platform the picker shows only that platform's accounts.
+  const available =
+    inspection.platform === Platform.Unknown
+      ? usable
+      : usable.filter((a) => a.platform === inspection.platform);
   const account =
     available.find((a) => a.id === accountID) ||
     available.find((a) => a.is_default) ||
     available[0];
-  const inspection = inspectInput(text, CollectionMode.ModeNotes);
+  const platformWord =
+    inspection.platform === Platform.Kuaishou
+      ? '快手'
+      : inspection.platform === Platform.XHS
+        ? '小红书'
+        : '';
+  const modeWord =
+    mode === CollectionMode.ModeUsers
+      ? '作者主页'
+      : inspection.shortLinks > 0
+        ? '分享链接'
+        : '作品';
   const create = useMutation({
     mutationFn: () => {
       const input = {
-        mode: CollectionMode.ModeNotes,
+        mode,
         account_id: account?.id || '',
         text: inspection.canonical,
         config,
@@ -101,24 +125,20 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
         onChange={(e) => changeText(e.target.value)}
         autoSize={{ minRows: 3, maxRows: 5 }}
         maxLength={1048576}
-        placeholder="粘贴笔记链接、分享文本或笔记ID"
+        placeholder="粘贴小红书笔记或快手作品的链接、分享文本或 ID"
         autoComplete="off"
       />
-      {inspection.mismatch || inspection.mixed ? (
-        <Alert
-          type="warning"
-          title={
-            <>
-              用户主页请在 <Link to="/users">用户空间</Link> 打开
-            </>
-          }
-        />
+      {inspection.mixed ? (
+        <Alert type="warning" title="用户主页和作品链接请分开提交：一次解析只能是一种类型" />
       ) : inspection.invalid > 0 ? (
         <span className="parse-input-error">{inspection.invalid} 条输入无法识别</span>
       ) : inspection.tooMany ? (
         <span className="parse-input-error">单次最多1000条输入</span>
       ) : text.trim() ? (
-        <span className="parse-input-hint">识别到 {inspection.count} 条输入</span>
+        <span className="parse-input-hint">
+          识别到 {inspection.count} 条{platformWord}
+          {modeWord}
+        </span>
       ) : null}
       <div className="parse-composer-footer">
         <input
@@ -149,10 +169,15 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
           aria-label="解析账号"
           value={account?.id}
           onChange={setAccountID}
-          placeholder="选择账号"
+          placeholder={!available.length && usable.length ? '这个平台还没有账号' : '选择账号'}
           options={available.map((a) => ({
             value: a.id,
-            label: (a.nickname || a.name) + (a.is_default ? ' · 默认' : ''),
+            label:
+              (inspection.platform === Platform.Unknown
+                ? platformShortLabels[a.platform] + ' · '
+                : '') +
+              (a.nickname || a.name) +
+              (a.is_default ? ' · 默认' : ''),
           }))}
         />
         <Button icon={<SlidersOutlined />} onClick={() => setOptionsOpen(true)}>
@@ -166,8 +191,8 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
             !account ||
             !text.trim() ||
             !!inspection.invalid ||
-            inspection.mismatch ||
             inspection.mixed ||
+            inspection.mismatch ||
             inspection.tooMany
           }
           onClick={() => create.mutate()}

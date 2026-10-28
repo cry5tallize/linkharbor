@@ -1,0 +1,43 @@
+package router
+
+import (
+	"context"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
+	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+)
+
+// Space dispatches the user space ports by platform.
+//
+// It is separate from Router because the user space has its own contract: it
+// caches pages per credential and takes a profile link rather than a reference.
+type Space struct {
+	XHS xhsadapter.UserFetcher
+	KS  ks.SpaceFetcher
+}
+
+func (s Space) Profile(ctx context.Context, platform site.Platform, account string, version int64, id string) (xhsapi.UserProfile, error) {
+	switch platform {
+	case site.XHS:
+		return s.XHS.Profile(ctx, platform, account, version, id)
+	case site.Kuaishou:
+		return s.KS.Profile(ctx, platform, account, version, id)
+	default:
+		return xhsapi.UserProfile{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
+	}
+}
+
+func (s Space) Fetch(ctx context.Context, platform site.Platform, account string, version int64, ref xhsapi.UserRef, kind userspace.Kind, cursor string) (xhsapi.UserNotesPage, error) {
+	switch platform {
+	case site.XHS:
+		return s.XHS.Fetch(ctx, platform, account, version, ref, kind, cursor)
+	case site.Kuaishou:
+		return s.KS.Fetch(ctx, platform, account, version, ref, kind, cursor)
+	default:
+		return xhsapi.UserNotesPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
+	}
+}

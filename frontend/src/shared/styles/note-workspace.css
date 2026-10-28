@@ -60,6 +60,17 @@
   gap: 4px;
   margin-top: 6px;
 }
+/* A quiet label, so a two-platform library stays readable at a glance. */
+.library-page .note-platform-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.12));
+  color: var(--text-tertiary, #8a8a8a);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
 .library-page .collection-author .author-link {
   min-width: 0;
   flex: 1;

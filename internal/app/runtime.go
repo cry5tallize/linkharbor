@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	ksadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/mediahttp"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/router"
 	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
@@ -14,6 +16,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/datalock"
@@ -42,6 +45,9 @@ type Runtime struct {
 	accounts      *accounts.Service
 	notes         *notes.Service
 	sessions      *xhsadapter.Sessions
+	ksSessions    *ksadapter.Sessions
+	ksExpander    *ksadapter.Expander
+	router        router.Router
 	downloads     *downloads.Service
 	parsing       *parsing.Service
 	search        *search.Service
@@ -112,12 +118,24 @@ func (r *Runtime) Start(parent context.Context) error {
 		return errors.Join(fmt.Errorf("initialize settings: %w", err), store.Close())
 	}
 	probe := &xhsadapter.AccountProbe{}
+	ksProbe := &ksadapter.AccountProbe{}
 	protector := secrets.New()
-	r.accounts = accounts.NewService(store, protector, probe)
+	r.accounts = accounts.NewService(store, protector, map[site.Platform]accounts.Probe{
+		site.XHS:      probe,
+		site.Kuaishou: ksProbe,
+	})
 	r.sessions = xhsadapter.NewSessions(ctx, r.accounts)
 	probe.Sessions = r.sessions
-	r.accounts.SetInvalidator(r.sessions.Invalidate)
-	r.notes, err = notes.NewService(ctx, store, r.accounts, xhsadapter.NoteFetcher{Sessions: r.sessions})
+	r.ksSessions = ksadapter.NewSessions(ctx, r.accounts, ksadapter.Settings{})
+	ksProbe.Sessions = r.ksSessions
+	// One account id belongs to one platform, so invalidating both managers is
+	// harmless: each only drops ids it owns.
+	r.accounts.SetInvalidator(func(id string) {
+		r.sessions.Invalidate(id)
+		r.ksSessions.Invalidate(id)
+	})
+	r.router = router.New(xhsadapter.NoteFetcher{Sessions: r.sessions}, ksadapter.NoteFetcher{Sessions: r.ksSessions})
+	r.notes, err = notes.NewService(ctx, store, r.accounts, r.router, r.router)
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
@@ -130,15 +148,25 @@ func (r *Runtime) Start(parent context.Context) error {
 		return errors.Join(err, r.notes.Close(), r.sessions.Close(), store.Close())
 	}
 	r.collection = xhsadapter.NewCollectionFetcher(r.sessions)
-	fetcher := r.parseFetcher
-	if fetcher == nil {
-		fetcher = r.collection
+	r.ksExpander = ksadapter.NewExpander(ksadapter.Settings{})
+	// The router dispatches every batch call by platform, so it is both the
+	// resolver and the fetcher; the offline fixture replaces both when supplied.
+	r.router.XHSAuthor = r.collection
+	r.router.KSAuthor = ksadapter.UserFetcher{Sessions: r.ksSessions}
+	r.router.Expander = r.ksExpander
+	var resolver parsing.Resolver = r.router
+	fetcher := parsing.Fetcher(r.router)
+	if r.parseFetcher != nil {
+		fetcher = r.parseFetcher
+		if offline, ok := fetcher.(parsing.Resolver); ok {
+			resolver = offline
+		}
 	}
-	r.parsing, err = parsing.NewService(ctx, store, r.accounts, protector, fetcher)
+	r.parsing, err = parsing.NewService(ctx, store, r.accounts, protector, resolver, fetcher)
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
-		return errors.Join(err, r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
+		return errors.Join(err, r.ksExpander.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
 	}
 	executor := mediahttp.New()
 	r.downloads, err = downloads.NewService(ctx, store, executor, general.MaxConcurrentNotes, r.emitDownloads)
@@ -149,7 +177,10 @@ func (r *Runtime) Start(parent context.Context) error {
 	}
 	r.downloads.SetOutputDirectoryResolver(r.resolveOutputDirectory)
 	r.search = search.NewService(r.accounts, xhsadapter.SearchFetcher{Sessions: r.sessions})
-	r.users = userspace.NewService(r.accounts, xhsadapter.UserFetcher{Sessions: r.sessions})
+	r.users = userspace.NewService(r.accounts, router.Space{
+		XHS: xhsadapter.UserFetcher{Sessions: r.sessions},
+		KS:  ksadapter.SpaceFetcher{Sessions: r.ksSessions},
+	})
 	r.workspace = workspace.NewService(store)
 	r.covers, err = covers.New(ctx, store, r.paths.CacheDirectory, func(id string) {
 		if r.emitNotes != nil {
@@ -199,6 +230,12 @@ func (r *Runtime) Close() error {
 		if r.sessions != nil {
 			r.closeErr = errors.Join(r.closeErr, r.sessions.Close())
 		}
+		if r.ksSessions != nil {
+			r.closeErr = errors.Join(r.closeErr, r.ksSessions.Close())
+		}
+		if r.ksExpander != nil {
+			r.closeErr = errors.Join(r.closeErr, r.ksExpander.Close())
+		}
 		if r.store != nil {
 			r.closeErr = errors.Join(r.closeErr, r.store.Close())
 		}
@@ -208,6 +245,8 @@ func (r *Runtime) Close() error {
 		}
 		r.mu.Lock()
 		r.settings, r.accounts, r.notes, r.sessions, r.state = nil, nil, nil, nil, dto.StateClosed
+		r.ksSessions = nil
+		r.ksExpander = nil
 		r.downloads = nil
 		r.parsing = nil
 		r.search = nil

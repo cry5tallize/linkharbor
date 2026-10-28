@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
-import { AccountStatus, ThemeMode, type Account } from '@/shared/contracts';
+import { AccountStatus, Platform, ThemeMode, type Account } from '@/shared/contracts';
 import { Component } from './route';
 import { listAccounts, validateAccount, setDefaultAccount } from './api';
 
@@ -20,6 +20,7 @@ vi.mock('./api', () => ({
 const account: Account = {
   id: 'account',
   name: '我的账号',
+  platform: Platform.XHS,
   nickname: '',
   user_id: '',
   avatar_url: '',

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -27,21 +28,30 @@ type Fixture struct {
 func New(payloads []notes.Payload) *Fixture {
 	return &Fixture{Payloads: payloads, Calls: map[string]int{}}
 }
-func (f *Fixture) ExpandURL(ctx context.Context, input string) (string, error) {
+func (f *Fixture) ExpandURL(ctx context.Context, platform site.Platform, input string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if platform != site.XHS {
+		return "", errors.New("offline fixture only expands 小红书 links")
+	}
 	return input, nil
 }
-func (f *Fixture) FetchUser(ctx context.Context, account, id string) (parsing.User, error) {
+func (f *Fixture) FetchUser(ctx context.Context, account string, platform site.Platform, id string) (parsing.User, error) {
 	if err := ctx.Err(); err != nil {
 		return parsing.User{}, err
 	}
+	if platform != site.XHS {
+		return parsing.User{}, errors.New("offline fixture only serves 小红书")
+	}
 	return parsing.User{ID: id, Nickname: "本地用户", Raw: []byte(`{"nickname":"offline"}`), CredentialVersion: 1}, nil
 }
-func (f *Fixture) FetchUserPage(ctx context.Context, account string, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
 	if err := ctx.Err(); err != nil {
 		return parsing.UserPage{}, err
+	}
+	if platform != site.XHS {
+		return parsing.UserPage{}, errors.New("offline fixture only serves 小红书")
 	}
 	if cursor == "page-2" && f.PageTwoStarted != nil {
 		f.pageOnce.Do(func() { close(f.PageTwoStarted) })
@@ -67,9 +77,25 @@ func (f *Fixture) FetchUserPage(ctx context.Context, account string, ref xhsapi.
 	}
 	return page, nil
 }
-func (f *Fixture) FetchNote(ctx context.Context, account string, ref xhsapi.NoteRef) (notes.Payload, error) {
+
+// ResolveNote parses 小红书 links offline, which is what the fixtures feed it.
+func (f *Fixture) ResolveNote(input string) (site.Platform, xhsapi.NoteRef, error) {
+	ref, err := xhsapi.ParseNoteURL(input)
+	return site.XHS, ref, err
+}
+
+// ResolveUser parses 小红书 author pages offline.
+func (f *Fixture) ResolveUser(input string) (site.Platform, xhsapi.UserRef, error) {
+	ref, err := xhsapi.ParseUserURL(input)
+	return site.XHS, ref, err
+}
+
+func (f *Fixture) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
 	if err := ctx.Err(); err != nil {
 		return notes.Payload{}, err
+	}
+	if platform != site.XHS {
+		return notes.Payload{}, errors.New("offline fixture only serves 小红书")
 	}
 	if ref.Token == "user-only-token" {
 		return notes.Payload{}, errors.New("user token forwarded to note request")

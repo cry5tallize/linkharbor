@@ -12,7 +12,7 @@ type scanner interface{ Scan(...any) error }
 
 func scanAccount(row scanner) (accounts.Account, error) {
 	var a accounts.Account
-	err := row.Scan(&a.ID, &a.Name, &a.UserID, &a.Nickname, &a.AvatarURL, &a.Status, &a.Enabled, &a.IsDefault, &a.HasCookie, &a.CredentialVersion, &a.ValidatedAtMS, &a.LastError, &a.CreatedAtMS, &a.UpdatedAtMS)
+	err := row.Scan(&a.ID, &a.Name, &a.UserID, &a.Nickname, &a.AvatarURL, &a.Status, &a.Enabled, &a.IsDefault, &a.HasCookie, &a.CredentialVersion, &a.ValidatedAtMS, &a.LastError, &a.CreatedAtMS, &a.UpdatedAtMS, &a.Platform)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = accounts.ErrNotFound
 	}
@@ -60,7 +60,7 @@ func (s *Store) GetCredential(ctx context.Context, id string) (accounts.Credenti
 
 func (s *Store) CreateAccount(ctx context.Context, credential accounts.Credential) error {
 	a := credential.Account
-	_, err := s.writer.ExecContext(ctx, query("accounts/create"), a.ID, a.Name, credential.Ciphertext, credential.Provider, a.CreatedAtMS, a.UpdatedAtMS)
+	_, err := s.writer.ExecContext(ctx, query("accounts/create"), a.ID, a.Name, a.Platform, credential.Ciphertext, credential.Provider, a.CreatedAtMS, a.UpdatedAtMS)
 	return err
 }
 
@@ -91,7 +91,7 @@ func (s *Store) SetDefaultAccount(ctx context.Context, id string, at int64) erro
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, query("accounts/clear_default"), at); err != nil {
+	if _, err = tx.ExecContext(ctx, query("accounts/clear_default"), at, id); err != nil {
 		return err
 	}
 	r, err := tx.ExecContext(ctx, query("accounts/set_default"), at, id)

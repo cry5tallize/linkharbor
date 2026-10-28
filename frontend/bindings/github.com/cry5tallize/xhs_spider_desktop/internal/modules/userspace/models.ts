@@ -9,6 +9,9 @@ import * as cachex$0 from "../../cachex/models.js";
 import * as search$0 from "../search/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as site$0 from "../site/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as xhsapi$0 from "../../xhsapi/models.js";
 
 export interface CacheMetrics {
@@ -26,6 +29,10 @@ export interface CacheMetrics {
     "requests": RequestMetrics[] | null;
 }
 
+/**
+ * Input carries the author link; the service derives the platform from it rather
+ * than trusting a caller-supplied value.
+ */
 export interface Input {
     "request_id": string;
     "account_id": string;
@@ -48,6 +55,7 @@ export enum Kind {
 export interface Page {
     "session_id": string;
     "user_id": string;
+    "platform": site$0.Platform;
     "kind": Kind;
     "page": number;
     "items": xhsapi$0.SearchCard[] | null;
@@ -65,6 +73,7 @@ export type PageInput = search$0.PageInput;
 
 export interface Profile {
     "user": xhsapi$0.UserProfile;
+    "platform": site$0.Platform;
     "cache_hit": boolean;
     "fetched_at_ms": number;
     "expires_at_ms": number;

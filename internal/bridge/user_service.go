@@ -27,12 +27,12 @@ func (s *UserService) Next(ctx context.Context, input userspace.PageInput) (resu
 }
 func (s *UserService) Prepare(ctx context.Context, input userspace.Selection) (result parsing.Job, err error) {
 	err = s.backend.WithUsers(ctx, func(ctx context.Context, u *userspace.Service) error {
-		account, version, refs, e := u.Resolve(ctx, input)
+		platform, account, version, refs, e := u.Resolve(ctx, input)
 		if e != nil {
 			return e
 		}
 		return s.backend.WithParsing(ctx, func(ctx context.Context, p *parsing.Service) error {
-			result, err = p.StartRefs(ctx, account, version, input.RequestID, refs)
+			result, err = p.StartRefs(ctx, platform, account, version, input.RequestID, refs)
 			return err
 		})
 	})

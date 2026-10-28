@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -25,18 +25,19 @@ const maxPages = 50
 var ErrExpired = errors.New("用户列表会话已过期，请刷新用户空间")
 
 type session struct {
-	mu      sync.Mutex
-	account string
-	version int64
-	ref     xhsapi.UserRef
-	kind    Kind
-	expires time.Time
-	loaded  int
-	cursor  string
-	seen    map[string]bool
-	refs    map[string]xhsapi.NoteRef
-	hasMore bool
-	total   *int64
+	mu       sync.Mutex
+	account  string
+	version  int64
+	platform site.Platform
+	ref      xhsapi.UserRef
+	kind     Kind
+	expires  time.Time
+	loaded   int
+	cursor   string
+	seen     map[string]bool
+	refs     map[string]xhsapi.NoteRef
+	hasMore  bool
+	total    *int64
 }
 type requestCounter struct{ requests, failures, completed, duration atomic.Int64 }
 type Service struct {
@@ -78,48 +79,62 @@ func digest(value any) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
-func listKey(input Input, ref xhsapi.UserRef, version int64) string {
+func listKey(input Input, platform site.Platform, ref xhsapi.UserRef, version int64) string {
 	return "user:list:v1:" + input.Kind.String() + ":" + digest(struct {
 		Account, Request string
 		Version          int64
+		Platform         site.Platform
 		Ref              xhsapi.UserRef
 		Size             int
-	}{input.AccountID, input.RequestID, version, ref, pageSize})
+	}{input.AccountID, input.RequestID, version, platform, ref, pageSize})
 }
-func profileKey(account, id string, version int64) string {
+func profileKey(account, id string, platform site.Platform, version int64) string {
 	return "user:profile:v1:" + digest(struct {
 		Account, ID string
 		Version     int64
-	}{account, id, version})
+		Platform    site.Platform
+	}{account, id, version, platform})
 }
 func pageKey(id string, page int) string {
 	return fmt.Sprintf("%s:page:%02d:size:%d", id, page, pageSize)
 }
-func parseUser(input string) (xhsapi.UserRef, error) {
+
+// parseUser reports the platform and the author reference for a pasted link.
+//
+// 小红书 links carry access parameters that have to be preserved, so that side
+// keeps its own parser; Kuaishou only needs the author id out of the path.
+func parseUser(input string) (site.Platform, xhsapi.UserRef, error) {
 	input = strings.TrimSpace(input)
 	if len(input) > 8192 {
-		return xhsapi.UserRef{}, errors.New("用户主页链接过长")
+		return site.Unknown, xhsapi.UserRef{}, errors.New("用户主页链接过长")
 	}
-	if strings.Contains(input, "://") {
-		u, err := url.Parse(input)
-		if err != nil || !strings.HasPrefix(u.Path, "/user/profile/") {
-			return xhsapi.UserRef{}, errors.New("请输入用户主页链接或24位用户 ID")
+	platform, id, ok := site.AuthorRef(input)
+	if !ok {
+		return site.Unknown, xhsapi.UserRef{}, errors.New("请输入小红书或快手的用户主页链接，或用户 ID")
+	}
+	if platform == site.Kuaishou {
+		if len(id) > 128 {
+			return site.Unknown, xhsapi.UserRef{}, errors.New("快手作者 ID 无效")
 		}
+		return site.Kuaishou, xhsapi.UserRef{ID: id}, nil
 	}
 	ref, err := xhsapi.ParseUserURL(input)
 	if err != nil || len(ref.Token) > 4096 || len(ref.Source) > 128 {
-		return xhsapi.UserRef{}, errors.New("请输入有效的用户主页链接或24位用户 ID")
+		return site.Unknown, xhsapi.UserRef{}, errors.New("请输入有效的用户主页链接或24位用户 ID")
 	}
 	ref.ID = strings.ToLower(ref.ID)
-	return ref, nil
+	return site.XHS, ref, nil
 }
-func (s *Service) account(ctx context.Context, id string, version int64) (int64, error) {
+func (s *Service) account(ctx context.Context, id string, version int64, platform site.Platform) (int64, error) {
 	a, err := s.accounts.SessionAccount(ctx, id)
 	if err != nil {
 		return 0, err
 	}
 	if !a.Enabled || !a.HasCookie || a.Status == accounts.Expired || a.Status == accounts.Restricted || a.Status == accounts.Disabled || a.Status == accounts.Error {
 		return 0, errors.New("访问账号不可用，请更新或校验账号")
+	}
+	if a.Platform != platform {
+		return 0, errors.New("访问账号属于其他平台，请换一个同平台的账号")
 	}
 	if version != 0 && a.CredentialVersion != version {
 		return 0, errors.New("账号凭据已改变，请刷新用户空间")
@@ -150,14 +165,14 @@ func (s *Service) tracked(kind string, call func() error) error {
 	return err
 }
 func (s *Service) Profile(ctx context.Context, input ProfileInput) (Profile, error) {
-	ref, err := parseUser(input.UserURL)
+	platform, ref, err := parseUser(input.UserURL)
 	if err != nil {
 		return Profile{}, err
 	}
 	if input.AccountID == "" {
 		return Profile{}, errors.New("请选择访问账号")
 	}
-	version, err := s.account(ctx, input.AccountID, input.CredentialVersion)
+	version, err := s.account(ctx, input.AccountID, input.CredentialVersion, platform)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -166,7 +181,7 @@ func (s *Service) Profile(ctx context.Context, input ProfileInput) (Profile, err
 	if err = ctx.Err(); err != nil {
 		return Profile{}, err
 	}
-	key := profileKey(input.AccountID, ref.ID, version)
+	key := profileKey(input.AccountID, ref.ID, platform, version)
 	if input.Refresh && s.profiles.Delete(key) {
 		s.invalidations.Add(1)
 	}
@@ -184,20 +199,20 @@ func (s *Service) Profile(ctx context.Context, input ProfileInput) (Profile, err
 	var user xhsapi.UserProfile
 	err = s.tracked("profile", func() error {
 		var e error
-		user, e = s.fetcher.Profile(request, input.AccountID, version, ref.ID)
+		user, e = s.fetcher.Profile(request, platform, input.AccountID, version, ref.ID)
 		return e
 	})
 	if err != nil {
 		return Profile{}, err
 	}
-	if _, err = s.account(ctx, input.AccountID, version); err != nil {
+	if _, err = s.account(ctx, input.AccountID, version, platform); err != nil {
 		return Profile{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return Profile{}, err
 	}
 	now := s.clock()
-	out := Profile{User: user, FetchedAtMS: now.UnixMilli(), ExpiresAtMS: now.Add(s.ttl).UnixMilli()}
+	out := Profile{User: user, Platform: platform, FetchedAtMS: now.UnixMilli(), ExpiresAtMS: now.Add(s.ttl).UnixMilli()}
 	s.profiles.Set(key, out)
 	return out, nil
 }
@@ -228,15 +243,20 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 	if input.RequestID == "" || len(input.RequestID) > 128 || input.AccountID == "" || (input.Kind != Posted && input.Kind != Collected) {
 		return Page{}, errors.New("用户列表请求参数无效")
 	}
-	ref, err := parseUser(input.UserURL)
+	platform, ref, err := parseUser(input.UserURL)
 	if err != nil {
 		return Page{}, err
 	}
-	version, err := s.account(ctx, input.AccountID, input.CredentialVersion)
+	// Kuaishou has no public "collected" listing in this client, so the tab is
+	// reported instead of silently returning the author's own works.
+	if platform == site.Kuaishou && input.Kind == Collected {
+		return Page{}, errors.New("快手暂不支持查看收藏列表，请切到「发布」")
+	}
+	version, err := s.account(ctx, input.AccountID, input.CredentialVersion, platform)
 	if err != nil {
 		return Page{}, err
 	}
-	key := listKey(input, ref, version)
+	key := listKey(input, platform, ref, version)
 	s.mu.Lock()
 	v, ok := s.sessions.Get(key)
 	if ok && !s.clock().Before(v.expires) {
@@ -246,7 +266,7 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 		ok = false
 	}
 	if !ok {
-		v = &session{account: input.AccountID, version: version, ref: ref, kind: input.Kind, expires: s.clock().Add(s.ttl), seen: map[string]bool{}, refs: map[string]xhsapi.NoteRef{}}
+		v = &session{account: input.AccountID, version: version, platform: platform, ref: ref, kind: input.Kind, expires: s.clock().Add(s.ttl), seen: map[string]bool{}, refs: map[string]xhsapi.NoteRef{}}
 		s.sessions.Set(key, v)
 	}
 	s.mu.Unlock()
@@ -282,7 +302,7 @@ func copyPage(out Page) Page {
 func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if _, err := s.account(ctx, v.account, v.version); err != nil {
+	if _, err := s.account(ctx, v.account, v.version, v.platform); err != nil {
 		s.drop(id, v, false)
 		return Page{}, err
 	}
@@ -313,7 +333,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	var result xhsapi.UserNotesPage
 	err := s.tracked(v.kind.String(), func() error {
 		var e error
-		result, e = s.fetcher.Fetch(request, v.account, v.version, v.ref, v.kind, v.cursor)
+		result, e = s.fetcher.Fetch(request, v.platform, v.account, v.version, v.ref, v.kind, v.cursor)
 		return e
 	})
 	if err != nil {
@@ -325,7 +345,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	if result.HasMore && (result.Cursor == "" || v.seen[result.Cursor] || result.Cursor == v.cursor) {
 		return Page{}, errors.New("列表返回无效或重复游标，请刷新用户空间")
 	}
-	if _, err = s.account(ctx, v.account, v.version); err != nil {
+	if _, err = s.account(ctx, v.account, v.version, v.platform); err != nil {
 		s.drop(id, v, false)
 		return Page{}, err
 	}
@@ -341,7 +361,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	if remaining <= 0 {
 		return Page{}, ErrExpired
 	}
-	out := Page{SessionID: id, UserID: v.ref.ID, Kind: v.kind, Page: n, Items: []xhsapi.SearchCard{}, Warnings: slices.Clone(result.Warnings), HasMore: result.HasMore, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: n}
+	out := Page{SessionID: id, UserID: v.ref.ID, Platform: v.platform, Kind: v.kind, Page: n, Items: []xhsapi.SearchCard{}, Warnings: slices.Clone(result.Warnings), HasMore: result.HasMore, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: n}
 	for _, entry := range result.Items {
 		if old, ok := v.refs[entry.Card.ID]; ok {
 			if old.Token == "" && entry.Ref.Token != "" {
@@ -373,36 +393,36 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	slog.Debug("user page", "scope", id[len(id)-12:], "kind", v.kind, "page", n, "items", len(out.Items), "cache_hit", false)
 	return copyPage(out), nil
 }
-func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, []xhsapi.NoteRef, error) {
+func (s *Service) Resolve(ctx context.Context, input Selection) (site.Platform, string, int64, []xhsapi.NoteRef, error) {
 	v, err := s.get(input.SessionID)
 	if err != nil {
-		return "", 0, nil, err
+		return site.Unknown, "", 0, nil, err
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !s.live(input.SessionID, v) {
-		return "", 0, nil, ErrExpired
+		return site.Unknown, "", 0, nil, ErrExpired
 	}
 	if len(input.NoteIDs) < 1 || len(input.NoteIDs) > 200 || input.RequestID == "" || len(input.RequestID) > 128 {
-		return "", 0, nil, errors.New("每次请选择1至200条笔记")
+		return site.Unknown, "", 0, nil, errors.New("每次请选择1至200条笔记")
 	}
-	if _, err = s.account(ctx, v.account, v.version); err != nil {
+	if _, err = s.account(ctx, v.account, v.version, v.platform); err != nil {
 		s.drop(input.SessionID, v, false)
-		return "", 0, nil, err
+		return site.Unknown, "", 0, nil, err
 	}
 	refs := []xhsapi.NoteRef{}
 	seen := map[string]bool{}
 	for _, id := range input.NoteIDs {
 		ref, ok := v.refs[id]
 		if !ok {
-			return "", 0, nil, errors.New("笔记不属于当前用户列表")
+			return site.Unknown, "", 0, nil, errors.New("笔记不属于当前用户列表")
 		}
 		if !seen[id] {
 			refs = append(refs, ref)
 			seen[id] = true
 		}
 	}
-	return v.account, v.version, refs, nil
+	return v.platform, v.account, v.version, refs, nil
 }
 func (s *Service) Stats() CacheMetrics {
 	out := CacheMetrics{Algorithm: "FIFO", TTLMS: s.ttl.Milliseconds(), ProfileCapacity: 64, SessionCapacity: s.capacity, PageCapacity: s.capacity * maxPages, Profiles: s.profiles.Stats(), Sessions: s.sessions.Stats(), Pages: s.pages.Stats(), CapacityEvictions: s.evictions.Load(), Expirations: s.expirations.Load(), Invalidations: s.invalidations.Load(), Requests: []RequestMetrics{}}

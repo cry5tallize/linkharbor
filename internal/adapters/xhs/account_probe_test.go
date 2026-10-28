@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -34,7 +35,7 @@ func TestAccountProbeReadsProfileFromMe(t *testing.T) {
 			sessions.newClient = func(cookie string) (*xhsapi.Client, error) {
 				return xhsapi.NewClient(cookie+"; gid=synthetic", xhsapi.Options{Transport: transport, APIOrigin: "https://api.example.test", DSL: "1790999998000"})
 			}
-			identity, status, version, err := (AccountProbe{Sessions: sessions}).CheckAccount(ctx, "account")
+			identity, status, version, err := (AccountProbe{Sessions: sessions}).CheckAccount(ctx, "account", site.XHS)
 			if err != nil || status != accounts.Valid || version != 1 {
 				t.Fatalf("validation: status=%v version=%v err=%v", status, version, err)
 			}

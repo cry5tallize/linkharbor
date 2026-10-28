@@ -10,6 +10,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/secrets"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/testkit/parsefixture"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
@@ -24,10 +25,10 @@ func TestSearchSelectionBecomesPersistentEncryptedParseJob(t *testing.T) {
 	_, fixture, service := groupSetup(t)
 	id := fixture.Payloads[0].Note.ID
 	ctx := context.Background()
-	if _, err := service.StartRefs(ctx, "test", 2, "wrong-version", []xhsapi.NoteRef{{ID: id, Token: "secret"}}); err == nil {
+	if _, err := service.StartRefs(ctx, site.XHS, "test", 2, "wrong-version", []xhsapi.NoteRef{{ID: id, Token: "secret"}}); err == nil {
 		t.Fatal("changed credential accepted")
 	}
-	job, err := service.StartRefs(ctx, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	job, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestSearchSelectionBecomesPersistentEncryptedParseJob(t *testing.T) {
 	if strings.Contains(string(sources[0].InputBlob), "private-search-token") {
 		t.Fatal("search token stored in plaintext")
 	}
-	again, err := service.StartRefs(ctx, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	again, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
 	if err != nil || again.ID != job.ID {
 		t.Fatal("duplicate parse job", err)
 	}
@@ -59,7 +60,7 @@ func groupSetup(t *testing.T) (*Store, *parsefixture.Fixture, *parsing.Service) 
 	store := openTestStore(t)
 	createNoteAccount(t, store)
 	f := parsefixture.New(notePayloads(t))
-	s, err := parsing.NewService(context.Background(), store, groupAccounts{store}, secrets.New(), f)
+	s, err := parsing.NewService(context.Background(), store, groupAccounts{store}, secrets.New(), f, f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +218,7 @@ func TestUserParsePauseRestartResumesCommittedCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(f.PageTwoRelease)
-	next, err := parsing.NewService(ctx, store, groupAccounts{store}, secrets.New(), f)
+	next, err := parsing.NewService(ctx, store, groupAccounts{store}, secrets.New(), f, f)
 	if err != nil {
 		t.Fatal(err)
 	}

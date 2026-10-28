@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Alert, App, Button, Dropdown, Form, Input, Popover, Switch, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Dropdown,
+  Form,
+  Input,
+  Popover,
+  Radio,
+  Switch,
+  Typography,
+} from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   PlusOutlined,
@@ -25,7 +36,12 @@ import { useNavigate, Link } from 'react-router';
 import { AppModal as Modal } from '@/shared/components/AppModal';
 import { confirmWithWindowGuard } from '@/shared/overlay-state';
 import { isUserID, userSpaceTarget } from '@/shared/navigation/user-space-target';
-import { AccountStatus, type Account } from '@/shared/contracts';
+import { AccountStatus, Platform, type Account } from '@/shared/contracts';
+import {
+  platformCookieHints,
+  platformLabels,
+  selectablePlatforms,
+} from '@/shared/contracts/labels';
 import { FilterTabs, WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
@@ -51,7 +67,7 @@ const statuses: Record<AccountStatus, { label: string; tone: string }> = {
   [AccountStatus.Error]: { label: '校验失败', tone: 'danger' },
 };
 type Editor = { kind: 'create' } | { kind: 'rename' | 'cookie'; account: Account };
-type EditorFields = { name: string; cookie: string };
+type EditorFields = { name: string; cookie: string; platform: Platform };
 const isAvailable = (account: Account) =>
   account.enabled && account.has_cookie && account.status === AccountStatus.Valid;
 const needsAttention = (account: Account) =>
@@ -77,6 +93,9 @@ export function Component() {
     : 'all';
   const [editor, setEditor] = useState<Editor | null>(null);
   const [form] = Form.useForm<EditorFields>();
+  // The cookie hint follows the platform being added, so the user is told what
+  // to copy before the first failed validation.
+  const pendingPlatform = Form.useWatch('platform', form) ?? Platform.XHS;
   const refresh = () => {
     void client.invalidateQueries({ queryKey });
   };
@@ -157,6 +176,9 @@ export function Component() {
   const open = (next: Editor) => {
     form.resetFields();
     if (next.kind !== 'create') form.setFieldValue('name', next.account.name);
+    // A credential only works on the platform that issued it, so the platform is
+    // chosen once, when the account is added, and never changes afterwards.
+    else form.setFieldValue('platform', Platform.XHS);
     setEditor(next);
   };
   const confirmDelete = (account: Account) =>
@@ -207,7 +229,7 @@ export function Component() {
             placement="bottomRight"
             content={
               <div className="account-help-content">
-                <p>在浏览器登录小红书，复制请求头中的 Cookie。</p>
+                <p>先选平台，再到对应站点登录并复制请求头里的 Cookie。</p>
                 <p>添加后点击“校验”，即可同步头像、昵称和用户 ID。</p>
                 <div>
                   <LockOutlined />
@@ -375,6 +397,10 @@ export function Component() {
                   </span>
                 </div>
                 <div className="connection-meta">
+                  <div>
+                    <span>平台</span>
+                    <span>{platformLabels[account.platform]}</span>
+                  </div>
                   <div>
                     <span>用户 ID</span>
                     {account.user_id ? (
@@ -606,14 +632,37 @@ export function Component() {
               <Input autoComplete="off" placeholder="例如：日常账号" />
             </Form.Item>
           )}
+          {editor?.kind === 'create' && (
+            <Form.Item
+              name="platform"
+              label="平台"
+              rules={[{ required: true, message: '请选择平台' }]}
+              extra="不同平台的 Cookie 不能混用。"
+            >
+              <Radio.Group
+                optionType="button"
+                options={selectablePlatforms.map((value) => ({
+                  value,
+                  label: platformLabels[value],
+                }))}
+              />
+            </Form.Item>
+          )}
           {editor?.kind !== 'rename' && (
             <Form.Item
               name="cookie"
               label="Cookie"
               rules={[{ required: true, whitespace: true, message: '请填写 Cookie' }]}
-              extra="复制浏览器请求头中的 Cookie，需要包含 a1 和 web_session。"
+              extra={platformCookieHints[pendingPlatform]}
             >
-              <Input.Password autoComplete="new-password" placeholder="a1=...; web_session=..." />
+              <Input.Password
+                autoComplete="new-password"
+                placeholder={
+                  pendingPlatform === Platform.Kuaishou
+                    ? 'kuaishou.server.webday7_st=...; ...'
+                    : 'a1=...; web_session=...'
+                }
+              />
             </Form.Item>
           )}
         </Form>

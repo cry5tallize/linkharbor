@@ -59,14 +59,15 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 	}
 	projection := notes.Project(d)
 	at := d.Snapshot.FetchedAtMS
+	platform := d.Snapshot.Platform
 	if projection.AuthorID != "" {
-		if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), projection.AuthorID, d.Note.User.Nickname, d.Note.User.AvatarURL, string(profile), at, at, at); err != nil {
+		if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), projection.AuthorID, d.Note.User.Nickname, d.Note.User.AvatarURL, string(profile), at, at, at, platform); err != nil {
 			return err
 		}
 	}
 	if _, err = tx.ExecContext(ctx, query("notes/upsert_note"), projection.ID, nullString(projection.AuthorID), projection.Kind, projection.RawKind, projection.Title, projection.Description,
 		projection.HasLivePhoto, projection.ImageCount, projection.VideoStreamCount, projection.MotionStreamCount, projection.CoverURL, projection.PublishedAtMS, projection.ModifiedAtMS,
-		at, d.Snapshot.ID, at, at, p.StartedAtMS); err != nil {
+		at, d.Snapshot.ID, at, at, platform, p.StartedAtMS); err != nil {
 		return err
 	}
 	var version any
@@ -78,7 +79,7 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 		version = d.Snapshot.CredentialVersion
 	}
 	if _, err = tx.ExecContext(ctx, query("notes/create_snapshot"), d.Snapshot.ID, d.Snapshot.NoteID, d.Snapshot.ParserVersion, nullString(d.Snapshot.AccountID), version,
-		string(pretty), string(raw), d.Snapshot.RawSHA256, string(warnings), at); err != nil {
+		string(pretty), string(raw), d.Snapshot.RawSHA256, string(warnings), at, platform); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, query("notes/cover_refresh"), d.Note.ID)
@@ -109,7 +110,7 @@ func (s *Store) ListNotes(ctx context.Context, input notes.ListInput) (notes.Pag
 	for rows.Next() {
 		var n notes.Summary
 		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.AuthorAvatar, &n.AccountID, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount,
-			&n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID); err != nil {
+			&n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID, &n.Platform); err != nil {
 			return notes.Page{}, err
 		}
 		page.Items = append(page.Items, n)
@@ -148,7 +149,7 @@ func (s *Store) ResolveNoteSummaries(ctx context.Context, ids []string) (notes.R
 	seen := map[string]bool{}
 	for rows.Next() {
 		var n notes.Summary
-		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.AuthorAvatar, &n.AccountID, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount, &n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID); err != nil {
+		if err = rows.Scan(&n.ID, &n.AuthorID, &n.AuthorName, &n.AuthorAvatar, &n.AccountID, &n.Kind, &n.RawKind, &n.Title, &n.Description, &n.HasLivePhoto, &n.ImageCount, &n.VideoStreamCount, &n.MotionStreamCount, &n.CoverURL, &n.PublishedAtMS, &n.ModifiedAtMS, &n.FetchedAtMS, &n.SnapshotID, &n.Platform); err != nil {
 			return out, err
 		}
 		out.Items = append(out.Items, n)
@@ -164,7 +165,7 @@ func (s *Store) ResolveNoteSummaries(ctx context.Context, ids []string) (notes.R
 func scanDetail(row scanner) (notes.Detail, error) {
 	var d notes.Detail
 	var pretty, warnings string
-	err := row.Scan(&d.Snapshot.ID, &d.Snapshot.NoteID, &d.Snapshot.AccountID, &d.Snapshot.CredentialVersion, &d.Snapshot.ParserVersion, &warnings, &d.Snapshot.FetchedAtMS, &d.Snapshot.RawSHA256, &pretty)
+	err := row.Scan(&d.Snapshot.ID, &d.Snapshot.NoteID, &d.Snapshot.AccountID, &d.Snapshot.CredentialVersion, &d.Snapshot.ParserVersion, &warnings, &d.Snapshot.FetchedAtMS, &d.Snapshot.RawSHA256, &pretty, &d.Snapshot.Platform)
 	d.Snapshot.RawAvailable = d.Snapshot.RawSHA256 != ""
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, notes.ErrNotFound
@@ -193,7 +194,7 @@ func (s *Store) ListSnapshots(ctx context.Context, id string) ([]notes.Snapshot,
 	for rows.Next() {
 		var n notes.Snapshot
 		var warnings string
-		if err = rows.Scan(&n.ID, &n.NoteID, &n.AccountID, &n.CredentialVersion, &n.ParserVersion, &warnings, &n.FetchedAtMS, &n.RawSHA256); err != nil {
+		if err = rows.Scan(&n.ID, &n.NoteID, &n.AccountID, &n.CredentialVersion, &n.ParserVersion, &warnings, &n.FetchedAtMS, &n.RawSHA256, &n.Platform); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal([]byte(warnings), &n.Warnings); err != nil {

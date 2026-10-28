@@ -32,11 +32,14 @@ import {
 import { useNavigate, useSearchParams } from 'react-router';
 import {
   AccountStatus,
+  Platform,
   UserListKind,
   type Account,
   type UserInput,
   type UserPage,
 } from '@/shared/contracts';
+import { platformShortLabels } from '@/shared/contracts/labels';
+import { detectPlatform } from '@/features/parsing/input';
 import { WorkspaceEmpty } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { NoteSummaryCard } from '@/shared/components/NoteSummaryCard';
@@ -131,7 +134,10 @@ function UserWorkspace({
     queryKey: ['accounts'],
     queryFn: ({ signal }) => listAccounts(signal),
   });
-  const available = (accounts.data || []).filter(
+  // The access account must belong to the platform the link points at, so the
+  // picker narrows as soon as the platform is recognisable.
+  const platform = detectPlatform(draft.trim() || saved.draft);
+  const usable = (accounts.data || []).filter(
     (a) =>
       a.enabled &&
       a.has_cookie &&
@@ -142,9 +148,17 @@ function UserWorkspace({
         AccountStatus.Error,
       ].includes(a.status),
   );
+  const available =
+    platform === Platform.Unknown ? usable : usable.filter((a) => a.platform === platform);
+  // Only name the platform in the picker when more than one is on offer.
+  const mixedPlatforms = new Set(usable.map((a) => a.platform)).size > 1;
   const chosen =
     available.find((a) => a.id === accountID) ||
     (!accountID ? available.find((a) => a.is_default) || available[0] : undefined);
+  // Switching to a platform that has no collected tab must not leave the page
+  // asking for one; deriving the effective kind beats syncing state in an effect.
+  const activeKind =
+    platform === Platform.Kuaishou && kind === UserListKind.Collected ? UserListKind.Posted : kind;
   useEffect(() => {
     saveUserContext(contextKey, { draft, accountID, request, kind });
   }, [contextKey, draft, accountID, request, kind]);
@@ -197,7 +211,7 @@ function UserWorkspace({
       >
         <Input
           aria-label="用户主页链接或用户ID"
-          placeholder="用户主页链接或用户 ID"
+          placeholder="小红书或快手的用户主页链接 / 用户 ID"
           prefix={<UserOutlined />}
           value={draft}
           maxLength={8192}
@@ -206,10 +220,15 @@ function UserWorkspace({
         />
         <Select
           aria-label="用户空间访问账号"
-          placeholder="选择访问账号"
+          placeholder={!available.length && usable.length ? '这个平台还没有账号' : '选择访问账号'}
           value={chosen?.id}
           loading={accounts.isPending}
-          options={available.map((a) => ({ value: a.id, label: a.nickname || a.name }))}
+          options={available.map((a) => ({
+            value: a.id,
+            label:
+              (mixedPlatforms ? platformShortLabels[a.platform] + ' · ' : '') +
+              (a.nickname || a.name),
+          }))}
           onChange={(id) => {
             setAccountID(id);
             if (request) openUser(id, false, request.userURL);
@@ -291,21 +310,28 @@ function UserWorkspace({
             </Tooltip>
           </section>
           <Tabs
-            activeKey={String(kind)}
+            activeKey={String(activeKind)}
             onChange={(value) => setKind(Number(value) as ListKind)}
             items={[
-              { key: String(UserListKind.Posted), label: '发布笔记' },
-              { key: String(UserListKind.Collected), label: '收藏笔记' },
+              {
+                key: String(UserListKind.Posted),
+                label: platform === Platform.Kuaishou ? '作品' : '发布笔记',
+              },
+              // Kuaishou has no collected listing this client can read, so the
+              // tab is not offered instead of failing after it is opened.
+              ...(platform === Platform.Kuaishou
+                ? []
+                : [{ key: String(UserListKind.Collected), label: '收藏笔记' }]),
             ]}
           />
           <UserList
-            key={request.requestID + ':' + kind}
+            key={request.requestID + ':' + activeKind}
             input={{
               account_id: request.accountID,
               credential_version: request.version,
               request_id: request.requestID,
               user_url: request.userURL,
-              kind,
+              kind: activeKind,
             }}
             version={request.version}
             onRefresh={() => openUser(request.accountID, true, request.userURL)}

@@ -10,6 +10,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 func parseFailure(f *notes.Failure) any {
@@ -45,7 +46,7 @@ func scanParseGroup(row scanner, withFingerprint bool) (parsing.Job, string, err
 func scanParseSource(row scanner) (parsing.Source, error) {
 	var s parsing.Source
 	var failure sql.NullString
-	err := row.Scan(&s.ID, &s.JobID, &s.Index, &s.TargetID, &s.AccountID, &s.CredentialVersion, &s.State, &s.Cursor, &s.Pages, &s.HasMore, &s.UserName, &failure, &s.LimitReason, &s.InputBlob, &s.Provider)
+	err := row.Scan(&s.ID, &s.JobID, &s.Index, &s.TargetID, &s.AccountID, &s.CredentialVersion, &s.State, &s.Cursor, &s.Pages, &s.HasMore, &s.UserName, &failure, &s.LimitReason, &s.InputBlob, &s.Provider, &s.Platform)
 	if err == nil && failure.Valid {
 		err = json.Unmarshal([]byte(failure.String), &s.Failure)
 	}
@@ -58,6 +59,9 @@ func scanBatchItem(row scanner, preview bool) (parsing.Item, error) {
 	if preview {
 		fields = append(fields, &i.AuthorID, &i.AuthorName, &i.AuthorAvatar, &i.CoverURL, &i.ImageCount, &i.VideoStreamCount, &i.HasLivePhoto, &i.LivePhotoCount)
 	}
+	// The platform column is last in both item queries, so it is scanned last
+	// whether or not the preview fields are present.
+	fields = append(fields, &i.Platform)
 	err := row.Scan(fields...)
 	if err == nil && failure.Valid {
 		err = json.Unmarshal([]byte(failure.String), &i.Failure)
@@ -105,7 +109,7 @@ func (s *Store) CreateParseGroup(ctx context.Context, j parsing.Job, request, fi
 		return err
 	}
 	for _, source := range sources {
-		if _, err = tx.ExecContext(ctx, query("parse_groups/create_source"), source.ID, j.ID, source.Index, source.TargetID, source.AccountID, source.CredentialVersion, source.InputBlob, source.Provider, source.State, parseFailure(source.Failure)); err != nil {
+		if _, err = tx.ExecContext(ctx, query("parse_groups/create_source"), source.ID, j.ID, source.Index, source.TargetID, source.AccountID, source.CredentialVersion, source.InputBlob, source.Provider, source.State, parseFailure(source.Failure), source.Platform); err != nil {
 			return err
 		}
 	}
@@ -182,7 +186,10 @@ func (s *Store) SaveParseUser(ctx context.Context, j parsing.Job, source parsing
 		return err
 	}
 	at := time.Now().UnixMilli()
-	if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), u.ID, u.Nickname, u.AvatarURL, string(u.Raw), at, at, at); err != nil {
+	// The batch path only accepts 小红书 links today, so the discovered author
+	// belongs to that platform; the column exists so this line becomes
+	// source.Platform when the Kuaishou batch path lands.
+	if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), u.ID, u.Nickname, u.AvatarURL, string(u.Raw), at, at, at, site.XHS); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, query("parse_groups/source_user"), u.ID, u.Nickname, source.ID); err != nil {
@@ -232,7 +239,7 @@ func (s *Store) SaveParsePage(ctx context.Context, j parsing.Job, source parsing
 				break
 			}
 		}
-		r, e := tx.ExecContext(ctx, query("parse_groups/create_item"), i.ID, j.ID, i.NoteID, i.Title, i.RawKind, i.PublishedAtMS, i.AccountID, i.CredentialVersion, i.RefBlob, i.Provider, v.Priority)
+		r, e := tx.ExecContext(ctx, query("parse_groups/create_item"), i.ID, j.ID, i.NoteID, i.Title, i.RawKind, i.PublishedAtMS, i.AccountID, i.CredentialVersion, i.RefBlob, i.Provider, v.Priority, i.Platform)
 		if e != nil {
 			return e
 		}

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import {
   NoteKind,
+  Platform,
   ThemeMode,
   LibrarySort,
   LibraryLiveFilter,
@@ -26,6 +27,7 @@ vi.mock('@/features/downloads/CreateDrawer', () => ({ CreateDownloadDrawer: vi.f
 
 const note = (id: string, kind = NoteKind.KindImage): NoteSummary => ({
   id,
+  platform: Platform.XHS,
   title: id,
   kind,
   raw_kind: '',

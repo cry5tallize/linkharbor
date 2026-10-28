@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as site$0 from "../site/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as xhsapi$0 from "../../xhsapi/models.js";
 
 export interface Detail {
@@ -98,6 +101,7 @@ export interface ParseJob {
     "id": string;
     "request_id": string;
     "account_id": string;
+    "platform": site$0.Platform;
     "note_id": string;
     "snapshot_id": string;
     "state": ParseState;
@@ -136,6 +140,7 @@ export interface Selection {
 export interface Snapshot {
     "id": string;
     "note_id": string;
+    "platform": site$0.Platform;
     "account_id": string;
     "credential_version": number;
     "parser_version": number;
@@ -153,6 +158,7 @@ export interface StartParse {
 
 export interface Summary {
     "id": string;
+    "platform": site$0.Platform;
     "author_id": string;
     "author_name": string;
     "author_avatar": string;

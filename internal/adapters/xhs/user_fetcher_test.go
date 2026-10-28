@@ -2,6 +2,7 @@ package xhs
 
 import (
 	"context"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 	"strings"
@@ -26,7 +27,7 @@ func TestUserFetcherUsesCorrectEndpointAndScopedAccessContext(t *testing.T) {
 	f := UserFetcher{Sessions: s}
 	ref := xhsapi.UserRef{ID: strings.Repeat("a", 24), Token: "user-token", Source: "pc_user"}
 	for _, kind := range []userspace.Kind{userspace.Posted, userspace.Collected} {
-		if _, err := f.Fetch(context.Background(), "account", 1, ref, kind, "next cursor"); err != nil {
+		if _, err := f.Fetch(context.Background(), site.XHS, "account", 1, ref, kind, "next cursor"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,7 +39,7 @@ func TestUserFetcherUsesCorrectEndpointAndScopedAccessContext(t *testing.T) {
 			t.Fatal(url)
 		}
 	}
-	if _, err := f.Fetch(context.Background(), "account", 2, ref, userspace.Posted, ""); err == nil || len(transport.urls) != 2 {
+	if _, err := f.Fetch(context.Background(), site.XHS, "account", 2, ref, userspace.Posted, ""); err == nil || len(transport.urls) != 2 {
 		t.Fatal("wrong credential reached transport")
 	}
 }

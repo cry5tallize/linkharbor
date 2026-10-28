@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 type SearchBackend interface {
@@ -41,7 +42,7 @@ func (s *SearchService) Prepare(ctx context.Context, input search.Selection) (re
 		}
 		return s.backend.WithParsing(ctx, func(ctx context.Context, p *parsing.Service) error {
 			var err error
-			result, err = p.StartRefs(ctx, account, version, input.RequestID, refs)
+			result, err = p.StartRefs(ctx, site.XHS, account, version, input.RequestID, refs)
 			return err
 		})
 	})

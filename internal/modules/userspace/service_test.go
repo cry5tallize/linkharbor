@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 	"strings"
 	"sync"
@@ -17,7 +18,7 @@ import (
 type fakeAccount struct{ version atomic.Int64 }
 
 func (a *fakeAccount) SessionAccount(context.Context, string) (accounts.Account, error) {
-	return accounts.Account{Enabled: true, HasCookie: true, Status: accounts.Valid, CredentialVersion: a.version.Load()}, nil
+	return accounts.Account{Platform: site.XHS, Enabled: true, HasCookie: true, Status: accounts.Valid, CredentialVersion: a.version.Load()}, nil
 }
 
 type fakeFetcher struct {
@@ -31,13 +32,13 @@ type fakeFetcher struct {
 	amount   int
 }
 
-func (f *fakeFetcher) Profile(_ context.Context, _ string, _ int64, id string) (xhsapi.UserProfile, error) {
+func (f *fakeFetcher) Profile(_ context.Context, _ site.Platform, _ string, _ int64, id string) (xhsapi.UserProfile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.profiles++
 	return xhsapi.UserProfile{ID: id, Nickname: "Author"}, nil
 }
-func (f *fakeFetcher) Fetch(ctx context.Context, _ string, _ int64, _ xhsapi.UserRef, kind Kind, cursor string) (xhsapi.UserNotesPage, error) {
+func (f *fakeFetcher) Fetch(ctx context.Context, _ site.Platform, _ string, _ int64, _ xhsapi.UserRef, kind Kind, cursor string) (xhsapi.UserNotesPage, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, kind.String()+":"+cursor)
 	fail := f.fail
@@ -107,6 +108,27 @@ func setup(t *testing.T) (*Service, *fakeAccount, *fakeFetcher) {
 func input() Input {
 	return Input{AccountID: "account", CredentialVersion: 1, RequestID: "request", UserURL: "cccccccccccccccccccccccc", Kind: Posted}
 }
+
+// TestKuaishouPageNeedsAKuaishouAccount pins the account/platform pairing: the
+// access account is a 小红书 one here, so a Kuaishou author must be refused before
+// any request is made.
+func TestKuaishouPageNeedsAKuaishouAccount(t *testing.T) {
+	s, _, f := setup(t)
+	ctx := context.Background()
+	_, err := s.Start(ctx, Input{
+		AccountID:         "account",
+		CredentialVersion: 1,
+		RequestID:         "kuaishou",
+		UserURL:           "https://www.kuaishou.com/profile/3xgqbnzwbmekmqm",
+		Kind:              Posted,
+	})
+	if err == nil || !strings.Contains(err.Error(), "其他平台") {
+		t.Fatalf("want a platform mismatch, got %v", err)
+	}
+	if len(f.calls) != 0 || f.profiles != 0 {
+		t.Fatalf("the refusal must not cost a request: %v %d", f.calls, f.profiles)
+	}
+}
 func TestUserCursorCacheAndTrustedSelection(t *testing.T) {
 	s, _, f := setup(t)
 	ctx := context.Background()
@@ -131,9 +153,9 @@ func TestUserCursorCacheAndTrustedSelection(t *testing.T) {
 	if err != nil || back.Items[0].Title == "mutated" {
 		t.Fatal("cache aliased", err)
 	}
-	account, version, refs, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{first.Items[0].ID, second.Items[0].ID}, RequestID: "prepare"})
-	if err != nil || account != "account" || version != 1 || len(refs) != 2 {
-		t.Fatal(account, version, refs, err)
+	platform, account, version, refs, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{first.Items[0].ID, second.Items[0].ID}, RequestID: "prepare"})
+	if err != nil || platform != site.XHS || account != "account" || version != 1 || len(refs) != 2 {
+		t.Fatal(platform, account, version, refs, err)
 	}
 	raw, _ := json.Marshal(second)
 	var dto map[string]json.RawMessage
@@ -143,7 +165,7 @@ func TestUserCursorCacheAndTrustedSelection(t *testing.T) {
 	if strings.Contains(string(raw), "private-token") || dto["cursor"] != nil {
 		t.Fatal("private access context exposed")
 	}
-	if _, _, _, err = s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{"foreign"}, RequestID: "prepare"}); err == nil {
+	if _, _, _, _, err = s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{"foreign"}, RequestID: "prepare"}); err == nil {
 		t.Fatal("foreign selection accepted")
 	}
 	before := s.Stats()
@@ -246,7 +268,7 @@ func TestUserFIFOFixedDeadlineAndProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(31 * time.Minute)
-	if _, err = s.Next(ctx, PageInput{SessionID: listKey(next, xhsapi.UserRef{ID: next.UserURL, Source: "pc_search"}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
+	if _, err = s.Next(ctx, PageInput{SessionID: listKey(next, site.XHS, xhsapi.UserRef{ID: next.UserURL, Source: "pc_search"}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
 }

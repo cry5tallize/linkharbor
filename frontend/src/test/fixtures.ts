@@ -11,6 +11,7 @@ import {
   LiveFilter,
   LiveMode,
   MediaKind,
+  Platform,
   Profile,
   ThemeMode,
   type Account,
@@ -32,6 +33,7 @@ export const fixtureUserID = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 export const fixtureAccount: Account = {
   id: 'account',
   name: '账号备注',
+  platform: Platform.XHS,
   nickname: '登录用户',
   user_id: fixtureUserID,
   avatar_url: 'https://cdn.example.test/account.png',
@@ -136,6 +138,7 @@ export const fixtureJob: CollectionJob = {
 export const fixtureItem: CollectionItem = {
   id: 'item',
   job_id: 'job',
+  platform: Platform.XHS,
   note_id: fixtureNoteID,
   title: '解析结果',
   raw_kind: 'video',
@@ -254,6 +257,7 @@ export const fixtureDetail: NoteDetail = {
   snapshot: {
     id: 'snapshot',
     note_id: fixtureNoteID,
+    platform: Platform.XHS,
     account_id: 'account',
     credential_version: 1,
     parser_version: 1,

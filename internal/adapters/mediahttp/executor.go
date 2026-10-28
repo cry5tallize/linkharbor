@@ -131,6 +131,24 @@ func (e *Executor) Prepare(ctx context.Context, c downloads.Config, item downloa
 	}
 	return downloads.Prepared{}, last
 }
+
+// referer picks the page a media request claims to come from.
+//
+// A CDN answers a request with no referer, or with a referer from another site,
+// more cautiously than one that matches the page the media is shown on. The CDN
+// host decides it, because the download plan carries URLs, not a platform: a
+// Kuaishou rendition lives on a Kuaishou CDN even when the plan came from a
+// mixed queue.
+func referer(host string) string {
+	host = strings.ToLower(host)
+	for _, domain := range []string{"kwaicdn.com", "yximgs.com", "kwimgs.com", "kuaishou.com", "chenzhongtech.com"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return "https://www.kuaishou.com/"
+		}
+	}
+	return "https://www.xiaohongshu.com/"
+}
+
 func (e *Executor) request(ctx context.Context, root *os.Root, part, address string, item downloads.Item, progress func(downloads.Progress)) (downloads.Prepared, int, bool, error) {
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
@@ -142,7 +160,7 @@ func (e *Executor) request(ctx context.Context, root *os.Root, part, address str
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36")
-	req.Header.Set("Referer", "https://www.xiaohongshu.com/")
+	req.Header.Set("Referer", referer(u.Hostname()))
 	response, err := e.client.Do(req)
 	if err != nil {
 		return downloads.Prepared{}, 0, true, &downloads.Failure{Kind: downloads.ErrorNetwork, Message: "媒体请求失败，请检查网络", Retryable: true}

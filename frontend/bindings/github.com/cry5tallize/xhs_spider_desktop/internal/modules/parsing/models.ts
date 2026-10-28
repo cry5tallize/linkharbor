@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as notes$0 from "../notes/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as site$0 from "../site/models.js";
 
 export enum AccountMode {
     /**
@@ -47,6 +50,7 @@ export interface Config {
 export interface Item {
     "id": string;
     "job_id": string;
+    "platform": site$0.Platform;
     "note_id": string;
     "title": string;
     "raw_kind": string;
@@ -167,6 +171,7 @@ export interface ReparseResult {
 export interface Source {
     "id": string;
     "job_id": string;
+    "platform": site$0.Platform;
     "index": number;
     "target_id": string;
     "account_id": string;

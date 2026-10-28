@@ -15,6 +15,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -27,6 +28,7 @@ type Service struct {
 	repository Repository
 	accounts   AccountSource
 	secrets    Secrets
+	resolver   Resolver
 	fetcher    Fetcher
 	ctx        context.Context
 	cancel     context.CancelFunc
@@ -39,31 +41,61 @@ type Service struct {
 	closeErr   error
 }
 
-func NewService(parent context.Context, r Repository, a AccountSource, secrets Secrets, f Fetcher) (*Service, error) {
+func NewService(parent context.Context, r Repository, a AccountSource, secrets Secrets, resolver Resolver, f Fetcher) (*Service, error) {
 	if err := r.RecoverParseGroups(parent); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	s := &Service{repository: r, accounts: a, secrets: secrets, fetcher: f, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), dispatcher: make(chan struct{}), active: map[string]*activeJob{}}
+	s := &Service{repository: r, accounts: a, secrets: secrets, resolver: resolver, fetcher: f, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), dispatcher: make(chan struct{}), active: map[string]*activeJob{}}
 	go s.loop()
 	return s, nil
 }
 func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
 	return s.start(ctx, input, 0)
 }
-func (s *Service) StartRefs(ctx context.Context, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
+
+// StartRefs creates a job from works the caller already resolved, such as a
+// selection made in the user space.
+//
+// The references are rebuilt into share links so one code path parses them; the
+// platform decides what a link looks like, because the two sites name a work
+// differently.
+func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
 	if len(refs) < 1 || len(refs) > 200 {
-		return Job{}, errors.New("每次最多解析200条搜索笔记")
+		return Job{}, errors.New("每次最多解析200条笔记")
 	}
 	links := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		if !objectID.MatchString(ref.ID) || len(ref.Token) > 4096 || len(ref.Source) > 128 {
-			return Job{}, errors.New("搜索笔记访问参数无效")
+		switch platform {
+		case site.Kuaishou:
+			if !kuaishouID(ref.ID) {
+				return Job{}, errors.New("快手作品 ID 无效")
+			}
+			links = append(links, "https://www.kuaishou.com/short-video/"+ref.ID)
+		case site.XHS:
+			if !objectID.MatchString(ref.ID) || len(ref.Token) > 4096 || len(ref.Source) > 128 {
+				return Job{}, errors.New("搜索笔记访问参数无效")
+			}
+			query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
+			links = append(links, "https://www.xiaohongshu.com/explore/"+ref.ID+"?"+query.Encode())
+		default:
+			return Job{}, errors.New("不支持的平台")
 		}
-		query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
-		links = append(links, "https://www.xiaohongshu.com/explore/"+ref.ID+"?"+query.Encode())
 	}
 	return s.start(ctx, Start{RequestID: requestID, AccountID: account, Mode: ModeNotes, Text: strings.Join(links, "\n"), Config: Defaults()}, version)
+}
+
+// kuaishouID mirrors the identifier shape the Kuaishou client accepts.
+func kuaishouID(value string) bool {
+	if len(value) < 6 || len(value) > 128 {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 func (s *Service) start(ctx context.Context, input Start, expectedVersion int64) (Job, error) {
 	input.RequestID = strings.TrimSpace(input.RequestID)
@@ -130,12 +162,31 @@ func (s *Service) start(ctx context.Context, input Start, expectedVersion int64)
 	at := time.Now().UnixMilli()
 	j := Job{ID: rand.Text(), Mode: input.Mode, State: Queued, Config: input.Config, CreatedAtMS: at, UpdatedAtMS: at, Revision: 1}
 	sources := make([]Source, 0, len(inputs))
+	// Accounts are pooled per platform: a 小红书 credential can never serve a
+	// Kuaishou source, so the assignment has to happen inside each platform.
+	counts := map[site.Platform]int{}
 	for index, text := range inputs {
-		a := pool[index%len(pool)]
-		v := Source{ID: rand.Text(), JobID: j.ID, Index: index + 1, AccountID: a.ID, CredentialVersion: a.CredentialVersion, State: SourcePending, HasMore: true, Provider: s.secrets.Provider()}
-		if len(text) > 8192 || !IsAllowedInput(text) {
+		platform := site.Detect(text)
+		var a accounts.Account
+		candidates := platformPool(pool, platform)
+		hasAccount := len(candidates) > 0
+		if hasAccount {
+			a = candidates[counts[platform]%len(candidates)]
+			counts[platform]++
+		} else {
+			// The source is recorded as failed below, but the row still needs a
+			// credential owner for the foreign key. It never runs.
+			a = pool[0]
+		}
+		v := Source{ID: rand.Text(), JobID: j.ID, Platform: platform, Index: index + 1, AccountID: a.ID, CredentialVersion: a.CredentialVersion, State: SourcePending, HasMore: true, Provider: s.secrets.Provider()}
+		switch {
+		case len(text) > 8192 || !platform.Valid():
 			v.State = SourceFailed
-			v.Failure = &notes.Failure{Kind: notes.ErrorResponse, Message: "输入不是有效的小红书链接或 ID"}
+			v.Failure = &notes.Failure{Kind: notes.ErrorResponse, Message: "输入不是有效的小红书或快手链接 / ID"}
+			text = ""
+		case !hasAccount:
+			v.State = SourceFailed
+			v.Failure = &notes.Failure{Kind: notes.ErrorAccount, Message: "没有这个平台可用的解析账号，请先在账号管理里添加"}
 			text = ""
 		}
 		body, _ := json.Marshal(SourceInput{URL: text})
@@ -158,6 +209,17 @@ func contains(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// platformPool keeps the accounts that belong to one platform.
+func platformPool(pool []accounts.Account, platform site.Platform) []accounts.Account {
+	out := make([]accounts.Account, 0, len(pool))
+	for _, a := range pool {
+		if a.Platform == platform {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 func (s *Service) signal() {
 	select {

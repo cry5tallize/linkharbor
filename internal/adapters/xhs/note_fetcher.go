@@ -8,12 +8,16 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type NoteFetcher struct{ Sessions *Sessions }
 
-func (f NoteFetcher) FetchNote(ctx context.Context, account string, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+	if platform != site.XHS {
+		return notes.Payload{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于小红书"}
+	}
 	lease, err := f.Sessions.Acquire(ctx, account)
 	if err != nil {
 		return notes.Payload{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "账号不可用，请检查 Cookie 或启用状态"}

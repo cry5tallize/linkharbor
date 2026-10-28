@@ -1,5 +1,5 @@
 UPDATE accounts SET status = ?1,
-    xhs_user_id = CASE WHEN ?1 = 2 THEN ?2 ELSE xhs_user_id END,
+    user_id = CASE WHEN ?1 = 2 THEN ?2 ELSE user_id END,
     nickname = CASE WHEN ?1 = 2 THEN ?3 ELSE nickname END,
     avatar_url = CASE WHEN ?1 = 2 THEN ?4 ELSE avatar_url END,
     last_error = ?5, validated_at_ms = ?6, updated_at_ms = ?6

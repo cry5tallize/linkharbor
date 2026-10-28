@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, App, Button, Checkbox, Dropdown, Input, Select } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
@@ -27,6 +27,7 @@ import {
   type NoteListInput,
 } from '@/shared/contracts';
 import { FilterTabs, WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
+import { platformShortLabels } from '@/shared/contracts/labels';
 import { NoteCover } from '@/shared/components/NoteCover';
 import { AuthorLink } from '@/shared/components/AuthorLink';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
@@ -429,6 +430,9 @@ export function Component() {
                       {note.title || '无标题笔记'}
                     </button>
                     <div className="collection-author">
+                      <span className="note-platform-tag" title="来源平台">
+                        {platformShortLabels[note.platform]}
+                      </span>
                       <AuthorLink
                         userID={note.author_id}
                         name={note.author_name}

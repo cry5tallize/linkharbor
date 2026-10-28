@@ -57,7 +57,7 @@ func (e *trackedDownload) Prepare(ctx context.Context, c downloads.Config, i dow
 }
 func saveDownloadNote(t *testing.T, s *Store, p notes.Payload) notes.Detail {
 	t.Helper()
-	n, err := notes.NewService(context.Background(), s, testAccounts{s}, nil)
+	n, err := notes.NewService(context.Background(), s, testAccounts{s}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

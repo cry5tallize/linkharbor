@@ -8,6 +8,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -137,6 +138,7 @@ type Job struct {
 type Source struct {
 	ID                string                  `json:"id"`
 	JobID             string                  `json:"job_id"`
+	Platform          site.Platform           `json:"platform"`
 	Index             int                     `json:"index"`
 	TargetID          string                  `json:"target_id"`
 	AccountID         string                  `json:"account_id"`
@@ -154,6 +156,7 @@ type Source struct {
 type Item struct {
 	ID                string                  `json:"id"`
 	JobID             string                  `json:"job_id"`
+	Platform          site.Platform           `json:"platform"`
 	NoteID            string                  `json:"note_id"`
 	Title             string                  `json:"title"`
 	RawKind           string                  `json:"raw_kind"`
@@ -232,9 +235,22 @@ type AccountSource interface {
 	List(context.Context) ([]accounts.Account, error)
 	SessionAccount(context.Context, string) (accounts.Account, error)
 }
+
+// Resolver reports which platform a source input belongs to and returns the
+// reference that platform's fetcher understands.
+//
+// It performs no network access: a short link carries no identifier yet, so the
+// worker expands it with Fetcher.ExpandURL before calling this.
+type Resolver interface {
+	ResolveNote(string) (site.Platform, xhsapi.NoteRef, error)
+	ResolveUser(string) (site.Platform, xhsapi.UserRef, error)
+}
+
 type Fetcher interface {
-	ExpandURL(context.Context, string) (string, error)
-	FetchUser(context.Context, string, string) (User, error)
-	FetchUserPage(context.Context, string, xhsapi.UserRef, string) (UserPage, error)
-	FetchNote(context.Context, string, xhsapi.NoteRef) (notes.Payload, error)
+	// ExpandURL follows a share link to the page it points at. Links that already
+	// name a work come back unchanged, so it is safe to call for every source.
+	ExpandURL(context.Context, site.Platform, string) (string, error)
+	FetchUser(context.Context, string, site.Platform, string) (User, error)
+	FetchUserPage(context.Context, string, site.Platform, xhsapi.UserRef, string) (UserPage, error)
+	FetchNote(context.Context, string, site.Platform, xhsapi.NoteRef) (notes.Payload, error)
 }

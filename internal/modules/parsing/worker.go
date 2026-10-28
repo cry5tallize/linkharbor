@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -43,7 +44,7 @@ func (s *Service) discover(j Job, source Source, n UserNote) (DiscoveredItem, er
 	if err != nil {
 		return DiscoveredItem{}, &notes.Failure{Kind: notes.ErrorStorage, Message: "无法保护笔记访问参数"}
 	}
-	i := Item{ID: rand.Text(), JobID: j.ID, NoteID: n.Ref.ID, Title: n.Title, RawKind: n.RawKind, PublishedAtMS: n.PublishedAtMS, AccountID: source.AccountID, CredentialVersion: source.CredentialVersion, RefBlob: blob, Provider: s.secrets.Provider()}
+	i := Item{ID: rand.Text(), JobID: j.ID, Platform: source.Platform, NoteID: n.Ref.ID, Title: n.Title, RawKind: n.RawKind, PublishedAtMS: n.PublishedAtMS, AccountID: source.AccountID, CredentialVersion: source.CredentialVersion, RefBlob: blob, Provider: s.secrets.Provider()}
 	priority := 0
 	if n.Ref.Token != "" {
 		priority = 1
@@ -134,15 +135,22 @@ func (s *Service) noteSource(ctx context.Context, j Job, source Source) error {
 	}
 	request, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	expanded, err := s.fetcher.ExpandURL(request, input.URL)
+	// Both platforms may receive a share link, so every note source is expanded
+	// before it is resolved; a link that already names a work comes back as is.
+	target, err := s.fetcher.ExpandURL(request, source.Platform, input.URL)
 	if err != nil {
 		return err
 	}
-	ref, err := xhsapi.ParseNoteURL(expanded)
+	platform, ref, err := s.resolver.ResolveNote(target)
 	if err != nil {
-		return &notes.Failure{Kind: notes.ErrorResponse, Message: "笔记链接中没有有效笔记 ID"}
+		return &notes.Failure{Kind: notes.ErrorResponse, Message: "链接中没有有效作品 ID"}
 	}
-	ref.ID = strings.ToLower(ref.ID)
+	if platform != source.Platform {
+		return &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
+	}
+	if platform == site.XHS {
+		ref.ID = strings.ToLower(ref.ID)
+	}
 	source.TargetID = ref.ID
 	source.State = SourceComplete
 	source.HasMore = false
@@ -161,20 +169,26 @@ func (s *Service) userSource(ctx context.Context, j Job, source Source) error {
 		return err
 	}
 	request, cancel := context.WithTimeout(ctx, 20*time.Second)
-	expanded, err := s.fetcher.ExpandURL(request, input.URL)
+	expanded, err := s.fetcher.ExpandURL(request, source.Platform, input.URL)
 	cancel()
 	if err != nil {
 		return err
 	}
-	ref, err := xhsapi.ParseUserURL(expanded)
+	platform, ref, err := s.resolver.ResolveUser(expanded)
 	if err != nil {
-		return &notes.Failure{Kind: notes.ErrorResponse, Message: "用户链接中没有有效用户 ID"}
+		return &notes.Failure{Kind: notes.ErrorResponse, Message: "用户链接中没有有效作者 ID"}
 	}
-	ref.ID = strings.ToLower(ref.ID)
+	if platform != source.Platform {
+		return &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
+	}
+	// 小红书 ids are lower-case hex; Kuaishou ids are case-sensitive.
+	if platform == site.XHS {
+		ref.ID = strings.ToLower(ref.ID)
+	}
 	source.TargetID = ref.ID
 	if source.UserName == "" {
 		request, cancel = context.WithTimeout(ctx, 30*time.Second)
-		u, e := s.fetcher.FetchUser(request, source.AccountID, ref.ID)
+		u, e := s.fetcher.FetchUser(request, source.AccountID, source.Platform, ref.ID)
 		cancel()
 		if e != nil {
 			return e
@@ -204,7 +218,7 @@ func (s *Service) userSource(ctx context.Context, j Job, source Source) error {
 			return s.repository.FinishParseSource(ctx, j, source)
 		}
 		request, cancel = context.WithTimeout(ctx, 45*time.Second)
-		page, e := s.fetcher.FetchUserPage(request, source.AccountID, ref, source.Cursor)
+		page, e := s.fetcher.FetchUserPage(request, source.AccountID, source.Platform, ref, source.Cursor)
 		cancel()
 		if e != nil {
 			return e
@@ -322,7 +336,8 @@ func (s *Service) detail(ctx context.Context, j Job, i Item) error {
 		return err
 	}
 	request, cancel := context.WithTimeout(ctx, 45*time.Second)
-	p, err := s.fetcher.FetchNote(request, i.AccountID, ref)
+	p, err := s.fetcher.FetchNote(request, i.AccountID, i.Platform, ref)
+	p.Platform = i.Platform
 	p.StartedAtMS = j.CreatedAtMS
 	cancel()
 	if err != nil {

@@ -1,6 +1,10 @@
 package accounts
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+)
 
 type Status int8
 
@@ -29,20 +33,21 @@ var (
 
 // Account is safe to send to the UI; it never contains a Cookie or ciphertext.
 type Account struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	UserID            string `json:"user_id"`
-	Nickname          string `json:"nickname"`
-	AvatarURL         string `json:"avatar_url"`
-	Status            Status `json:"status"`
-	Enabled           bool   `json:"enabled"`
-	IsDefault         bool   `json:"is_default"`
-	HasCookie         bool   `json:"has_cookie"`
-	CredentialVersion int64  `json:"credential_version"`
-	ValidatedAtMS     *int64 `json:"validated_at_ms"`
-	LastError         string `json:"last_error"`
-	CreatedAtMS       int64  `json:"created_at_ms"`
-	UpdatedAtMS       int64  `json:"updated_at_ms"`
+	ID                string        `json:"id"`
+	Name              string        `json:"name"`
+	Platform          site.Platform `json:"platform"`
+	UserID            string        `json:"user_id"`
+	Nickname          string        `json:"nickname"`
+	AvatarURL         string        `json:"avatar_url"`
+	Status            Status        `json:"status"`
+	Enabled           bool          `json:"enabled"`
+	IsDefault         bool          `json:"is_default"`
+	HasCookie         bool          `json:"has_cookie"`
+	CredentialVersion int64         `json:"credential_version"`
+	ValidatedAtMS     *int64        `json:"validated_at_ms"`
+	LastError         string        `json:"last_error"`
+	CreatedAtMS       int64         `json:"created_at_ms"`
+	UpdatedAtMS       int64         `json:"updated_at_ms"`
 }
 
 type Credential struct {
@@ -52,8 +57,9 @@ type Credential struct {
 }
 
 type Create struct {
-	Name   string `json:"name"`
-	Cookie string `json:"cookie"`
+	Name     string        `json:"name"`
+	Platform site.Platform `json:"platform"`
+	Cookie   string        `json:"cookie"`
 }
 type Update struct {
 	ID      string `json:"id"`

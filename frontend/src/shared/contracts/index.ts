@@ -4,6 +4,7 @@ export type {
   UpdateGeneral,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings/models';
 export { Profile } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths/models';
+export { Platform } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/site/models';
 export type { Bootstrap } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto/models';
 export { Status as AccountStatus } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts/models';
 export type {

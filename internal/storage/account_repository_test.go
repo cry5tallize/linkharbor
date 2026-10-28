@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 func TestAccountDefaultCookieVersionAndPrivacy(t *testing.T) {
@@ -18,7 +19,7 @@ func TestAccountDefaultCookieVersionAndPrivacy(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
 	for _, id := range []string{"first", "second"} {
-		a := accounts.Account{ID: id, Name: id, CreatedAtMS: now, UpdatedAtMS: now}
+		a := accounts.Account{ID: id, Name: id, Platform: site.XHS, CreatedAtMS: now, UpdatedAtMS: now}
 		if err := s.CreateAccount(ctx, accounts.Credential{Account: a, Provider: accounts.SecretDPAPI, Ciphertext: []byte("protected-secret")}); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +75,7 @@ func TestAccountProfilePersistsAndSurvivesFailedValidation(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
-	if err := s.CreateAccount(ctx, accounts.Credential{Account: accounts.Account{ID: "profile", Name: "备注", CreatedAtMS: now, UpdatedAtMS: now}, Provider: accounts.SecretDPAPI, Ciphertext: []byte("protected")}); err != nil {
+	if err := s.CreateAccount(ctx, accounts.Credential{Account: accounts.Account{ID: "profile", Name: "备注", Platform: site.XHS, CreatedAtMS: now, UpdatedAtMS: now}, Provider: accounts.SecretDPAPI, Ciphertext: []byte("protected")}); err != nil {
 		t.Fatal(err)
 	}
 	identity := accounts.Identity{UserID: "user-id", Nickname: "昵称", AvatarURL: "https://cdn.example.test/avatar.png"}
@@ -128,7 +129,14 @@ func TestAccountAvatarMigrationPreservesExistingProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UnixMilli()
-	if _, err := legacy.ExecContext(ctx, query("accounts/create"), "legacy", "备注", []byte("protected"), accounts.SecretDPAPI, now, now); err != nil {
+	// The row is written through the schema as it existed at version 6, so this
+	// uses a literal INSERT rather than the current query, which now also names
+	// columns the upgrade adds.
+	if _, err := legacy.ExecContext(ctx,
+		`INSERT INTO accounts (id, name, status, enabled, is_default, secret_blob,
+		                      secret_provider, credential_version, created_at_ms, updated_at_ms)
+		 VALUES (?, ?, 1, 1, 1, ?, ?, 1, ?, ?)`,
+		"legacy", "备注", []byte("protected"), accounts.SecretDPAPI, now, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := legacy.ExecContext(ctx, "UPDATE accounts SET xhs_user_id=?, nickname=? WHERE id=?", "user-id", "旧昵称", "legacy"); err != nil {

@@ -1,0 +1,422 @@
+{
+  "generated_by": "go/sign/testdata/genvectors.py",
+  "reference": "utils/sign/falcon_pure.py",
+  "startup_random": 1786880034017,
+  "count": 100,
+  "guard_count": 100,
+  "scripts_len": 24,
+  "secs_stack": "spatchRequest (https://p23-plat.wskwai.com/kos/nlav111422/ks-web/assets/index-bZyTA7JL.js:32:235479)",
+  "vectors": [
+    {
+      "name": "live_websocketinfo_get",
+      "sdk_version": 43469,
+      "omit_empty_body": false,
+      "path": "/live_api/liveroom/websocketinfo",
+      "method": "GET",
+      "query": {
+        "__obj": [
+          [
+            "liveStreamId",
+            "d_5RccxXoFE"
+          ]
+        ]
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_c2dd442022680dd08329889c44d28e89898889898988561125339b04ab3c69d69a4b298812dfb753f2dfb76189"
+    },
+    {
+      "name": "live_userinfo_get",
+      "sdk_version": 43469,
+      "omit_empty_body": false,
+      "path": "/live_api/baseuser/userinfo/byid",
+      "method": "GET",
+      "query": {
+        "__obj": [
+          [
+            "principalId",
+            "3xjgwdr9sfzyx89"
+          ]
+        ]
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_6679e08486cca974278d2c38e0762a2d2d2c2d2d2d2cf2b5819737f20e9bcd723eef8d2cb67b13f7567b13c52d"
+    },
+    {
+      "name": "live_userlogin_post_json",
+      "sdk_version": 43469,
+      "omit_empty_body": false,
+      "path": "/live_api/baseuser/userLogin",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "userLoginInfo",
+            {
+              "__obj": [
+                [
+                  "authToken",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ],
+                [
+                  "sid",
+                  "kuaishou.live.web"
+                ]
+              ]
+            }
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_7669f09496dcb964379d3c28f0663a3d3d3c3d3d3d3ce2a591872cb24c8cdd622eff9d3ca66b03e7466b03d53d"
+    },
+    {
+      "name": "live_room_status",
+      "sdk_version": 43469,
+      "omit_empty_body": false,
+      "path": "/live_api/liveroom/status",
+      "method": "GET",
+      "query": {
+        "__obj": [
+          [
+            "liveStreamId",
+            "d_5RccxXoFE"
+          ],
+          [
+            "source",
+            "2"
+          ]
+        ]
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_6e71e88c8ec4a17c2f852430e87e2225252425252524fabd899f3eaf5b92c57a36e78524be731bff5e731bcd25"
+    },
+    {
+      "name": "www_profile_get_no_body",
+      "sdk_version": 43468,
+      "omit_empty_body": true,
+      "path": "/rest/v/profile/get",
+      "method": "GET",
+      "query": {
+        "__obj": []
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_7e61f99c9ed4b16c3f953420f86e3235353435353534eaad998f23b84181d56a26f79534ae630bef4e630bdd35"
+    },
+    {
+      "name": "www_feed_hot_empty_body",
+      "sdk_version": 43468,
+      "omit_empty_body": true,
+      "path": "/rest/v/feed/hot",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_e6f96104064c29f4a70dacb860f6aaadadacadadadac72350117eb73db144df2be6f0dac36fb9377d6fb9345ad"
+    },
+    {
+      "name": "www_search_feed_body",
+      "sdk_version": 43468,
+      "omit_empty_body": true,
+      "path": "/rest/v/search/feed",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "keyword",
+            "美食"
+          ],
+          [
+            "page",
+            "search"
+          ],
+          [
+            "webPageArea",
+            ""
+          ],
+          [
+            "pcursor",
+            ""
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_f4eb7316145e3be6b51fbeaa72e4b8bfbfbebfbfbfbe60271305ff66cf075fe0ac7d1fbe24e98165c4e98157bf"
+    },
+    {
+      "name": "www_profile_feed_body",
+      "sdk_version": 43468,
+      "omit_empty_body": true,
+      "path": "/rest/v/profile/feed",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "user_id",
+            "3xjgwdr9sfzyx89"
+          ],
+          [
+            "pcursor",
+            ""
+          ],
+          [
+            "page",
+            "profile"
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_435cc4a1a3e98c5102a8091dc5530f08080908080809d790a4b212817aebe8571bcaa809935e36d2735e36e008"
+    },
+    {
+      "name": "js_integer_key_order",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/v/cp/submit",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "b",
+            1
+          ],
+          [
+            "2",
+            2
+          ],
+          [
+            "a",
+            3
+          ],
+          [
+            "10",
+            4
+          ],
+          [
+            "1",
+            5
+          ],
+          [
+            "01",
+            6
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_7d62fa9f9dd7b26f3c963723fb6d3136363736363637e9ae9a8c25bb4185d66925f49637ad6008ec4d6008de36"
+    },
+    {
+      "name": "js_number_formatting",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/v/numbers",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "int_float",
+            1.0
+          ],
+          [
+            "tiny",
+            1e-07
+          ],
+          [
+            "big",
+            1e+21
+          ],
+          [
+            "negzero",
+            0.0
+          ],
+          [
+            "frac",
+            2.5
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_7a65fd989ad0b5683b913024fc6a3631313031313130eea99d8b2abf4187d16e22f39130aa670feb4a670fd931"
+    },
+    {
+      "name": "unicode_body_and_path",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/v/评论/list",
+      "method": "POST",
+      "query": {
+        "__obj": [
+          [
+            "关键词",
+            "美食"
+          ]
+        ]
+      },
+      "body": {
+        "__obj": [
+          [
+            "caption",
+            "中文😀 emoji"
+          ],
+          [
+            "note",
+            "quote\"and\\slash"
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_ced1492c2e6401dc8f25849048de82858584858585845a1d293f9e0da13165da964725841ed3bb5ffed3bb6d85"
+    },
+    {
+      "name": "query_null_value",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/v/query/null",
+      "method": "GET",
+      "query": {
+        "__obj": [
+          [
+            "a",
+            null
+          ],
+          [
+            "b",
+            "x"
+          ]
+        ]
+      },
+      "body": null,
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_b2ad355052187da0f359f8ec34a2fef9f9f8f9f9f9f826615543bd76874f19a6ea3b59f862afc72382afc711f9"
+    },
+    {
+      "name": "cp_video_submit",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/cp/works/v2/video/pc/submit",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "fileId",
+            "abc"
+          ],
+          [
+            "caption",
+            ""
+          ],
+          [
+            "photoType",
+            1
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": {
+        "__obj": [
+          [
+            "appKey",
+            "mMovf2dVDF"
+          ],
+          [
+            "debug",
+            false
+          ],
+          [
+            "sampling",
+            1
+          ]
+        ]
+      },
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_809f0762602a4f92c16bcade0690cccbcbcacbcbcbca145367718c44b52a2b94d8096bca509df511b09df523cb"
+    },
+    {
+      "name": "post_body_no_query",
+      "sdk_version": 43468,
+      "omit_empty_body": false,
+      "path": "/rest/v/photo/comment/list",
+      "method": "POST",
+      "query": {
+        "__obj": []
+      },
+      "body": {
+        "__obj": [
+          [
+            "photoId",
+            "3xnjb6xrxbiffb9"
+          ],
+          [
+            "pcursor",
+            ""
+          ]
+        ]
+      },
+      "content_type": "application/json",
+      "project_info": null,
+      "now_ms": 1786880035000,
+      "rand48": 123456789,
+      "signature": "HUDR_sFnX-DtsGUFXsbDPT3TMP-sk0is6A6ZH7E4jlryNsQCuNZZRdSj1s8iIQL_CzYl1qEaCKXZ1Qul4A0B9srS50qlqmo1ekhckPk6DAhrslMP3hB67Z7lgc3p-2cIjWWAFDvwSRQLu6-_7QxYIzhKdDXvJ7k1ZiNdT-bUlhQif$HE_a6b92144460c69b4e74decf820b6eaededecedededec32754157f63f995f0db2fe2f4dec76bbd33796bbd305ed"
+    }
+  ]
+}

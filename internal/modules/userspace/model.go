@@ -2,9 +2,11 @@ package userspace
 
 import (
 	"context"
+
 	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -26,6 +28,8 @@ func (k Kind) String() string {
 	return "unknown"
 }
 
+// Input carries the author link; the service derives the platform from it rather
+// than trusting a caller-supplied value.
 type Input struct {
 	RequestID         string `json:"request_id"`
 	AccountID         string `json:"account_id"`
@@ -41,6 +45,7 @@ type ProfileInput struct {
 }
 type Profile struct {
 	User        xhsapi.UserProfile `json:"user"`
+	Platform    site.Platform      `json:"platform"`
 	CacheHit    bool               `json:"cache_hit"`
 	FetchedAtMS int64              `json:"fetched_at_ms"`
 	ExpiresAtMS int64              `json:"expires_at_ms"`
@@ -48,6 +53,7 @@ type Profile struct {
 type Page struct {
 	SessionID   string              `json:"session_id"`
 	UserID      string              `json:"user_id"`
+	Platform    site.Platform       `json:"platform"`
 	Kind        Kind                `json:"kind"`
 	Page        int                 `json:"page"`
 	Items       []xhsapi.SearchCard `json:"items"`
@@ -85,8 +91,8 @@ type AccountSource interface {
 	SessionAccount(context.Context, string) (accounts.Account, error)
 }
 type Fetcher interface {
-	Profile(context.Context, string, int64, string) (xhsapi.UserProfile, error)
-	Fetch(context.Context, string, int64, xhsapi.UserRef, Kind, string) (xhsapi.UserNotesPage, error)
+	Profile(context.Context, site.Platform, string, int64, string) (xhsapi.UserProfile, error)
+	Fetch(context.Context, site.Platform, string, int64, xhsapi.UserRef, Kind, string) (xhsapi.UserNotesPage, error)
 }
 type PageInput = search.PageInput
 type Selection = search.Selection

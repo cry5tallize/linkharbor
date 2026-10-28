@@ -5,20 +5,27 @@ import (
 	"errors"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	core "github.com/cry5tallize/xhs_spider_desktop/internal/xhs"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type AccountProbe struct{ Sessions *Sessions }
 
-func (AccountProbe) CheckCookie(raw string) error {
+func (AccountProbe) CheckCookie(platform site.Platform, raw string) error {
+	if platform != site.XHS {
+		return errors.New("这份 Cookie 属于其他平台")
+	}
 	if _, err := core.NewSession(raw, core.SessionOptions{}); err != nil {
 		return errors.New("Cookie 格式错误，需要有效的 a1 和 web_session")
 	}
 	return nil
 }
 
-func (p AccountProbe) CheckAccount(ctx context.Context, id string) (accounts.Identity, accounts.Status, int64, error) {
+func (p AccountProbe) CheckAccount(ctx context.Context, id string, platform site.Platform) (accounts.Identity, accounts.Status, int64, error) {
+	if platform != site.XHS {
+		return accounts.Identity{}, accounts.Error, 0, errors.New("这份 Cookie 属于其他平台")
+	}
 	lease, err := p.Sessions.Acquire(ctx, id)
 	if err != nil {
 		return accounts.Identity{}, accounts.Error, 0, err

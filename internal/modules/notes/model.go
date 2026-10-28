@@ -5,6 +5,8 @@ package notes
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -80,49 +82,52 @@ type StartParse struct {
 	Input     string `json:"input"`
 }
 type ParseJob struct {
-	ID           string     `json:"id"`
-	RequestID    string     `json:"request_id"`
-	AccountID    string     `json:"account_id"`
-	NoteID       string     `json:"note_id"`
-	SnapshotID   string     `json:"snapshot_id"`
-	State        ParseState `json:"state"`
-	Failure      *Failure   `json:"failure"`
-	CreatedAtMS  int64      `json:"created_at_ms"`
-	StartedAtMS  *int64     `json:"started_at_ms"`
-	FinishedAtMS *int64     `json:"finished_at_ms"`
-	UpdatedAtMS  int64      `json:"updated_at_ms"`
-	Revision     int64      `json:"revision"`
+	ID           string        `json:"id"`
+	RequestID    string        `json:"request_id"`
+	AccountID    string        `json:"account_id"`
+	Platform     site.Platform `json:"platform"`
+	NoteID       string        `json:"note_id"`
+	SnapshotID   string        `json:"snapshot_id"`
+	State        ParseState    `json:"state"`
+	Failure      *Failure      `json:"failure"`
+	CreatedAtMS  int64         `json:"created_at_ms"`
+	StartedAtMS  *int64        `json:"started_at_ms"`
+	FinishedAtMS *int64        `json:"finished_at_ms"`
+	UpdatedAtMS  int64         `json:"updated_at_ms"`
+	Revision     int64         `json:"revision"`
 }
 type Summary struct {
-	ID                string `json:"id"`
-	AuthorID          string `json:"author_id"`
-	AuthorName        string `json:"author_name"`
-	AuthorAvatar      string `json:"author_avatar"`
-	AccountID         string `json:"account_id"`
-	Kind              Kind   `json:"kind"`
-	RawKind           string `json:"raw_kind"`
-	Title             string `json:"title"`
-	Description       string `json:"description"`
-	HasLivePhoto      bool   `json:"has_live_photo"`
-	ImageCount        int    `json:"image_count"`
-	VideoStreamCount  int    `json:"video_stream_count"`
-	MotionStreamCount int    `json:"motion_stream_count"`
-	CoverURL          string `json:"cover_url"`
-	PublishedAtMS     *int64 `json:"published_at_ms"`
-	ModifiedAtMS      *int64 `json:"modified_at_ms"`
-	FetchedAtMS       int64  `json:"fetched_at_ms"`
-	SnapshotID        string `json:"snapshot_id"`
+	ID                string        `json:"id"`
+	Platform          site.Platform `json:"platform"`
+	AuthorID          string        `json:"author_id"`
+	AuthorName        string        `json:"author_name"`
+	AuthorAvatar      string        `json:"author_avatar"`
+	AccountID         string        `json:"account_id"`
+	Kind              Kind          `json:"kind"`
+	RawKind           string        `json:"raw_kind"`
+	Title             string        `json:"title"`
+	Description       string        `json:"description"`
+	HasLivePhoto      bool          `json:"has_live_photo"`
+	ImageCount        int           `json:"image_count"`
+	VideoStreamCount  int           `json:"video_stream_count"`
+	MotionStreamCount int           `json:"motion_stream_count"`
+	CoverURL          string        `json:"cover_url"`
+	PublishedAtMS     *int64        `json:"published_at_ms"`
+	ModifiedAtMS      *int64        `json:"modified_at_ms"`
+	FetchedAtMS       int64         `json:"fetched_at_ms"`
+	SnapshotID        string        `json:"snapshot_id"`
 }
 type Snapshot struct {
-	ID                string   `json:"id"`
-	NoteID            string   `json:"note_id"`
-	AccountID         string   `json:"account_id"`
-	CredentialVersion int64    `json:"credential_version"`
-	ParserVersion     int      `json:"parser_version"`
-	Warnings          []string `json:"warnings"`
-	FetchedAtMS       int64    `json:"fetched_at_ms"`
-	RawSHA256         string   `json:"raw_sha256"`
-	RawAvailable      bool     `json:"raw_available"`
+	ID                string        `json:"id"`
+	NoteID            string        `json:"note_id"`
+	Platform          site.Platform `json:"platform"`
+	AccountID         string        `json:"account_id"`
+	CredentialVersion int64         `json:"credential_version"`
+	ParserVersion     int           `json:"parser_version"`
+	Warnings          []string      `json:"warnings"`
+	FetchedAtMS       int64         `json:"fetched_at_ms"`
+	RawSHA256         string        `json:"raw_sha256"`
+	RawAvailable      bool          `json:"raw_available"`
 }
 type Detail struct {
 	Snapshot Snapshot    `json:"snapshot"`
@@ -132,6 +137,7 @@ type Detail struct {
 // Payload is private to adapters/storage. Raw is excluded from normal DTOs.
 type Payload struct {
 	StartedAtMS       int64
+	Platform          site.Platform
 	Note              xhsapi.Note
 	Raw               json.RawMessage
 	Warnings          []string
@@ -172,7 +178,7 @@ type Resolved struct {
 
 func Project(detail Detail) Summary {
 	n := detail.Note
-	s := Summary{ID: n.ID, AuthorID: n.User.ID, AuthorName: n.User.Nickname, RawKind: n.Type, Title: n.Title, Description: n.Description,
+	s := Summary{ID: n.ID, Platform: detail.Snapshot.Platform, AuthorID: n.User.ID, AuthorName: n.User.Nickname, RawKind: n.Type, Title: n.Title, Description: n.Description,
 		HasLivePhoto: n.HasLivePhoto, ImageCount: len(n.Images), PublishedAtMS: n.CreatedAtMS, ModifiedAtMS: n.UpdatedAtMS,
 		FetchedAtMS: detail.Snapshot.FetchedAtMS, SnapshotID: detail.Snapshot.ID}
 	s.AuthorAvatar, s.AccountID = n.User.AvatarURL, detail.Snapshot.AccountID

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 type Repository interface {
@@ -27,21 +29,34 @@ type Secrets interface {
 	Unprotect([]byte, string) ([]byte, error)
 }
 
+// Probe validates a credential for one platform. A cookie is only meaningful to
+// the site that issued it, so every entry point states which platform it means.
 type Probe interface {
-	CheckCookie(string) error
-	CheckAccount(context.Context, string) (Identity, Status, int64, error)
+	CheckCookie(site.Platform, string) error
+	CheckAccount(context.Context, string, site.Platform) (Identity, Status, int64, error)
 }
 
 type Service struct {
 	repository Repository
 	secrets    Secrets
-	probe      Probe
+	probes     map[site.Platform]Probe
 	clock      func() time.Time
 	invalidate func(string)
 }
 
-func NewService(repository Repository, secrets Secrets, probe Probe) *Service {
-	return &Service{repository: repository, secrets: secrets, probe: probe, clock: time.Now}
+func NewService(repository Repository, secrets Secrets, probes map[site.Platform]Probe) *Service {
+	return &Service{repository: repository, secrets: secrets, probes: probes, clock: time.Now}
+}
+
+func (s *Service) probeFor(platform site.Platform) (Probe, error) {
+	if !platform.Valid() {
+		return nil, errors.New("请选择账号所属平台")
+	}
+	probe := s.probes[platform]
+	if probe == nil {
+		return nil, errors.New("这个平台暂不支持账号校验")
+	}
+	return probe, nil
 }
 
 // SetInvalidator is wired once during application startup, before commands run.
@@ -86,7 +101,11 @@ func normalizeName(name string) (string, error) {
 	return name, nil
 }
 
-func (s *Service) normalizeCookie(cookie string) (string, error) {
+func (s *Service) normalizeCookie(platform site.Platform, cookie string) (string, error) {
+	probe, err := s.probeFor(platform)
+	if err != nil {
+		return "", err
+	}
 	cookie = strings.TrimSpace(cookie)
 	if len(cookie) >= 7 && strings.EqualFold(cookie[:7], "cookie:") {
 		cookie = strings.TrimSpace(cookie[7:])
@@ -94,7 +113,7 @@ func (s *Service) normalizeCookie(cookie string) (string, error) {
 	if cookie == "" || len(cookie) > 64*1024 {
 		return "", errors.New("请填写有效的 Cookie")
 	}
-	if err := s.probe.CheckCookie(cookie); err != nil {
+	if err := probe.CheckCookie(platform, cookie); err != nil {
 		return "", err
 	}
 	return cookie, nil
@@ -107,7 +126,16 @@ func (s *Service) Create(ctx context.Context, input Create) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	cookie, err := s.normalizeCookie(input.Cookie)
+	// The account form does not offer a platform switch yet, so an unspecified
+	// platform means the app's original one. Every other caller states it
+	// explicitly, and an unknown value is still rejected by probeFor.
+	if input.Platform == site.Unknown {
+		input.Platform = site.XHS
+	}
+	if _, err = s.probeFor(input.Platform); err != nil {
+		return Account{}, err
+	}
+	cookie, err := s.normalizeCookie(input.Platform, input.Cookie)
 	if err != nil {
 		return Account{}, err
 	}
@@ -117,7 +145,7 @@ func (s *Service) Create(ctx context.Context, input Create) (Account, error) {
 		return Account{}, errors.New("无法加密 Cookie，本次未保存")
 	}
 	now := s.clock().UnixMilli()
-	account := Account{ID: id, Name: name, Status: Unchecked, Enabled: true, HasCookie: true, CredentialVersion: 1, CreatedAtMS: now, UpdatedAtMS: now}
+	account := Account{ID: id, Name: name, Platform: input.Platform, Status: Unchecked, Enabled: true, HasCookie: true, CredentialVersion: 1, CreatedAtMS: now, UpdatedAtMS: now}
 	if err = s.repository.CreateAccount(ctx, Credential{account, s.secrets.Provider(), ciphertext}); err != nil {
 		return Account{}, err
 	}
@@ -140,7 +168,11 @@ func (s *Service) Update(ctx context.Context, input Update) (Account, error) {
 }
 
 func (s *Service) ReplaceCookie(ctx context.Context, input ReplaceCookie) (Account, error) {
-	cookie, err := s.normalizeCookie(input.Cookie)
+	existing, err := s.repository.GetAccount(ctx, input.ID)
+	if err != nil {
+		return Account{}, err
+	}
+	cookie, err := s.normalizeCookie(existing.Platform, input.Cookie)
 	if err != nil {
 		return Account{}, err
 	}
@@ -172,9 +204,17 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 
 // Validate is an explicit user command. Creating/listing an account never sends a request.
 func (s *Service) Validate(ctx context.Context, id string) (Account, error) {
+	account, err := s.repository.GetAccount(ctx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	probe, err := s.probeFor(account.Platform)
+	if err != nil {
+		return Account{}, err
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	identity, status, version, probeErr := s.probe.CheckAccount(probeCtx, id)
+	identity, status, version, probeErr := probe.CheckAccount(probeCtx, id, account.Platform)
 	if version == 0 {
 		return Account{}, probeErr
 	}

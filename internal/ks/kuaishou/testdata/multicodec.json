@@ -1,0 +1,43 @@
+{
+  "user": {"userInfoQuery": {"ownerInfo": {"name": "viewer, not broadcaster"}}},
+  "liveroom": {
+    "activeIndex": 0,
+    "playList": [
+      {
+        "liveStream": {
+          "id": "synthetic-stream",
+          "poster": "https://images.example/live-cover.jpg?token=undefined",
+          "playUrls": {
+            "h264": {
+              "adaptationSet": {
+                "representation": [
+                  {"bitrate": 1000, "qualityType": "STANDARD", "level": 30, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 0, "url": "https://cdn.example/avc-standard.flv?token=undefined&x=1", "name": "\u9ad8\u6e05", "shortName": "\u9ad8\u6e05"},
+                  {"bitrate": 2000, "qualityType": "HIGH", "level": 50, "hidden": false, "enableAdaptive": true, "defaultSelect": true, "id": 1, "url": "https://cdn.example/avc-high.flv", "name": "\u8d85\u6e05", "shortName": "\u8d85\u6e05"},
+                  {"bitrate": 4000, "qualityType": "SUPER", "level": 70, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 2, "url": "https://cdn.example/avc-super.flv", "name": "\u84dd\u5149 4M", "shortName": "4M"},
+                  {"bitrate": 8000, "qualityType": "BLUE_RAY", "level": 130, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 3, "url": "https://cdn.example/avc-blue-ray.flv", "name": "\u84dd\u5149 \u8d28\u81fb", "shortName": "\u8d28\u81fb"},
+                  {"bitrate": 32000, "qualityType": "UHD_4K", "level": 490, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 4, "url": "https://cdn.example/avc-4k.flv", "name": "4K", "shortName": "4K"}
+                ]
+              }
+            },
+            "hevc": {
+              "adaptationSet": {
+                "representation": [
+                  {"bitrate": 1000, "qualityType": "STANDARD", "level": 30, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 0, "url": "https://cdn.example/hevc-standard.flv", "name": "\u9ad8\u6e05", "shortName": "\u9ad8\u6e05"},
+                  {"bitrate": 2000, "qualityType": "HIGH", "level": 50, "hidden": false, "enableAdaptive": true, "defaultSelect": true, "id": 1, "url": "https://cdn.example/hevc-high.flv", "name": "\u8d85\u6e05", "shortName": "\u8d85\u6e05"},
+                  {"bitrate": 4000, "qualityType": "SUPER", "level": 70, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 2, "url": "https://cdn.example/hevc-super.flv", "name": "\u84dd\u5149 4M", "shortName": "4M"},
+                  {"bitrate": 8000, "qualityType": "BLUE_RAY", "level": 130, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 3, "url": "https://cdn.example/hevc-blue-ray.flv", "name": "\u84dd\u5149 \u8d28\u81fb", "shortName": "\u8d28\u81fb"},
+                  {"bitrate": 32000, "qualityType": "UHD_4K", "level": 490, "hidden": false, "enableAdaptive": true, "defaultSelect": false, "id": 4, "url": "https://cdn.example/hevc-4k.flv", "name": "4K", "shortName": "4K"}
+                ]
+              }
+            }
+          },
+          "hlsPlayUrl": "https://cdn.example/avc-standard.m3u8?token=undefined&x=1"
+        },
+        "author": {"id": "synthetic", "name": "broadcaster", "living": false, "avatar": "https://images.example/avatar.jpg"},
+        "gameInfo": {"poster": "https://images.example/game.jpg"},
+        "isLiving": true,
+        "status": {"forbiddenState": 1}
+      }
+    ]
+  }
+}

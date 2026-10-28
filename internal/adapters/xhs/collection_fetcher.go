@@ -12,6 +12,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -36,7 +37,10 @@ func NewCollectionFetcher(s *Sessions) *CollectionFetcher {
 	return f
 }
 func (f *CollectionFetcher) Close() error { f.transport.CloseIdleConnections(); return nil }
-func (f *CollectionFetcher) ExpandURL(ctx context.Context, input string) (string, error) {
+func (f *CollectionFetcher) ExpandURL(ctx context.Context, platform site.Platform, input string) (string, error) {
+	if platform != site.XHS {
+		return "", &notes.Failure{Kind: notes.ErrorResponse, Message: "这个链接属于其他平台"}
+	}
 	if !parsing.IsAllowedInput(input) {
 		return "", &notes.Failure{Kind: notes.ErrorResponse, Message: "输入不是支持的小红书链接或 ID"}
 	}
@@ -64,7 +68,10 @@ func (f *CollectionFetcher) ExpandURL(ctx context.Context, input string) (string
 	}
 	return final, nil
 }
-func (f *CollectionFetcher) FetchUser(ctx context.Context, account, id string) (parsing.User, error) {
+func (f *CollectionFetcher) FetchUser(ctx context.Context, account string, platform site.Platform, id string) (parsing.User, error) {
+	if platform != site.XHS {
+		return parsing.User{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于小红书"}
+	}
 	l, err := f.Sessions.Acquire(ctx, account)
 	if err != nil {
 		return parsing.User{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "账号不可用"}
@@ -95,7 +102,10 @@ func (f *CollectionFetcher) FetchUser(ctx context.Context, account, id string) (
 	}
 	return parsing.User{ID: id, Nickname: d.Basic.Nickname, AvatarURL: avatar, Raw: r.Data, CredentialVersion: l.Version}, nil
 }
-func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+	if platform != site.XHS {
+		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于小红书"}
+	}
 	l, err := f.Sessions.Acquire(ctx, account)
 	if err != nil {
 		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "账号不可用"}

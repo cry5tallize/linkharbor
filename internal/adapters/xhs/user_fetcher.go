@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
@@ -31,14 +32,20 @@ func (f UserFetcher) response(ctx context.Context, account string, version int64
 	}
 	return r, nil
 }
-func (f UserFetcher) Profile(ctx context.Context, account string, version int64, id string) (xhsapi.UserProfile, error) {
+func (f UserFetcher) Profile(ctx context.Context, platform site.Platform, account string, version int64, id string) (xhsapi.UserProfile, error) {
+	if platform != site.XHS {
+		return xhsapi.UserProfile{}, errors.New("这个账号不属于小红书")
+	}
 	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhsapi.Client) (*xhsapi.Response, error) { return c.GetUserInfo(ctx, id) })
 	if err != nil {
 		return xhsapi.UserProfile{}, err
 	}
 	return r.DecodeUserProfile(id)
 }
-func (f UserFetcher) Fetch(ctx context.Context, account string, version int64, ref xhsapi.UserRef, kind userspace.Kind, cursor string) (xhsapi.UserNotesPage, error) {
+func (f UserFetcher) Fetch(ctx context.Context, platform site.Platform, account string, version int64, ref xhsapi.UserRef, kind userspace.Kind, cursor string) (xhsapi.UserNotesPage, error) {
+	if platform != site.XHS {
+		return xhsapi.UserNotesPage{}, errors.New("这个账号不属于小红书")
+	}
 	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhsapi.Client) (*xhsapi.Response, error) {
 		options := xhsapi.UserNotesOptions{Num: 30, Cursor: cursor, Token: ref.Token, Source: ref.Source}
 		if kind == userspace.Collected {

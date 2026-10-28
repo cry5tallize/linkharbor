@@ -12,6 +12,7 @@ import (
 	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
@@ -27,7 +28,7 @@ type testFetch struct {
 	payload notes.Payload
 }
 
-func (f testFetch) FetchNote(ctx context.Context, _ string, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f testFetch) FetchNote(ctx context.Context, _ string, _ site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
 	f.start <- ref
 	select {
 	case <-ctx.Done():
@@ -35,6 +36,16 @@ func (f testFetch) FetchNote(ctx context.Context, _ string, ref xhsapi.NoteRef) 
 	case <-f.allow:
 		return f.payload, nil
 	}
+}
+
+// testResolve parses input as 小红书, which is all these storage tests need
+// from the resolver. The full link is parsed so the access parameters the tests
+// assert on survive.
+type testResolve struct{}
+
+func (testResolve) Resolve(input string) (site.Platform, xhsapi.NoteRef, error) {
+	ref, err := xhsapi.ParseNoteURL(input)
+	return site.XHS, ref, err
 }
 func notePayloads(t *testing.T) []notes.Payload {
 	t.Helper()
@@ -51,7 +62,7 @@ func notePayloads(t *testing.T) []notes.Payload {
 func TestNoteSnapshotsRetainAllMediaAndPageAcrossRestart(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	service, err := notes.NewService(ctx, s, testAccounts{s}, nil)
+	service, err := notes.NewService(ctx, s, testAccounts{s}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +139,7 @@ func TestNoteSnapshotsRetainAllMediaAndPageAcrossRestart(t *testing.T) {
 func createNoteAccount(t *testing.T, s *Store) {
 	t.Helper()
 	at := time.Now().UnixMilli()
-	if err := s.CreateAccount(context.Background(), accounts.Credential{Account: accounts.Account{ID: "test", Name: "test", CreatedAtMS: at, UpdatedAtMS: at}, Provider: accounts.SecretDPAPI, Ciphertext: []byte("protected")}); err != nil {
+	if err := s.CreateAccount(context.Background(), accounts.Credential{Account: accounts.Account{ID: "test", Name: "test", Platform: site.XHS, CreatedAtMS: at, UpdatedAtMS: at}, Provider: accounts.SecretDPAPI, Ciphertext: []byte("protected")}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -140,7 +151,7 @@ func TestCanceledParseCannotCommitLateSnapshot(t *testing.T) {
 	p.AccountID = "test"
 	p.CredentialVersion = 1
 	fetch := testFetch{start: make(chan xhsapi.NoteRef, 1), allow: make(chan struct{}), payload: p}
-	service, err := notes.NewService(ctx, s, testAccounts{s}, fetch)
+	service, err := notes.NewService(ctx, s, testAccounts{s}, testResolve{}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +200,7 @@ func TestParseRecoveryAndStaleAccountGuard(t *testing.T) {
 	if err := s.CreateParseJob(ctx, job); err != nil {
 		t.Fatal(err)
 	}
-	service, err := notes.NewService(ctx, s, testAccounts{s}, nil)
+	service, err := notes.NewService(ctx, s, testAccounts{s}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +232,7 @@ func TestSuccessfulParseCommitsJobAndSnapshotTogether(t *testing.T) {
 	p.CredentialVersion = 1
 	fetch := testFetch{start: make(chan xhsapi.NoteRef, 1), allow: make(chan struct{}), payload: p}
 	close(fetch.allow)
-	service, err := notes.NewService(ctx, s, testAccounts{s}, fetch)
+	service, err := notes.NewService(ctx, s, testAccounts{s}, testResolve{}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}

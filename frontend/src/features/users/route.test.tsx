@@ -3,7 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
-import { ThemeMode, UserListKind, type UserPage, type SearchCard } from '@/shared/contracts';
+import {
+  ThemeMode,
+  Platform,
+  UserListKind,
+  type UserPage,
+  type SearchCard,
+} from '@/shared/contracts';
 import { fixtureAccount, fixtureJob, fixtureItem, fixtureUserID } from '@/test/fixtures';
 import { listAccounts } from '@/features/accounts/api';
 import { getCollection, getCollectionItems } from '@/features/parsing/api';
@@ -52,6 +58,7 @@ function page(items: SearchCard[], kind = UserListKind.Posted, number = 1, more 
   return {
     session_id: 'opaque:' + (kind === UserListKind.Posted ? 'posted' : 'collected'),
     user_id: fixtureUserID,
+    platform: Platform.XHS,
     kind,
     page: number,
     items,
@@ -94,6 +101,7 @@ beforeEach(() => {
   vi.mocked(listAccounts).mockResolvedValue([fixtureAccount]);
   vi.mocked(getUserProfile).mockResolvedValue({
     user: { id: fixtureUserID, nickname: '目标用户', avatar_url: '', description: '简介' },
+    platform: Platform.XHS,
     cache_hit: false,
     fetched_at_ms: Date.now(),
     expires_at_ms: Date.now() + 1800000,
@@ -116,6 +124,21 @@ beforeEach(() => {
   });
 });
 describe('user space', () => {
+  it('hides the collected tab for a Kuaishou author', async () => {
+    vi.mocked(listAccounts).mockResolvedValue([
+      { ...fixtureAccount, id: 'ks', platform: Platform.Kuaishou, nickname: '快手账号' },
+    ]);
+    renderUsers();
+    await screen.findByText('快手账号');
+    const field = screen.getByLabelText('用户主页链接或用户ID');
+    fireEvent.change(field, {
+      target: { value: 'https://www.kuaishou.com/profile/3xgqbnzwbmekmqm' },
+    });
+    fireEvent.submit(field.closest('form')!);
+    await screen.findByText('作品');
+    expect(screen.queryByText('收藏笔记')).toBeNull();
+    expect(vi.mocked(startUserList).mock.lastCall?.[0].user_url).toContain('kuaishou.com');
+  });
   it('refreshes the displayed user rather than an unsubmitted draft', async () => {
     renderUsers();
     await openUser();
