@@ -1,12 +1,9 @@
 import { CollectionMode, Platform } from '@/shared/contracts';
+import { detectPlatform, hostMatches } from '@/shared/lib/platform';
 
 const XHS_ID = /^[a-f\d]{24}$/i;
 const KUAISHOU_ID = /^[A-Za-z0-9_-]{6,}$/;
 const KUAISHOU_SEGMENT = /^[A-Za-z0-9_-]{8,}$/;
-
-function matchesHost(host: string, domains: string[]) {
-  return domains.some((domain) => host === domain || host.endsWith('.' + domain));
-}
 
 function pathOf(value: string): { host: string; path: string } | null {
   try {
@@ -15,21 +12,6 @@ function pathOf(value: string): { host: string; path: string } | null {
   } catch {
     return null;
   }
-}
-
-/** Mirrors internal/modules/site.Detect, so the UI fails where the backend does. */
-export function detectPlatform(value: string): Platform {
-  if (XHS_ID.test(value)) return Platform.XHS;
-  if (KUAISHOU_ID.test(value)) return Platform.Kuaishou;
-  try {
-    const url = new URL(value);
-    const host = url.hostname.toLowerCase();
-    if (matchesHost(host, ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn'])) return Platform.XHS;
-    if (matchesHost(host, ['kuaishou.com', 'chenzhongtech.com'])) return Platform.Kuaishou;
-  } catch {
-    // Not a URL and not an ID shape.
-  }
-  return Platform.Unknown;
 }
 
 export function inspectInput(text: string, mode: CollectionMode) {
@@ -97,7 +79,7 @@ export function inspectInput(text: string, mode: CollectionMode) {
         url.username ||
         url.password ||
         !['http:', 'https:'].includes(url.protocol) ||
-        !matchesHost(url.hostname.toLowerCase(), ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn'])
+        !hostMatches(url.hostname.toLowerCase(), ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn'])
       ) {
         invalid++;
         continue;

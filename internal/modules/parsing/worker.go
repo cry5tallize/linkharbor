@@ -32,8 +32,12 @@ func refScope(job, note, account string, version int64) string {
 }
 func jsonNumber(v int64) string { body, _ := json.Marshal(v); return string(body) }
 func (s *Service) discover(j Job, source Source, n UserNote) (DiscoveredItem, error) {
-	n.Ref.ID = strings.ToLower(n.Ref.ID)
-	if !objectID.MatchString(n.Ref.ID) {
+	// The id belongs to the platform that issued it: 小红书 ids are 24-char hex
+	// and case-insensitive, Kuaishou ids are shorter and keep their case.
+	if source.Platform == site.XHS {
+		n.Ref.ID = strings.ToLower(n.Ref.ID)
+	}
+	if !site.ValidNoteIDFor(source.Platform, n.Ref.ID) {
 		return DiscoveredItem{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "列表笔记 ID 无效"}
 	}
 	if n.Ref.Source == "" {

@@ -5,10 +5,10 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 )
 
@@ -53,14 +53,13 @@ func (s *NoteManagementService) CoverStats(ctx context.Context) (covers.Stats, e
 	return s.backend.NoteCoverStats(ctx)
 }
 func NoteCoverHandler(b NoteManagementBackend, next http.Handler) http.Handler {
-	valid := regexp.MustCompile(`^[a-fA-F0-9]{24}$`)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/note-cover/") {
 			next.ServeHTTP(w, r)
 			return
 		}
 		id := strings.TrimPrefix(r.URL.Path, "/note-cover/")
-		if !valid.MatchString(id) || (r.Method != "GET" && r.Method != "HEAD") {
+		if !site.ValidNoteID(id) || (r.Method != "GET" && r.Method != "HEAD") {
 			http.NotFound(w, r)
 			return
 		}

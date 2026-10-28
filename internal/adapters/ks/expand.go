@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 // Expander follows Kuaishou share links without any account.
@@ -35,13 +36,18 @@ func NewExpander(settings Settings) *Expander {
 // A link that already names a work is normalised and returned without a request,
 // so callers may pass any accepted form. A share link costs one redirect hop
 // chain, bounded by the Kuaishou client to its own hosts.
+//
+// The result keeps everything the reference held, including the author eid: a
+// caller re-parses what comes back, and flattening a /u/<eid>/<photoId> link into
+// a bare /short-video/<photoId> one would lose the only input an image set can be
+// fetched with.
 func (e *Expander) Expand(ctx context.Context, input string) (string, error) {
 	ref, err := kuaishou.ParseWorkInput(strings.TrimSpace(input))
 	if err != nil {
 		return "", &linkError{message: "链接里没有快手作品 ID"}
 	}
 	if ref.Resolved() {
-		return ref.URL, nil
+		return site.KuaishouWorkURL(ref.ID, ref.EID), nil
 	}
 	client, err := e.clientFor()
 	if err != nil {
@@ -57,7 +63,7 @@ func (e *Expander) Expand(ctx context.Context, input string) (string, error) {
 	if !resolved.Resolved() {
 		return "", &linkError{message: "快手短链没有指向作品页，请打开后复制地址栏链接"}
 	}
-	return resolved.URL, nil
+	return site.KuaishouWorkURL(resolved.ID, resolved.EID), nil
 }
 
 // linkError marks a failure that no retry can fix, so the worker records the

@@ -68,6 +68,11 @@ func TestSpaceFetchMapsWorksToCards(t *testing.T) {
 	if page.Items[0].Ref.ID != "3xaaa111" {
 		t.Fatalf("the selection reference must carry the work id: %+v", page.Items[0].Ref)
 	}
+	// Every work in this page belongs to the author it was listed for, and the
+	// selection is fetched later: an image set needs that eid.
+	if page.Items[0].Ref.EID != "3xau222" {
+		t.Fatalf("the selection reference must carry the author eid: %+v", page.Items[0].Ref)
+	}
 	if card.Likes != "12" {
 		t.Fatalf("like count lost: %q", card.Likes)
 	}

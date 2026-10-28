@@ -39,7 +39,8 @@ import {
   type UserPage,
 } from '@/shared/contracts';
 import { platformShortLabels } from '@/shared/contracts/labels';
-import { detectPlatform } from '@/features/parsing/input';
+import { detectPlatform } from '@/shared/lib/platform';
+import { isUserID } from '@/shared/navigation/user-space-target';
 import { WorkspaceEmpty } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { NoteSummaryCard } from '@/shared/components/NoteSummaryCard';
@@ -116,7 +117,7 @@ function UserWorkspace({
   const [request, setRequest] = useState<UserRequest | null>(
     () =>
       saved.request ||
-      (/^[a-f\d]{24}$/i.test(entryUser) && initialAccount
+      (isUserID(entryUser) && initialAccount
         ? {
             userURL: saved.draft || entryUser,
             accountID: initialAccount.id,

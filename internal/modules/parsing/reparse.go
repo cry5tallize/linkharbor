@@ -4,10 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 	"net/url"
 	"strings"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
+
+// noteLink rebuilds the link a reparse job parses from. The platform decides the
+// shape: 小红书 links carry access parameters, and a Kuaishou link has to keep
+// the author eid, without which an image set cannot be fetched again.
+func noteLink(platform site.Platform, id string, ref xhsapi.NoteRef) string {
+	if platform == site.Kuaishou {
+		return site.KuaishouWorkURL(id, ref.EID)
+	}
+	query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
+	return "https://www.xiaohongshu.com/explore/" + id + "?" + query.Encode()
+}
 
 type ReparseInput struct {
 	RequestID string   `json:"request_id"`
@@ -41,13 +54,14 @@ func (s *Service) Reparse(ctx context.Context, input ReparseInput) (ReparseResul
 	groups := map[string]*group{}
 	seen := map[string]bool{}
 	for _, id := range input.NoteIDs {
-		if !objectID.MatchString(id) {
+		if !site.ValidNoteID(id) {
 			return out, errors.New("笔记ID无效")
 		}
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
+		platform := site.Detect(id)
 		ref := xhsapi.NoteRef{ID: id}
 		account := input.AccountID
 		item, err := repo.ReparseRef(ctx, id)
@@ -64,7 +78,7 @@ func (s *Service) Reparse(ctx context.Context, input ReparseInput) (ReparseResul
 		}
 		g := groups[account]
 		g.ids = append(g.ids, id)
-		g.links = append(g.links, "https://www.xiaohongshu.com/explore/"+id+"?"+url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}.Encode())
+		g.links = append(g.links, noteLink(platform, id, ref))
 	}
 	for account, g := range groups {
 		cfg := Defaults()

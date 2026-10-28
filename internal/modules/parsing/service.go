@@ -59,7 +59,8 @@ func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
 //
 // The references are rebuilt into share links so one code path parses them; the
 // platform decides what a link looks like, because the two sites name a work
-// differently.
+// differently. A Kuaishou link keeps the author eid it was resolved with: the
+// live endpoint refuses an image set without it.
 func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
 	if len(refs) < 1 || len(refs) > 200 {
 		return Job{}, errors.New("每次最多解析200条笔记")
@@ -71,7 +72,7 @@ func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account
 			if !kuaishouID(ref.ID) {
 				return Job{}, errors.New("快手作品 ID 无效")
 			}
-			links = append(links, "https://www.kuaishou.com/short-video/"+ref.ID)
+			links = append(links, site.KuaishouWorkURL(ref.ID, ref.EID))
 		case site.XHS:
 			if !objectID.MatchString(ref.ID) || len(ref.Token) > 4096 || len(ref.Source) > 128 {
 				return Job{}, errors.New("搜索笔记访问参数无效")

@@ -1,6 +1,9 @@
 package site
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDetect(t *testing.T) {
 	for name, testCase := range map[string]struct {
@@ -24,6 +27,58 @@ func TestDetect(t *testing.T) {
 	} {
 		if got := Detect(testCase.input); got != testCase.want {
 			t.Fatalf("%s: got %v, want %v", name, got, testCase.want)
+		}
+	}
+}
+
+func TestValidNoteID(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		id   string
+		want bool
+	}{
+		"小红书":   {"5f44c5840000000001008baa", true},
+		"小红书大写": {"5F44C5840000000001008BAA", true},
+		"快手":    {"3x5sis96ki85stk", true},
+		"快手带横线": {"3x-AbC_123", true},
+		"太短":    {"3xabc", false},
+		"空":     {"", false},
+		"含空白":   {"3x5sis 96ki85", false},
+		"含中文":   {"快手作品", false},
+		"超长":    {strings.Repeat("a", 129), false},
+	} {
+		if got := ValidNoteID(testCase.id); got != testCase.want {
+			t.Fatalf("%s: got %v, want %v", name, got, testCase.want)
+		}
+	}
+}
+
+// TestKuaishouWorkURLKeepsTheAuthor pins the one link shape that carries the eid:
+// the live single-work endpoint matches it against the work's author and refuses
+// an image set without it, so a reference that has one must not be flattened into
+// a bare /short-video/<id> link.
+func TestKuaishouWorkURLKeepsTheAuthor(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		id, eid string
+		want    string
+	}{
+		"带作者":  {"3x5sis96ki85stk", "3xgqbnzwbmekmqm", "https://live.kuaishou.com/u/3xgqbnzwbmekmqm/3x5sis96ki85stk"},
+		"没有作者": {"3x5sis96ki85stk", "", "https://www.kuaishou.com/short-video/3x5sis96ki85stk"},
+		"空 ID": {"", "3xgqbnzwbmekmqm", ""},
+	} {
+		got := KuaishouWorkURL(testCase.id, testCase.eid)
+		if got != testCase.want {
+			t.Fatalf("%s: got %q, want %q", name, got, testCase.want)
+		}
+		if got == "" {
+			continue
+		}
+		// The app parses these links again, so they have to round-trip: still the
+		// same platform, and still a work rather than its author.
+		if platform := Detect(got); platform != Kuaishou {
+			t.Fatalf("%s: %q is not recognised as a kuaishou link", name, got)
+		}
+		if _, author, ok := AuthorRef(got); ok {
+			t.Fatalf("%s: %q must stay a work link, but it reads as author %q", name, got, author)
 		}
 	}
 }

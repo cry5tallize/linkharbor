@@ -51,7 +51,7 @@ func (r Router) Resolve(input string) (site.Platform, xhsapi.NoteRef, error) {
 		if err != nil || !ref.Resolved() {
 			return site.Kuaishou, xhsapi.NoteRef{}, errors.New("快手分享短链需要先展开")
 		}
-		return site.Kuaishou, xhsapi.NoteRef{ID: ref.ID}, nil
+		return site.Kuaishou, xhsapi.NoteRef{ID: ref.ID, EID: ref.EID}, nil
 	case site.XHS:
 		ref, err := xhsapi.ParseNoteURL(input)
 		if err != nil {

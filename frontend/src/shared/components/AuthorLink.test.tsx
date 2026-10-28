@@ -25,7 +25,9 @@ it('opens the author with the source account without selecting the note', () => 
 it('keeps unknown author identities as noninteractive text', () => {
   render(
     <MemoryRouter>
-      <AuthorLink userID="invalid" name="作者" />
+      {/* A bare Kuaishou author id is ID-shaped too, so "unknown" has to be a
+          value that cannot be one on either platform. */}
+      <AuthorLink userID="未知作者" name="作者" />
     </MemoryRouter>,
   );
   expect(screen.getByText('作者')).toBeInTheDocument();

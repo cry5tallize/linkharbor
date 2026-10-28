@@ -57,7 +57,7 @@ func ParseNoteURL(input string) (NoteRef, error) {
 	if source == "" {
 		source = "pc_search"
 	}
-	return NoteRef{id, lastQuery(q, "xsec_token"), source}, nil
+	return NoteRef{ID: id, Token: lastQuery(q, "xsec_token"), Source: source}, nil
 }
 func ParseUserURL(input string) (UserRef, error) {
 	if !objectID.MatchString(input) {

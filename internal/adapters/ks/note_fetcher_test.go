@@ -145,6 +145,115 @@ func TestFetchWorkFallsBackToTheLiveEndpointForImageSets(t *testing.T) {
 	}
 }
 
+// TestFetchWorkSendsTheAuthorEID pins the rule the image-set path depends on:
+// the live endpoint matches principalId against the work's author, so the eid the
+// user's link carried has to reach the request.
+func TestFetchWorkSendsTheAuthorEID(t *testing.T) {
+	const eid = "3xgqbnzwbmekmqm"
+	r := &route{reply: func(request *http.Request) (int, string) {
+		if request.URL.Path == "/graphql" {
+			return 200, imageSetRefusal
+		}
+		if got := request.URL.Query().Get("principalId"); got != eid {
+			t.Errorf("principalId = %q, want the author eid %q", got, eid)
+		}
+		return 200, liveImageSet
+	}}
+	fetcher := NoteFetcher{Sessions: newTestSessions(t, r)}
+
+	ref, err := kuaishou.ParseWorkInput("https://live.kuaishou.com/u/" + eid + "/3xabc123")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	result, err := fetcher.FetchWork(context.Background(), "account", ref)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if result.Note.ID != "3xabc123" || len(result.Note.Images) != 2 {
+		t.Fatalf("unexpected note %+v", result.Note)
+	}
+}
+
+// TestFetchWorkFallsBackWhenWWSNeedsALogin mirrors the library: a www session
+// problem says nothing about the live session, so it is worth one more request.
+func TestFetchWorkFallsBackWhenWWSNeedsALogin(t *testing.T) {
+	r := &route{reply: func(request *http.Request) (int, string) {
+		if request.URL.Path == "/graphql" {
+			return 200, `{"errors":[{"message":"login required"}],"data":null}`
+		}
+		return 200, liveImageSet
+	}}
+	fetcher := NoteFetcher{Sessions: newTestSessions(t, r)}
+
+	result, err := fetcher.FetchWork(context.Background(), "account", parseRef(t, "3xabc123"))
+	if err != nil {
+		t.Fatalf("a www login problem must not end the fetch: %v", err)
+	}
+	if len(result.Note.Images) != 2 {
+		t.Fatalf("the live answer was not used: %+v", result.Note)
+	}
+	if len(result.Warnings) == 0 || !strings.Contains(result.Warnings[0], "直播站") {
+		t.Fatalf("the switch must be explained: %v", result.Warnings)
+	}
+	if len(r.seen) != 2 {
+		t.Fatalf("two requests expected: %v", r.seen)
+	}
+}
+
+// TestFetchWorkExplainsAMissingAuthor covers the input the platform cannot serve:
+// with only a photo id there is no eid to check the author against, so an image
+// set is unreachable and the failure has to say which link would work.
+func TestFetchWorkExplainsAMissingAuthor(t *testing.T) {
+	r := &route{reply: func(request *http.Request) (int, string) {
+		if request.URL.Path == "/graphql" {
+			return 200, imageSetRefusal
+		}
+		return 200, `{"data":{"result":21}}`
+	}}
+	fetcher := NoteFetcher{Sessions: newTestSessions(t, r)}
+
+	_, err := fetcher.FetchWork(context.Background(), "account", parseRef(t, "3xabc123"))
+	var failure *notes.Failure
+	if !errors.As(err, &failure) {
+		t.Fatalf("want a typed failure, got %v", err)
+	}
+	if failure.Kind != notes.ErrorResponse {
+		t.Fatalf("an unservable link is a response problem, not an account one: %d", failure.Kind)
+	}
+	for _, want := range []string{"图集", "live.kuaishou.com/u/"} {
+		if !strings.Contains(failure.Message, want) {
+			t.Fatalf("the message must point at a working link shape, missing %q: %q", want, failure.Message)
+		}
+	}
+	if failure.Retryable {
+		t.Fatal("retrying the same link cannot fix a missing author")
+	}
+}
+
+// TestFetchWorkDoesNotAskTheLiveSiteAfterAChallenge pins the policy: a challenge
+// is not "this endpoint has no content", and a second request would only spend
+// another one.
+func TestFetchWorkDoesNotAskTheLiveSiteAfterAChallenge(t *testing.T) {
+	liveCalls := 0
+	r := &route{reply: func(request *http.Request) (int, string) {
+		if request.URL.Path == "/graphql" {
+			return 200, `{"data":{"result":400002,"url":"https://captcha/x"}}`
+		}
+		liveCalls++
+		return 200, liveImageSet
+	}}
+	fetcher := NoteFetcher{Sessions: newTestSessions(t, r)}
+
+	_, err := fetcher.FetchWork(context.Background(), "account", parseRef(t, "3xabc123"))
+	var failure *notes.Failure
+	if !errors.As(err, &failure) || failure.Kind != notes.ErrorRestricted {
+		t.Fatalf("want a risk-control failure, got %v", err)
+	}
+	if liveCalls != 0 {
+		t.Fatalf("a challenge must not trigger a second endpoint, liveCalls=%d", liveCalls)
+	}
+}
+
 // TestFetchWorkReportsAMissingWWWSessionAsAnAccountProblem pins the distinction
 // that matters most: 109 is not an expired cookie.
 func TestFetchWorkReportsAMissingWWWSessionAsAnAccountProblem(t *testing.T) {

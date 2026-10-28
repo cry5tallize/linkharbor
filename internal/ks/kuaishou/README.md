@@ -192,7 +192,9 @@ fmt.Println(me.Source, me.ID, me.Name) // live / www
 | `SearchWorks(ctx, keyword, cursor, sessionID)` | `POST /rest/v/search/feed` | sig4 | `*WorkPage` |
 | `HotFeed(ctx, cursor)` | `POST /rest/v/feed/hot` | sig4 | `*WorkPage` |
 
-两个来源的取舍：www 详情有 manifest、码率、标题；直播站单作品接口字段少、没有标题，但**能取图集**。`FetchWork` 先 www，只有 www 明确回 `ErrWorkUnavailable`（status 1040）才落到直播站。
+两个来源的取舍：www 详情有 manifest、码率、标题；直播站单作品接口字段少、没有标题，但**能取图集**。`FetchWork` 先 www，任何"这个接口没有内容"的失败（包括 1040 与需登录）都会落到直播站；风控与取消不会——换端点帮不上忙。
+
+直播站接口把 `principalId` 与作品作者匹配，缺失或不匹配只回 `{"data":{"result":21}}`。所以 `WorkRef.EID` 必须等于作品作者才能解图集，而只有 `/u/<eid>/<photoId>` 三段链接携带它；否则返回 `ErrWorkAuthorRequired`。视频不需要 eid。
 
 `Work` 的字段按来源填充，缺的就是那一侧没有：
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
@@ -67,6 +68,29 @@ func TestExpandFollowsAShareLink(t *testing.T) {
 	}
 }
 
+// TestExpandKeepsTheAuthorEID covers the round trip the parse worker makes:
+// expand what the user pasted, then resolve it again. Flattening a live work link
+// into a bare /short-video/<id> one here would drop the eid the live endpoint
+// needs for an image set, and nothing downstream could recover it.
+func TestExpandKeepsTheAuthorEID(t *testing.T) {
+	r := &route{reply: func(*http.Request) (int, string) {
+		t.Fatal("a link that already names the work needs no request")
+		return 500, ""
+	}}
+	expander := newTestExpander(t, r)
+	expanded, err := expander.Expand(context.Background(), "https://live.kuaishou.com/u/3xgqbnzwbmekmqm/3x5sis96ki85stk")
+	if err != nil {
+		t.Fatalf("expand: %v", err)
+	}
+	ref, err := kuaishou.ParseWorkInput(expanded)
+	if err != nil || !ref.Resolved() {
+		t.Fatalf("the expanded link must parse again: %q", expanded)
+	}
+	if ref.ID != "3x5sis96ki85stk" || ref.EID != "3xgqbnzwbmekmqm" {
+		t.Fatalf("the author eid was dropped: %+v", ref)
+	}
+}
+
 func TestExpandRejectsInputWithoutAWork(t *testing.T) {
 	r := &route{reply: func(*http.Request) (int, string) {
 		t.Fatal("parsing must not touch the network")
@@ -99,6 +123,11 @@ func TestUserFetcherPagesWorksByAuthor(t *testing.T) {
 	first := page.Notes[0]
 	if first.Ref.ID != "3xaaa111" || first.Title != "第一个作品" || first.RawKind != "video" {
 		t.Fatalf("unexpected first note: %+v", first)
+	}
+	// The listing is addressed by the author's eid, so the references have to
+	// carry it: an image set cannot be fetched later without it.
+	if first.Ref.EID != "3xau222" {
+		t.Fatalf("the author eid must travel with the work: %+v", first.Ref)
 	}
 	if first.PublishedAtMS == nil || *first.PublishedAtMS != 1700000000000 {
 		t.Fatalf("published time lost: %+v", first.PublishedAtMS)

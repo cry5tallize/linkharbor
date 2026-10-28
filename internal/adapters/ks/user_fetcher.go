@@ -69,7 +69,10 @@ func (f UserFetcher) FetchUserPage(ctx context.Context, account string, platform
 		if work.ID == "" {
 			continue
 		}
-		note := parsing.UserNote{Ref: xhsapi.NoteRef{ID: work.ID}, Title: work.Caption, RawKind: work.Kind}
+		// The listing is addressed by the author's eid, so every work it returns
+		// belongs to that author. Recording it keeps the works fetchable later:
+		// an image set cannot be fetched without it.
+		note := parsing.UserNote{Ref: xhsapi.NoteRef{ID: work.ID, EID: ref.ID}, Title: work.Caption, RawKind: work.Kind}
 		if work.CreatedAtMS > 0 {
 			created := work.CreatedAtMS
 			note.PublishedAtMS = &created

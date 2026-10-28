@@ -54,6 +54,27 @@ func TestResolveKeepsXHSAccessParameters(t *testing.T) {
 	}
 }
 
+// TestResolveKeepsTheKuaishouAuthorEID guards the input an image set needs: the
+// live single-work endpoint matches the author against the request, and only the
+// three-segment /u/<eid>/<photoId> link names it.
+func TestResolveKeepsTheKuaishouAuthorEID(t *testing.T) {
+	platform, ref, err := (Router{}).Resolve("https://live.kuaishou.com/u/3xgqbnzwbmekmqm/3x5sis96ki85stk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if platform != site.Kuaishou || ref.ID != "3x5sis96ki85stk" || ref.EID != "3xgqbnzwbmekmqm" {
+		t.Fatalf("the author eid must survive resolution: %v %+v", platform, ref)
+	}
+
+	_, plain, err := (Router{}).Resolve("https://www.kuaishou.com/short-video/3x5sis96ki85stk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.EID != "" {
+		t.Fatalf("a bare work page names no author: %+v", plain)
+	}
+}
+
 func TestResolveUserPicksThePlatform(t *testing.T) {
 	for name, testCase := range map[string]struct {
 		input string

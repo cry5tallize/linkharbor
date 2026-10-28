@@ -71,6 +71,8 @@ for _, work := range works {
 
 单个作品用 `client.FetchWork(ctx, ref)`，`ref` 来自 `kuaishou.ParseWorkInput(用户粘贴的内容)`——它认得作品页、直播站作品页、分享短链、整条分享文案和裸 photoId。
 
+**自己构造 `WorkRef` 时注意 `EID`**：图集只能从直播站单作品接口取，而该接口要求 `WorkRef.EID` 等于作品作者。`ParseWorkInput` 会从 `/u/<eid>/<photoId>` 三段链接里自动填；只填 `ID` 时图集必然失败并返回 `ErrWorkAuthorRequired`（视频不受影响）。
+
 | 需求 | 方法 |
 | --- | --- |
 | 作者全部作品 | `AllUserWorks(ctx, eid, limit)` |
@@ -223,14 +225,16 @@ JULIANGIP_PASSWORD=
 
 `-url` 接受这些输入，走同一条解析路径：
 
-| 输入 | 示例 |
-| --- | --- |
-| 作品页 | `https://www.kuaishou.com/short-video/<photoId>` |
-| 直播站作品页 | `https://live.kuaishou.com/u/<eid>/<photoId>` |
-| 网页分享页 | `https://www.kuaishou.com/fw/photo/<photoId>` |
-| 分享短链 | `https://v.kuaishou.com/<code>`（自动跟随跳转，只跟快手指名域名、最多 5 跳） |
-| 整条分享文案 | `【快手】… https://v.kuaishou.com/xxxx 复制此链接…` |
-| 裸 photoId | `3xabc...` |
+| 输入 | 示例 | 能解图集 |
+| --- | --- | :--: |
+| 直播站作品页 | `https://live.kuaishou.com/u/<eid>/<photoId>` | ✅ |
+| 作品页 | `https://www.kuaishou.com/short-video/<photoId>` | ❌ |
+| 网页分享页 | `https://www.kuaishou.com/fw/photo/<photoId>` | ❌ |
+| 分享短链 | `https://v.kuaishou.com/<code>`（自动跟随，只跟快手指名域名、最多 5 跳） | ⚠️ 看跳转目标 |
+| 整条分享文案 | `【快手】… https://v.kuaishou.com/xxxx 复制此链接…` | ⚠️ 看跳转目标 |
+| 裸 photoId | `3xabc...` | ❌ |
+
+**图集必须带作者 eid**，而只有三段链接里才有它。原因见下面「图集为什么要走两个接口」。
 
 `https://live.kuaishou.com/u/<eid>` 是**直播间**不是作品，只有两段的链接会被拒绝；三段带 photoId 的才是作品。
 
@@ -268,6 +272,16 @@ JULIANGIP_PASSWORD=
 直播站的 `GET /live_api/profile/feedbyid?photoId=…` 能取图集，代价是字段更少、且用**直播站会话**。
 
 所以顺序是：先 www（视频时信息最全），只有 www 明确回 `1040` 才落到直播站。对图集每次会多花一个请求，输出里的 `source` 会写明实际用了哪一路。
+
+**直播站那个接口强制要求作者 eid。** 它把 `principalId` 与作品作者做匹配，缺失或不匹配都只回 `{"data":{"result":21}}`，不带任何作品数据。实测：
+
+```
+principalId = 作者本人 → 1750 字节，完整作品
+principalId = 别人     → {"data":{"result":21}}
+principalId 缺失       → {"data":{"result":21}}
+```
+
+所以**图集只能从 `/u/<eid>/<photoId>` 三段链接解析**。裸 photoId、`/short-video/<id>`、以及没落到三段链接的分享短链，都拿不到 eid，结果是 `ErrWorkAuthorRequired` 并提示改用完整链接。视频不受影响——www 本身就能服务视频，不需要 eid。
 
 **已知缺口**：图集没有标题。直播站那侧的返回里没有 `caption` 字段，而 www 又不给图集。
 
@@ -364,6 +378,7 @@ go vet ./...
 | 限制 | 原因 |
 | --- | --- |
 | 图集没有标题 | 直播站单作品接口的返回里没有 `caption`，www 又不服务图集 |
+| 图集必须用三段链接 | 直播站接口把 `principalId` 与作者匹配，裸 photoId 拿不到 eid，只能报 `ErrWorkAuthorRequired` |
 | `user-works` 需要 www 会话 | `/rest/v/profile/feed` 不是公开接口 |
 | `kwscode`/`kwssectoken` 不能续期 | 它们由官方 JS 计算，纯 Go 需移植字节码虚拟机；本工具只能等过期后停发 |
 | 不做自动过滑块 | 是"请求过密"的信号，硬过只会让下一次更快到来；且那套指纹与硬件绑定 |

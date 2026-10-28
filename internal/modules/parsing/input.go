@@ -11,6 +11,10 @@ import (
 )
 
 var sharedURL = regexp.MustCompile(`https?://[^\s<>“”「」()（）]+`)
+
+// objectID is the 小红书 note ID shape. It must stay out of shared code paths:
+// every platform names its works differently, so use site.ValidNoteIDFor when the
+// platform is known.
 var objectID = regexp.MustCompile(`^[a-fA-F0-9]{24}$`)
 
 // ExtractInputs preserves input order and duplicate origins. Deduplication takes

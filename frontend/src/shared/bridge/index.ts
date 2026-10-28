@@ -13,6 +13,7 @@ import * as WorkspaceService from '../../../bindings/github.com/cry5tallize/xhs_
 import * as NoteManagementService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/notemanagementservice';
 import type { ConfiguredEntry } from '../contracts';
 import { reparseFeedback } from '../reparse-feedback-store';
+import { authorProfileURL, detectPlatform } from '../lib/platform';
 import type { WorkspaceInput, DownloadCommand } from '../contracts';
 import type { UserInput, UserProfileInput } from '../contracts';
 import type { SearchInput, SearchPageInput, SearchSelection } from '../contracts';
@@ -58,8 +59,9 @@ export const subscribeWindowState = (listener: () => void) => {
   return () => off.forEach((unsubscribe) => unsubscribe());
 };
 export const openAuthorProfile = (id: string) => {
-  if (!/^[a-f\d]{24}$/i.test(id)) return Promise.reject(new Error('作者主页 ID 无效'));
-  return Browser.OpenURL(`https://www.xiaohongshu.com/user/profile/${id}`);
+  const url = authorProfileURL(detectPlatform(id), id);
+  if (!url) return Promise.reject(new Error('作者主页 ID 无效'));
+  return Browser.OpenURL(url);
 };
 export const closeWindow = () => Window.Close();
 export const listAccounts = (signal?: AbortSignal) => withSignal(AccountService.List(), signal);

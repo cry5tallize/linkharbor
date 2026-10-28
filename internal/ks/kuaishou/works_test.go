@@ -392,6 +392,58 @@ func TestAllSearchWorksKeepsSessionID(t *testing.T) {
 	}
 }
 
+// TestParseLiveWorkNeedsAuthor pins code 21: the live endpoint matches
+// principalId against the author, so a missing or wrong eid yields no work.
+func TestParseLiveWorkNeedsAuthor(t *testing.T) {
+	_, err := ParseLiveWork([]byte(`{"data":{"result":21}}`), "3x5sis96ki85stk")
+	if !errors.Is(err, ErrWorkAuthorRequired) {
+		t.Fatalf("want ErrWorkAuthorRequired, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "eid") {
+		t.Fatalf("the error should name the missing input: %v", err)
+	}
+}
+
+// TestFetchWorkFallsBackOnLoginRequired covers a www cookie that cannot read the
+// detail while the live endpoint still answers.
+func TestFetchWorkFallsBackOnLoginRequired(t *testing.T) {
+	c := localClient(t, Config{Cookie: "did=web_1"}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/live_api/profile/feedbyid" {
+			io.WriteString(w, liveWorkPayload)
+			return
+		}
+		io.WriteString(w, `{"errors":[{"message":"login required"}],"data":null}`)
+	})
+	work, err := c.FetchWork(context.Background(), WorkRef{ID: "3x5sis96ki85stk", EID: "3xgqbnzwbmekmqm"})
+	if err != nil {
+		t.Fatalf("fetch work: %v", err)
+	}
+	if work.Kind != "images" {
+		t.Fatalf("unexpected work %+v", work)
+	}
+}
+
+// TestFetchWorkDoesNotFallBackOnRiskControl proves the policy: a challenge means
+// stop, not "ask another endpoint".
+func TestFetchWorkDoesNotFallBackOnRiskControl(t *testing.T) {
+	liveCalls := 0
+	c := localClient(t, Config{Cookie: "did=web_1"}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/live_api/profile/feedbyid" {
+			liveCalls++
+			io.WriteString(w, liveWorkPayload)
+			return
+		}
+		io.WriteString(w, `{"data":{"result":400002,"url":"https://captcha/x"}}`)
+	})
+	_, err := c.FetchWork(context.Background(), WorkRef{ID: "3xabc", EID: "3xau"})
+	if !errors.Is(err, ErrRiskControl) {
+		t.Fatalf("want ErrRiskControl, got %v", err)
+	}
+	if liveCalls != 0 {
+		t.Fatalf("a challenge must not trigger a second endpoint, liveCalls=%d", liveCalls)
+	}
+}
+
 func TestWorkDetailRejectsMismatchedID(t *testing.T) {
 	// The detail page also loads a recommendation feed; answering with another
 	// work must fail rather than silently returning the wrong video.

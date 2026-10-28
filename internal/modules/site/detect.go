@@ -43,7 +43,7 @@ func isXHSID(input string) bool {
 // the client agree on what is worth a request. It does not prove the ID exists:
 // a misspelled one is rejected by the platform, not here.
 func isKuaishouID(input string) bool {
-	if len(input) < 6 || isXHSID(input) {
+	if len(input) < 6 || len(input) > 128 || isXHSID(input) {
 		return false
 	}
 	for _, r := range input {
@@ -83,6 +83,47 @@ func Detect(input string) Platform {
 		return Kuaishou
 	}
 	return Unknown
+}
+
+// ValidNoteID reports whether id could be a note id on any supported platform.
+//
+// It exists so stored-note lookups do not hardcode the 小红书 shape: a Kuaishou
+// photo id is shorter and uses the whole base36 alphabet.
+func ValidNoteID(id string) bool {
+	return isXHSID(id) || isKuaishouID(id)
+}
+
+// ValidNoteIDFor reports whether id is well formed for one platform.
+//
+// This is the rule to use when the platform is known: each site names its works
+// itself, so an id is only meaningful next to the platform that issued it.
+func ValidNoteIDFor(platform Platform, id string) bool {
+	switch platform {
+	case XHS:
+		return isXHSID(id)
+	case Kuaishou:
+		return isKuaishouID(id)
+	default:
+		return false
+	}
+}
+
+// KuaishouWorkURL renders a work reference as a link that still carries the
+// author's eid when there is one.
+//
+// The shape matters: the live site's /u/<eid>/<photoId> page is the only form
+// that names both ids, and the live single-work endpoint refuses an image set
+// unless it is given the work's author. A /short-video/<photoId> link is fine for
+// a video and fails for an image set, so a reference that has an eid must not be
+// flattened into one.
+func KuaishouWorkURL(id, eid string) string {
+	if id == "" {
+		return ""
+	}
+	if eid != "" {
+		return "https://live.kuaishou.com/u/" + eid + "/" + id
+	}
+	return "https://www.kuaishou.com/short-video/" + id
 }
 
 // AuthorRef reads the author id out of a profile link or a bare id.

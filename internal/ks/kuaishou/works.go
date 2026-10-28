@@ -133,6 +133,16 @@ var ErrWorkUnavailable = errors.New("kuaishou: work unavailable from the detail 
 // /rest/v/profile/feed and /rest/v/feed/liked both behave this way.
 var ErrLoginRequired = errors.New("kuaishou: login required")
 
+// ErrWorkAuthorRequired reports that the live single-work endpoint refused
+// because the author eid was missing or did not match the work. It is the only
+// way an image set fails: that endpoint matches principalId against the author,
+// and only a /u/<eid>/<photoId> link carries it.
+var ErrWorkAuthorRequired = errors.New("kuaishou: the live endpoint needs the work author's eid")
+
+// liveResultNeedsAuthor is the data.result the live endpoint returns when
+// principalId is absent or belongs to someone else.
+const liveResultNeedsAuthor = 21
+
 // detailStatusNotServed is the status visionVideoDetail returns for an id it has
 // no content for.
 const detailStatusNotServed = 1040
@@ -433,13 +443,20 @@ func (c *Client) AllUserWorks(ctx context.Context, eid string, limit int) ([]Wor
 //
 // The www detail endpoint carries manifests and bitrate metadata but answers an
 // image set with an empty node, so a work it refuses falls back to the live
-// site's single-photo endpoint, which serves both image sets and videos.
+// site's single-photo endpoint.
+//
+// The live endpoint requires the author's eid as principalId and only works when
+// it matches the work's author, so an image set can only be resolved from a
+// reference that carries it — a /u/<eid>/<photoId> link. A bare photo id or a
+// share link cannot resolve an image set.
 func (c *Client) FetchWork(ctx context.Context, ref WorkRef) (*Work, error) {
 	work, err := c.WorkDetail(ctx, ref.ID)
 	if err == nil {
 		return work, nil
 	}
-	if !errors.Is(err, ErrWorkUnavailable) {
+	// Risk control and cancellation are not "this endpoint has nothing to say";
+	// trying a second endpoint would spend another request for nothing.
+	if !worthTryingLive(err) {
 		return nil, err
 	}
 	body, liveErr := c.LiveWorkRaw(ctx, ref.ID, ref.EID)
@@ -453,11 +470,32 @@ func (c *Client) FetchWork(ctx context.Context, ref WorkRef) (*Work, error) {
 	return work, nil
 }
 
+// worthTryingLive reports whether a www failure justifies asking the live site.
+//
+// Any "this endpoint has no content" answer qualifies, including login-required:
+// the live endpoint authenticates with a different session, so a www cookie
+// problem says nothing about whether it will work.
+func worthTryingLive(err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, ErrRiskControl):
+		return false
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return false
+	}
+	return true
+}
+
 // LiveWorkRaw fetches one work through the live site.
 //
 // The live site serves a single photo by id at /live_api/profile/feedbyid, which
 // is signed and authenticates with the live session rather than the www one.
-// eid is optional; when present it is sent as principalId.
+//
+// eid is not optional in practice: the endpoint echoes it back as principalId
+// and the server matches it against the work's author. A wrong or missing value
+// answers {"data":{"result":21}} with no work. Only a /u/<eid>/<photoId> link
+// carries the eid, so that is the only input that can resolve an image set.
 func (c *Client) LiveWorkRaw(ctx context.Context, photoID, eid string) ([]byte, error) {
 	photoID = strings.TrimSpace(photoID)
 	if photoID == "" {
@@ -496,18 +534,26 @@ func ParseLiveWork(body []byte, photoID string) (*Work, error) {
 	var envelope struct {
 		Result int `json:"result"`
 		Data   struct {
+			// The refusal code sits inside data, next to currentWork.
+			Result      int           `json:"result"`
 			CurrentWork *liveWorkNode `json:"currentWork"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("kuaishou: decode live work: %w", err)
 	}
-	if envelope.Result != 0 && envelope.Result != 1 {
-		if envelope.Result == resultLoginRequired {
-			return nil, fmt.Errorf("%w: /live_api/profile/feedbyid answered 109", ErrLoginRequired)
-		}
+	switch {
+	case envelope.Result == resultLoginRequired:
+		return nil, fmt.Errorf("%w: /live_api/profile/feedbyid answered 109", ErrLoginRequired)
+	case envelope.Result != 0 && envelope.Result != 1:
 		return nil, fmt.Errorf("kuaishou: /live_api/profile/feedbyid returned result=%d: %s",
 			envelope.Result, snippet(body))
+	case envelope.Data.Result == liveResultNeedsAuthor:
+		return nil, fmt.Errorf("%w: work %s answered 21; pass a /u/<eid>/<photoId> link "+
+			"or set WorkRef.EID to the author's eid", ErrWorkAuthorRequired, photoID)
+	case envelope.Data.Result != 0 && envelope.Data.Result != 1:
+		return nil, fmt.Errorf("kuaishou: /live_api/profile/feedbyid returned result=%d: %s",
+			envelope.Data.Result, snippet(body))
 	}
 	node := envelope.Data.CurrentWork
 	if node == nil || node.ID == "" {

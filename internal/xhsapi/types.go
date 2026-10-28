@@ -89,7 +89,13 @@ func (e *DecodeError) Error() string {
 }
 func (e *DecodeError) Unwrap() error { return e.Cause }
 
-type NoteRef struct{ ID, Token, Source string }
+// NoteRef is the reference a note is fetched with.
+//
+// Token and Source are the 小红书 access parameters; links copied from a search
+// result carry them. EID is the author's id and only 快手 uses it: the live
+// single-work endpoint matches it against the work's author, so an image set can
+// only be fetched from a reference that has it.
+type NoteRef struct{ ID, Token, Source, EID string }
 type UserRef struct{ ID, Token, Source string }
 type UserNotesOptions struct {
 	Cursor        string

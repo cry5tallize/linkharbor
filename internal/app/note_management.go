@@ -7,6 +7,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"os"
 )
 
@@ -15,7 +16,7 @@ func validNoteIDs(ids []string, allowEmpty bool) error {
 		return errors.New("每次请选择1至200条笔记")
 	}
 	for _, id := range ids {
-		if len(id) != 24 {
+		if !site.ValidNoteID(id) {
 			return errors.New("笔记ID无效")
 		}
 	}

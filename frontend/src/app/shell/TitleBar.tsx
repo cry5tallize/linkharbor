@@ -1,6 +1,7 @@
 import { Button, Input, Popover } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
-import { isUserID, userSpaceTarget } from '@/shared/navigation/user-space-target';
+import { userSpaceTarget } from '@/shared/navigation/user-space-target';
+import { authorID } from '@/shared/lib/platform';
 import { primeUserEntry } from '@/features/users/state';
 import {
   ArrowLeftOutlined,
@@ -50,23 +51,13 @@ export function TitleBar({
   const [userOpen, setUserOpen] = useState('');
   function openUser() {
     const value = userInput.trim();
-    let id = value;
-    if (!isUserID(value)) {
-      try {
-        const url = new URL(value);
-        if (
-          !['https:', 'http:'].includes(url.protocol) ||
-          !(url.hostname === 'xiaohongshu.com' || url.hostname.endsWith('.xiaohongshu.com')) ||
-          !/^\/user\/profile\/[a-f\d]{24}\/?$/i.test(url.pathname)
-        )
-          throw new Error();
-        id = url.pathname.split('/')[3];
-      } catch {
-        setUserError('请输入完整用户主页链接或24位用户 ID');
-        return;
-      }
+    // Accepts either platform: a 小红书 profile link, a Kuaishou profile link, or
+    // a bare author id. The id alone is what the user space needs.
+    const id = authorID(value);
+    if (!id) {
+      setUserError('请输入小红书或快手的用户主页链接，或用户 ID');
+      return;
     }
-    id = id.toLowerCase();
     primeUserEntry(id, value);
     setUserError('');
     setUserOpen('');

@@ -86,7 +86,9 @@ func (f SpaceFetcher) Fetch(ctx context.Context, platform site.Platform, account
 		if work.LikeCount > 0 {
 			card.Likes = strconv.FormatInt(int64(work.LikeCount), 10)
 		}
-		out.Items = append(out.Items, xhsapi.SearchEntry{Card: card, Ref: xhsapi.NoteRef{ID: work.ID}})
+		// Every work this page lists belongs to the author it was asked for, so
+		// the reference carries that eid: a later fetch needs it for an image set.
+		out.Items = append(out.Items, xhsapi.SearchEntry{Card: card, Ref: xhsapi.NoteRef{ID: work.ID, EID: ref.ID}})
 	}
 	if out.HasMore && (out.Cursor == "" || len(out.Items) == 0) {
 		return out, &notes.Failure{Kind: notes.ErrorResponse, Message: "快手作者列表声称还有下一页但缺少条目或游标"}
