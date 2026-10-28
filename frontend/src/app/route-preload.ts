@@ -9,6 +9,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   '/notes': () => import('@/features/notes/library-route'),
   '/notes/detail': () => import('@/features/notes/detail-route'),
   '/downloads': () => import('@/features/downloads/route'),
+  '/library': () => import('@/features/library/route'),
 };
 const pending = new Map<string, Promise<unknown>>();
 export function loadRoute(path: string) {

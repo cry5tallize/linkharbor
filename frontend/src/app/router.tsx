@@ -22,6 +22,7 @@ export const router = createHashRouter([
       { path: 'notes', lazy: lazyRoute('/notes') },
       { path: 'notes/:id', lazy: lazyRoute('/notes/detail') },
       { path: 'downloads', lazy: lazyRoute('/downloads') },
+      { path: 'library', lazy: lazyRoute('/library') },
       { path: 'history', Component: LegacyHistoryRedirect },
     ],
   },

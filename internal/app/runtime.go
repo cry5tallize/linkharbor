@@ -12,6 +12,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/library"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
@@ -53,6 +54,7 @@ type Runtime struct {
 	search        *search.Service
 	users         *userspace.Service
 	workspace     *workspace.Service
+	library       *library.Service
 	covers        *covers.Service
 	collection    *xhsadapter.CollectionFetcher
 	parseFetcher  parsing.Fetcher
@@ -182,6 +184,7 @@ func (r *Runtime) Start(parent context.Context) error {
 		KS:  ksadapter.SpaceFetcher{Sessions: r.ksSessions},
 	})
 	r.workspace = workspace.NewService(store)
+	r.library = library.NewService(store)
 	r.covers, err = covers.New(ctx, store, r.paths.CacheDirectory, func(id string) {
 		if r.emitNotes != nil {
 			r.emitNotes(id)
@@ -252,6 +255,7 @@ func (r *Runtime) Close() error {
 		r.search = nil
 		r.users = nil
 		r.workspace = nil
+		r.library = nil
 		r.collection = nil
 		r.mu.Unlock()
 	})
@@ -353,6 +357,15 @@ func (r *Runtime) WithWorkspace(caller context.Context, call func(context.Contex
 	}
 	defer done()
 	return call(ctx, r.workspace)
+}
+
+func (r *Runtime) WithLibrary(caller context.Context, call func(context.Context, *library.Service) error) error {
+	ctx, done, err := r.beginCommand(caller)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return call(ctx, r.library)
 }
 
 // SetDownloadEmitter is wired before Start; CLI runtimes leave it nil.

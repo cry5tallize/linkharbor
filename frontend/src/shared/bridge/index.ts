@@ -10,6 +10,7 @@ import * as SearchService from '../../../bindings/github.com/cry5tallize/xhs_spi
 import * as UserService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/userservice';
 import * as CacheService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/cacheservice';
 import * as WorkspaceService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/workspaceservice';
+import * as LibraryService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/libraryservice';
 import * as NoteManagementService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/notemanagementservice';
 import type { ConfiguredEntry } from '../contracts';
 import { reparseFeedback } from '../reparse-feedback-store';
@@ -18,6 +19,7 @@ import type { WorkspaceInput, DownloadCommand } from '../contracts';
 import type { UserInput, UserProfileInput } from '../contracts';
 import type { SearchInput, SearchPageInput, SearchSelection } from '../contracts';
 import type { StartCollection, CollectionItemQuery } from '../contracts';
+import type { LibraryInput, LibraryAuthorInput } from '../contracts';
 import type {
   DownloadConfig,
   CreateDownloadTask,
@@ -84,6 +86,12 @@ export const resolveNoteSummaries = (note_ids: string[], signal?: AbortSignal) =
   withSignal(NoteService.ResolveSummaries({ note_ids }), signal);
 export const getWorkspaceSnapshot = (input: WorkspaceInput, signal?: AbortSignal) =>
   withSignal(WorkspaceService.Snapshot(input), signal);
+export const listLibraryItems = (input: LibraryInput, signal?: AbortSignal) =>
+  withSignal(LibraryService.Items(input), signal);
+export const listLibraryAuthors = (input: LibraryAuthorInput, signal?: AbortSignal) =>
+  withSignal(LibraryService.Authors(input), signal);
+export const getLibraryAuthor = (id: string, signal?: AbortSignal) =>
+  withSignal(LibraryService.Author(id), signal);
 export const applyDownloadCommand = (input: DownloadCommand) =>
   withSignal(DownloadService.ApplyBatch(input));
 export const getNote = (id: string, signal?: AbortSignal) =>

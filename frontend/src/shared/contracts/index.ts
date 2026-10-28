@@ -118,3 +118,18 @@ export type {
   Input as WorkspaceInput,
   Highlight as WorkspaceHighlight,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace/models';
+export {
+  MediaFilter as LibraryMediaFilter,
+  Sort as LibrarySortOrder,
+  AuthorSort as LibraryAuthorSort,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/library/models';
+export type {
+  Item as LibraryItem,
+  Page as LibraryPage,
+  Author as LibraryAuthor,
+  AuthorPage as LibraryAuthorPage,
+  Input as LibraryInput,
+  AuthorInput as LibraryAuthorInput,
+  Cursor as LibraryCursor,
+  Facets as LibraryFacets,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/library/models';

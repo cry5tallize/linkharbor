@@ -7,6 +7,7 @@ export function routeTitle(pathname: string) {
   if (pathname === '/notes') return '笔记库';
   if (pathname.startsWith('/notes/')) return '笔记详情';
   if (pathname === '/downloads') return '下载任务';
+  if (pathname === '/library') return '本地空间';
   if (pathname === '/history') return '下载任务';
   if (pathname === '/accounts') return '账号管理';
   if (pathname === '/settings') return '设置';

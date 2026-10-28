@@ -5,6 +5,7 @@ import {
   LinkOutlined,
   FileImageOutlined,
   DownloadOutlined,
+  HddOutlined,
   UserOutlined,
   SettingOutlined,
   PlusOutlined,
@@ -38,7 +39,10 @@ const sections = [
     { path: '/users', label: '用户空间', icon: <UserOutlined /> },
     { path: '/notes', label: '笔记库', icon: <FileImageOutlined /> },
   ],
-  [{ path: '/downloads', label: '下载任务', icon: <DownloadOutlined /> }],
+  [
+    { path: '/downloads', label: '下载任务', icon: <DownloadOutlined /> },
+    { path: '/library', label: '本地空间', icon: <HddOutlined /> },
+  ],
 ];
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const location = useLocation();

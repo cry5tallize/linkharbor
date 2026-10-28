@@ -61,6 +61,7 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewUserService(runtime)),
 			application.NewService(bridge.NewCacheService(runtime)),
 			application.NewService(bridge.NewWorkspaceService(runtime)),
+			application.NewService(bridge.NewLibraryService(runtime)),
 			application.NewService(bridge.NewDownloadService(runtime, filemanager.OpenDirectory)),
 			application.NewService(bridge.NewFileService(chooseDirectory)),
 		},
