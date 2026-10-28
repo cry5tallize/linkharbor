@@ -3,6 +3,7 @@ package bridge
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -10,6 +11,7 @@ import (
 	_ "image/png"
 	"os"
 	"sync"
+	"time"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -17,16 +19,39 @@ import (
 
 type thumbnailCache struct {
 	mu    sync.Mutex
-	files map[string][]byte
+	files map[string]thumbnailEntry
 	gate  chan struct{}
+	video *videoThumbnailer
 }
 
-func (c *thumbnailCache) get(ctx context.Context, id string, file *os.File, info os.FileInfo) ([]byte, error) {
-	key := fmt.Sprintf("%s:%d:%d", id, info.Size(), info.ModTime().UnixNano())
+type thumbnailEntry struct {
+	body    []byte
+	retryAt time.Time
+}
+
+var errThumbnailUnavailable = errors.New("thumbnail unavailable")
+
+func (c *thumbnailCache) cached(key string) ([]byte, bool) {
 	c.mu.Lock()
-	cached := c.files[key]
-	c.mu.Unlock()
-	if cached != nil {
+	defer c.mu.Unlock()
+	entry, found := c.files[key]
+	if found && entry.body == nil && !time.Now().Before(entry.retryAt) {
+		delete(c.files, key)
+		return nil, false
+	}
+	return entry.body, found
+}
+
+func (c *thumbnailCache) get(ctx context.Context, id string, file *os.File, info os.FileInfo, video bool) ([]byte, error) {
+	if video && c.video == nil {
+		return nil, errThumbnailUnavailable
+	}
+	key := fmt.Sprintf("%t:%s:%d:%d", video, id, info.Size(), info.ModTime().UnixNano())
+	cached, found := c.cached(key)
+	if found {
+		if cached == nil {
+			return nil, errThumbnailUnavailable
+		}
 		return cached, nil
 	}
 	select {
@@ -35,12 +60,35 @@ func (c *thumbnailCache) get(ctx context.Context, id string, file *os.File, info
 		return nil, ctx.Err()
 	}
 	defer func() { <-c.gate }()
-	c.mu.Lock()
-	cached = c.files[key]
-	c.mu.Unlock()
-	if cached != nil {
+	cached, found = c.cached(key)
+	if found {
+		if cached == nil {
+			return nil, errThumbnailUnavailable
+		}
 		return cached, nil
 	}
+	var body []byte
+	var err error
+	if video {
+		body, err = c.video.frame(ctx, file.Name(), info)
+	} else {
+		body, err = imageThumbnail(file)
+	}
+	// A canceled webview request must not poison later requests. Other video
+	// failures are remembered to avoid repeatedly spawning an external process.
+	if err != nil && (!video || ctx.Err() != nil) {
+		return nil, err
+	}
+	c.mu.Lock()
+	if len(c.files) >= 128 {
+		c.files = make(map[string]thumbnailEntry)
+	}
+	c.files[key] = thumbnailEntry{body: body, retryAt: time.Now().Add(time.Minute)}
+	c.mu.Unlock()
+	return body, err
+}
+
+func imageThumbnail(file *os.File) ([]byte, error) {
 	config, _, err := image.DecodeConfig(file)
 	if err != nil {
 		return nil, err
@@ -71,11 +119,5 @@ func (c *thumbnailCache) get(ctx context.Context, id string, file *os.File, info
 	if err = jpeg.Encode(&body, resized, &jpeg.Options{Quality: 80}); err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	if len(c.files) >= 128 {
-		c.files = make(map[string][]byte)
-	}
-	c.files[key] = body.Bytes()
-	c.mu.Unlock()
 	return body.Bytes(), nil
 }

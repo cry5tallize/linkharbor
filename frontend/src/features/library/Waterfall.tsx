@@ -49,7 +49,7 @@ export function Waterfall<T>({
 
   const columns =
     width > 0
-      ? Math.max(2, Math.min(maxColumns, Math.floor((width + gap) / (minColumnWidth + gap))))
+      ? Math.max(1, Math.min(maxColumns, Math.floor((width + gap) / (minColumnWidth + gap))))
       : 4;
   const columnWidth = width > 0 ? (width - gap * (columns - 1)) / columns : minColumnWidth;
   const buckets = useMemo(() => {

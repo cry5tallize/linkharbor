@@ -1,0 +1,212 @@
+package bridge
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"image/jpeg"
+	"io"
+	"math"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"time"
+)
+
+// Optional local tools only: never download a binary or send media to a service.
+type videoThumbnailer struct {
+	ffmpeg   string
+	ffprobe  string
+	cacheDir string
+}
+
+func newVideoThumbnailer() *videoThumbnailer {
+	executable, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	ffmpeg, _ := exec.LookPath("ffmpeg")
+	ffprobe, _ := exec.LookPath("ffprobe")
+	return &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache")}
+}
+
+func (v *videoThumbnailer) frame(parent context.Context, path string, info os.FileInfo) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	defer cancel()
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	// Include a version for extraction settings. File replacement invalidates
+	// the cover even when its name and size have not changed.
+	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v1\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
+	cachePath := filepath.Join(v.cacheDir, fmt.Sprintf("video-%x.jpg", key))
+	if body, err := readVideoThumbnail(cachePath); err == nil {
+		return body, nil
+	}
+	// Previously generated covers still work when FFmpeg is no longer on PATH.
+	if v.ffmpeg == "" {
+		return nil, errThumbnailUnavailable
+	}
+	duration, err := v.duration(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	// Stay away from title/end cards. The on-disk cover keeps this random
+	// choice stable across restarts until the file changes or it is removed.
+	seek := duration * (0.1 + 0.8*rand.Float64())
+	for _, position := range []float64{seek, 0} {
+		body, err := v.extract(ctx, path, position)
+		if err == nil {
+			if err := saveVideoThumbnail(cachePath, body); err != nil {
+				return nil, err
+			}
+			return body, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	return nil, errThumbnailUnavailable
+}
+
+func readVideoThumbnail(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	body, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))
+	if err != nil || len(body) > 2<<20 {
+		return nil, errThumbnailUnavailable
+	}
+	config, err := jpeg.DecodeConfig(bytes.NewReader(body))
+	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 640 || config.Height > 640 {
+		return nil, errThumbnailUnavailable
+	}
+	if _, err := jpeg.Decode(bytes.NewReader(body)); err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+func saveVideoThumbnail(path string, body []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), ".video-cover-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(body)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func (v *videoThumbnailer) extract(ctx context.Context, path string, position float64) ([]byte, error) {
+	// Use the display aspect ratio (including non-square pixels), then emit a
+	// square-pixel JPEG. FFmpeg also applies the video's rotation metadata.
+	filter := "scale=w='max(2,trunc(min(640,640*dar)/2)*2)':h='max(2,trunc(min(640,640/dar)/2)*2)',setsar=1"
+	body, _, err := thumbnailCommand(ctx, v.ffmpeg, 2<<20,
+		"-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", "-filter_threads", "1",
+		"-protocol_whitelist", "file,pipe", "-ss", strconv.FormatFloat(position, 'f', 6, 64), "-i", path,
+		"-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-vf", filter,
+		"-threads", "1", "-q:v", "3", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := jpeg.DecodeConfig(bytes.NewReader(body)); err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+var videoDurationPattern = regexp.MustCompile(`Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)`)
+
+func (v *videoThumbnailer) duration(ctx context.Context, path string) (float64, error) {
+	if v.ffprobe != "" {
+		body, _, err := thumbnailCommand(ctx, v.ffprobe, 16<<10,
+			"-v", "error", "-protocol_whitelist", "file,pipe", "-select_streams", "v:0",
+			"-show_entries", "format=duration:stream=duration", "-of", "json", path)
+		var probe struct {
+			Streams []struct{ Duration string } `json:"streams"`
+			Format  struct{ Duration string }   `json:"format"`
+		}
+		if err == nil && json.Unmarshal(body, &probe) == nil {
+			// The container can be longer than its video track (e.g. long audio).
+			for _, stream := range probe.Streams {
+				if duration := positiveDuration(stream.Duration); duration > 0 {
+					return duration, nil
+				}
+			}
+			if duration := positiveDuration(probe.Format.Duration); duration > 0 {
+				return duration, nil
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	// FFprobe is optional too. FFmpeg prints metadata before reporting the
+	// expected "no output file" error; only its parsed duration is used here.
+	_, metadata, _ := thumbnailCommand(ctx, v.ffmpeg, 1024,
+		"-hide_banner", "-nostdin", "-protocol_whitelist", "file,pipe", "-i", path)
+	parts := videoDurationPattern.FindSubmatch(metadata)
+	if len(parts) == 4 {
+		hours, _ := strconv.ParseFloat(string(parts[1]), 64)
+		minutes, _ := strconv.ParseFloat(string(parts[2]), 64)
+		seconds, _ := strconv.ParseFloat(string(parts[3]), 64)
+		if duration := hours*3600 + minutes*60 + seconds; duration > 0 && !math.IsInf(duration, 0) {
+			return duration, nil
+		}
+	}
+	return 0, errThumbnailUnavailable
+}
+
+func positiveDuration(value string) float64 {
+	duration, err := strconv.ParseFloat(value, 64)
+	if err != nil || duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
+		return 0
+	}
+	return duration
+}
+
+// Bound child-process output as well as run time, including malformed files.
+type thumbnailOutput struct {
+	buffer bytes.Buffer
+	limit  int
+}
+
+func (b *thumbnailOutput) Write(p []byte) (int, error) {
+	if len(p) > b.limit-b.buffer.Len() {
+		return 0, fmt.Errorf("thumbnail process output exceeds limit")
+	}
+	return b.buffer.Write(p)
+}
+
+func (b *thumbnailOutput) Bytes() []byte {
+	return b.buffer.Bytes()
+}
+
+func thumbnailCommand(ctx context.Context, executable string, limit int, args ...string) ([]byte, []byte, error) {
+	cmd := exec.CommandContext(ctx, executable, args...)
+	hideThumbnailWindow(cmd)
+	cmd.WaitDelay = time.Second
+	stdout := &thumbnailOutput{limit: limit}
+	stderr := &thumbnailOutput{limit: 32 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	err := cmd.Run()
+	return stdout.Bytes(), stderr.Bytes(), err
+}

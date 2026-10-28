@@ -13,6 +13,7 @@ import { UserAvatar } from '@/shared/components/UserAvatar';
 import { downloadMediaURL } from './api';
 import {
   formatBytesValue,
+  isMotionMedia,
   isVideoMedia,
   mediaDimensions,
   platformLabel,
@@ -40,12 +41,23 @@ export function WorkCard({
   const title = work.title || '未命名作品';
   const display = workDisplayMedia(work);
   const cover = workCover(work);
-  const [videoRatio, setVideoRatio] = useState<number | null>(null);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const ratio = videoRatio ?? workCardRatio(work);
+  const mediaKey = [work.note_id, display?.task_id, display?.id, cover?.id, work.cover_url].join(
+    ':',
+  );
+  const [measured, setMeasured] = useState<{ key: string; ratio: number } | null>(null);
+  const [failedVideo, setFailedVideo] = useState('');
+  const ratio = measured?.key === mediaKey ? measured.ratio : workCardRatio(work);
+  const measure = (next: number) => {
+    if (!Number.isFinite(next) || next <= 0) return;
+    setMeasured((previous) =>
+      previous?.key === mediaKey && previous.ratio === next
+        ? previous
+        : { key: mediaKey, ratio: next },
+    );
+  };
   const dimensions = display ? mediaDimensions(display) : '';
   const size = formatBytesValue(work.bytes);
-  const video = display && isVideoMedia(display) ? display : undefined;
+  const video = display && (isVideoMedia(display) || isMotionMedia(display)) ? display : undefined;
   return (
     <article className="library-card">
       <div className="library-card-frame">
@@ -56,17 +68,29 @@ export function WorkCard({
           title={[title, dimensions].filter(Boolean).join(' · ')}
           onClick={onOpen}
         >
-          <span className="library-card-media" style={{ aspectRatio: String(ratio) }}>
-            {video && !videoFailed ? (
-              <CardVideo
+          <span
+            className="library-card-media"
+            style={{ aspectRatio: String(ratio) }}
+            onLoadCapture={(event) => {
+              if (!video && event.target instanceof HTMLImageElement) {
+                const image = event.target;
+                if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                  measure(image.naturalWidth / image.naturalHeight);
+                }
+              }
+            }}
+          >
+            {video && failedVideo !== mediaKey ? (
+              <VideoCover
+                key={mediaKey}
                 media={video}
                 poster={cover ? downloadMediaURL(cover.task_id, cover.id) : undefined}
                 title={title}
-                onRatio={setVideoRatio}
-                onError={() => setVideoFailed(true)}
+                onRatio={measure}
+                onError={() => setFailedVideo(mediaKey)}
               />
             ) : (
-              <WorkCover work={work} cover={cover} title={title} />
+              <WorkCover key={mediaKey} work={work} cover={cover} title={title} />
             )}
           </span>
         </button>
@@ -132,6 +156,28 @@ export function WorkCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function VideoCover(props: Parameters<typeof CardVideo>[0]) {
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  if (failed) return <CardVideo {...props} />;
+  return (
+    <img
+      className={'library-card-image' + (loaded ? ' is-loaded' : '')}
+      src={downloadMediaURL(props.media.task_id, props.media.id, true)}
+      alt={props.title + ' 视频封面'}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onLoad={(event) => {
+        const image = event.currentTarget;
+        props.onRatio(image.naturalWidth / image.naturalHeight);
+        setLoaded(true);
+      }}
+      onError={() => setFailed(true)}
+    />
   );
 }
 

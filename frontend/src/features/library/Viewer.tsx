@@ -24,6 +24,7 @@ import {
   formatDateTime,
   isImageMedia,
   isMotionMedia,
+  mediaAspectRatio,
   mediaDimensions,
   mediaKindLabel,
   platformLabel,
@@ -92,8 +93,10 @@ export function LibraryViewer({
   if (!current) return null;
   const title = work.title || '未命名作品';
   const stageHeight = Math.min(window.innerHeight * 0.76, 760);
-  const mediaRatio = current.width && current.height ? current.width / current.height : 16 / 9;
-  const viewerWidth = Math.round(Math.min(1180, Math.max(640, 318 + stageHeight * mediaRatio)));
+  const mediaRatio = mediaAspectRatio(current) ?? 16 / 9;
+  const viewerWidth = Math.round(
+    Math.min(window.innerWidth - 32, 1180, Math.max(640, 318 + stageHeight * mediaRatio)),
+  );
   const open = async (action: () => Promise<void>, failure: string) => {
     try {
       await action();

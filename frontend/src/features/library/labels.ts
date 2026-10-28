@@ -70,6 +70,13 @@ export function isMotionMedia(media: LibraryMedia) {
   return media.kind === MediaKind.MediaMotion;
 }
 
+export function mediaAspectRatio(media?: LibraryMedia) {
+  if (!media || !Number.isFinite(media.width) || !Number.isFinite(media.height)) return undefined;
+  if (!media.width || media.width <= 0 || !media.height || media.height <= 0) return undefined;
+  const ratio = media.width / media.height;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : undefined;
+}
+
 /** The card cover: the chosen image, or the first image as a fallback. */
 export function workCover(work: LibraryWork) {
   const media = work.media ?? [];
@@ -95,11 +102,11 @@ export function workDisplayMedia(work: LibraryWork) {
  * portrait card; the frontend adapts to the file, never the other way around.
  */
 export function workCardRatio(work: LibraryWork) {
-  const display = workDisplayMedia(work);
-  if (display?.width && display.height) return display.width / display.height;
-  const cover = workCover(work);
-  if (cover?.width && cover.height) return cover.width / cover.height;
-  return work.kind === LibraryWorkKind.WorkVideo ? 9 / 16 : 4 / 5;
+  return (
+    mediaAspectRatio(workDisplayMedia(work)) ??
+    mediaAspectRatio(workCover(work)) ??
+    (work.kind === LibraryWorkKind.WorkImages ? 4 / 5 : 9 / 16)
+  );
 }
 
 export function workBadge(work: LibraryWork) {
