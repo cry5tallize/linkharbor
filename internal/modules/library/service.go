@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	defaultFileLimit   = 48
-	maxFileLimit       = 120
+	defaultWorkLimit   = 36
+	maxWorkLimit       = 96
 	defaultAuthorLimit = 36
 	maxAuthorLimit     = 120
 )
@@ -20,14 +20,14 @@ type Service struct{ repository Repository }
 
 func NewService(repository Repository) *Service { return &Service{repository: repository} }
 
-func (s *Service) Items(ctx context.Context, input Input) (Page, error) {
+func (s *Service) Works(ctx context.Context, input Input) (Page, error) {
 	if input.Limit == 0 {
-		input.Limit = defaultFileLimit
+		input.Limit = defaultWorkLimit
 	}
-	if input.Limit < 1 || input.Limit > maxFileLimit {
+	if input.Limit < 1 || input.Limit > maxWorkLimit {
 		return Page{}, ErrInvalid
 	}
-	if input.Media < FilterAll || input.Media > FilterDocuments ||
+	if input.Media < FilterAll || input.Media > FilterMotions ||
 		input.Sort < SortRecent || input.Sort > SortLargest ||
 		!validPlatform(input.Platform) || input.After.Sequence < 0 {
 		return Page{}, ErrInvalid
@@ -37,7 +37,7 @@ func (s *Service) Items(ctx context.Context, input Input) (Page, error) {
 	if len(input.Search) > 512 || len(input.AuthorID) > 128 || len(input.After.ID) > 128 {
 		return Page{}, ErrInvalid
 	}
-	return s.repository.LibraryItems(ctx, input)
+	return s.repository.LibraryWorks(ctx, input)
 }
 
 func (s *Service) Authors(ctx context.Context, input AuthorInput) (AuthorPage, error) {
@@ -45,7 +45,7 @@ func (s *Service) Authors(ctx context.Context, input AuthorInput) (AuthorPage, e
 		input.Limit = defaultAuthorLimit
 	}
 	if input.Limit < 1 || input.Limit > maxAuthorLimit ||
-		input.Sort < AuthorRecent || input.Sort > AuthorFiles ||
+		input.Sort < AuthorRecent || input.Sort > AuthorWorks ||
 		!validPlatform(input.Platform) || input.After.Sequence < 0 {
 		return AuthorPage{}, ErrInvalid
 	}

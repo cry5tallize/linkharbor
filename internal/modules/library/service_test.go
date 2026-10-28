@@ -9,7 +9,7 @@ import (
 )
 
 type recordingRepository struct {
-	items   Input
+	works   Input
 	authors AuthorInput
 	author  string
 	page    Page
@@ -18,8 +18,8 @@ type recordingRepository struct {
 	err     error
 }
 
-func (r *recordingRepository) LibraryItems(_ context.Context, input Input) (Page, error) {
-	r.items = input
+func (r *recordingRepository) LibraryWorks(_ context.Context, input Input) (Page, error) {
+	r.works = input
 	return r.page, r.err
 }
 func (r *recordingRepository) LibraryAuthors(_ context.Context, input AuthorInput) (AuthorPage, error) {
@@ -34,31 +34,31 @@ func (r *recordingRepository) LibraryAuthor(_ context.Context, id string) (Autho
 func TestServiceNormalisesAndValidatesQueries(t *testing.T) {
 	repository := &recordingRepository{}
 	service := NewService(repository)
-	if _, err := service.Items(context.Background(), Input{Search: "  海边  ", AuthorID: " author "}); err != nil {
+	if _, err := service.Works(context.Background(), Input{Search: "  海边  ", AuthorID: " author "}); err != nil {
 		t.Fatal(err)
 	}
-	if repository.items.Limit != defaultFileLimit || repository.items.Search != "海边" || repository.items.AuthorID != "author" {
-		t.Fatalf("normalisation: %+v", repository.items)
+	if repository.works.Limit != defaultWorkLimit || repository.works.Search != "海边" || repository.works.AuthorID != "author" {
+		t.Fatalf("normalisation: %+v", repository.works)
 	}
-	if _, err := service.Items(context.Background(), Input{Media: FilterDocuments, Sort: SortLargest, Platform: site.Kuaishou, After: Cursor{Rank: 4, Sequence: 2, ID: "file"}, Limit: 20}); err != nil {
+	if _, err := service.Works(context.Background(), Input{Media: FilterMotions, Sort: SortLargest, Platform: site.Kuaishou, After: Cursor{Rank: 4, Sequence: 2, ID: "note"}, Limit: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if repository.items.Media != FilterDocuments || repository.items.Sort != SortLargest || repository.items.Platform != site.Kuaishou || repository.items.Limit != 20 {
-		t.Fatalf("valid input changed: %+v", repository.items)
+	if repository.works.Media != FilterMotions || repository.works.Sort != SortLargest || repository.works.Platform != site.Kuaishou || repository.works.Limit != 20 {
+		t.Fatalf("valid input changed: %+v", repository.works)
 	}
 
 	invalid := []Input{
 		{Limit: -1},
-		{Limit: maxFileLimit + 1},
+		{Limit: maxWorkLimit + 1},
 		{Media: 9},
 		{Sort: 9},
 		{Platform: site.Platform(9)},
-		{After: Cursor{ID: "file", Sequence: -1}},
+		{After: Cursor{ID: "note", Sequence: -1}},
 		{After: Cursor{ID: string(make([]byte, 129))}},
 		{AuthorID: string(make([]byte, 129))},
 	}
 	for index, input := range invalid {
-		if _, err := service.Items(context.Background(), input); !errors.Is(err, ErrInvalid) {
+		if _, err := service.Works(context.Background(), input); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("invalid case %d: %v", index, err)
 		}
 	}
@@ -69,10 +69,10 @@ func TestServiceNormalisesAndValidatesQueries(t *testing.T) {
 	if repository.authors.Limit != defaultAuthorLimit {
 		t.Fatalf("author default limit: %d", repository.authors.Limit)
 	}
-	if _, err := service.Authors(context.Background(), AuthorInput{Sort: AuthorFiles, Platform: site.XHS, Limit: 10, Search: " 作者 "}); err != nil {
+	if _, err := service.Authors(context.Background(), AuthorInput{Sort: AuthorWorks, Platform: site.XHS, Limit: 10, Search: " 作者 "}); err != nil {
 		t.Fatal(err)
 	}
-	if repository.authors.Search != "作者" || repository.authors.Sort != AuthorFiles || repository.authors.Limit != 10 {
+	if repository.authors.Search != "作者" || repository.authors.Sort != AuthorWorks || repository.authors.Limit != 10 {
 		t.Fatalf("author input: %+v", repository.authors)
 	}
 	if _, err := service.Authors(context.Background(), AuthorInput{Sort: 9}); !errors.Is(err, ErrInvalid) {
@@ -92,8 +92,8 @@ func TestServiceNormalisesAndValidatesQueries(t *testing.T) {
 func TestServicePropagatesRepositoryErrors(t *testing.T) {
 	sentinel := errors.New("boom")
 	service := NewService(&recordingRepository{err: sentinel})
-	if _, err := service.Items(context.Background(), Input{}); !errors.Is(err, sentinel) {
-		t.Fatalf("items: %v", err)
+	if _, err := service.Works(context.Background(), Input{}); !errors.Is(err, sentinel) {
+		t.Fatalf("works: %v", err)
 	}
 	if _, err := service.Authors(context.Background(), AuthorInput{}); !errors.Is(err, sentinel) {
 		t.Fatalf("authors: %v", err)

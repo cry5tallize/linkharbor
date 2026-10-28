@@ -23,6 +23,6 @@ export function Authors(input: library$0.AuthorInput): $CancellablePromise<libra
     return $Call.ByID(882935989, input);
 }
 
-export function Items(input: library$0.Input): $CancellablePromise<library$0.Page> {
-    return $Call.ByID(3135143773, input);
+export function Works(input: library$0.Input): $CancellablePromise<library$0.Page> {
+    return $Call.ByID(2864386111, input);
 }

@@ -9,20 +9,18 @@ import * as downloads$0 from "../downloads/models.js";
 import * as site$0 from "../site/models.js";
 
 /**
- * Author is a local author space: everything this machine has saved from one
- * creator, with one image file chosen as its cover.
+ * Author is a local creator space: works, media totals and the newest image as
+ * its cover.
  */
 export interface Author {
     "id": string;
     "name": string;
     "avatar_url": string;
     "platform": site$0.Platform;
-    "files": number;
-    "notes": number;
+    "works": number;
     "images": number;
     "videos": number;
     "motions": number;
-    "documents": number;
     "bytes": number;
     "last_at_ms": number;
     "cover_file_id": string;
@@ -44,9 +42,6 @@ export interface AuthorPage {
     "total": number;
 }
 
-/**
- * AuthorSort orders the local author cards.
- */
 export enum AuthorSort {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -54,13 +49,12 @@ export enum AuthorSort {
     $zero = 0,
 
     AuthorRecent = 0,
-    AuthorFiles = 1,
+    AuthorWorks = 1,
 };
 
 /**
- * Cursor is an opaque continuation token derived from the last returned row.
- * Rank is the sort value, Sequence only matters for file ordering, and ID
- * breaks ties so a page boundary never repeats or skips a row.
+ * Cursor is an opaque continuation token. Sequence is reserved for media-level
+ * ordering and is always zero for work and author pages.
  */
 export interface Cursor {
     "rank": number;
@@ -69,18 +63,14 @@ export interface Cursor {
 }
 
 /**
- * Facets describe the whole filtered library, not just the loaded page. The
- * media counts stay stable while a media tab is selected, matching the note
- * library's facet behaviour.
+ * Facets are work counts, not file counts. The three work kinds are mutually
+ * exclusive so their sum equals Works.
  */
 export interface Facets {
-    "files": number;
+    "works": number;
     "images": number;
     "videos": number;
     "motions": number;
-    "documents": number;
-    "authors": number;
-    "bytes": number;
 }
 
 export interface Input {
@@ -94,20 +84,11 @@ export interface Input {
 }
 
 /**
- * Item is one downloaded file, joined with the note and author it belongs to.
- * Width, height and format come from the persisted download plan, so the
- * masonry can reserve the right space before the bytes arrive.
+ * Media is one downloaded image, video or live-photo motion inside a work.
  */
-export interface Item {
+export interface Media {
     "id": string;
     "task_id": string;
-    "note_id": string;
-    "snapshot_id": string;
-    "title": string;
-    "author_id": string;
-    "author_name": string;
-    "author_avatar": string;
-    "platform": site$0.Platform;
     "kind": downloads$0.MediaKind;
     "relative_path": string;
     "absolute_path": string;
@@ -117,14 +98,13 @@ export interface Item {
     "format": string;
     "codec_group": string;
     "image_index": number | null;
-    "cover_url": string;
     "sequence": number;
     "downloaded_at_ms": number;
-    "completed_at_ms": number;
 }
 
 /**
- * MediaFilter is the broad media grouping offered by the gallery toolbar.
+ * MediaFilter selects whole works by their dominant media, not individual
+ * files. Video works still include their downloaded cover image in the viewer.
  */
 export enum MediaFilter {
     /**
@@ -136,27 +116,23 @@ export enum MediaFilter {
     FilterImages = 1,
     FilterVideos = 2,
     FilterMotions = 3,
-    FilterDocuments = 4,
 };
 
 export interface Page {
-    "items": Item[] | null;
+    "items": Work[] | null;
     "has_more": boolean;
     "next": Cursor;
     "total": number;
 
     /**
-     * Bytes and Authors describe the current media-filtered result, while
-     * Facets keeps the stable per-media counts used by the tab strip.
+     * Bytes and Authors describe the current work filter, while Facets keeps
+     * the stable per-type counts used by the tab strip.
      */
     "bytes": number;
     "authors": number;
     "facets": Facets;
 }
 
-/**
- * Sort is the file ordering. Every value supports the same keyset cursor.
- */
 export enum Sort {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -166,4 +142,41 @@ export enum Sort {
     SortRecent = 0,
     SortOldest = 1,
     SortLargest = 2,
+};
+
+/**
+ * Work is one note, with every deduplicated media file it produced. The card
+ * renders CoverMediaID; the viewer walks Media from the dominant item onwards.
+ */
+export interface Work {
+    "note_id": string;
+    "title": string;
+    "author_id": string;
+    "author_name": string;
+    "author_avatar": string;
+    "platform": site$0.Platform;
+    "kind": WorkKind;
+    "cover_url": string;
+    "cover_media_id": string;
+    "downloaded_at_ms": number;
+    "media_count": number;
+    "image_count": number;
+    "video_count": number;
+    "motion_count": number;
+    "bytes": number;
+    "media": Media[] | null;
+}
+
+/**
+ * WorkKind is the card-level classification of one note.
+ */
+export enum WorkKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = 0,
+
+    WorkImages = 1,
+    WorkVideo = 2,
+    WorkMotion = 3,
 };

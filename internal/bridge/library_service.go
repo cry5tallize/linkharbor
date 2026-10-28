@@ -16,9 +16,9 @@ type LibraryService struct{ backend LibraryBackend }
 
 func NewLibraryService(b LibraryBackend) *LibraryService { return &LibraryService{backend: b} }
 
-func (s *LibraryService) Items(ctx context.Context, input library.Input) (library.Page, error) {
+func (s *LibraryService) Works(ctx context.Context, input library.Input) (library.Page, error) {
 	return withLibrary(ctx, s.backend, func(ctx context.Context, l *library.Service) (library.Page, error) {
-		return l.Items(ctx, input)
+		return l.Works(ctx, input)
 	})
 }
 

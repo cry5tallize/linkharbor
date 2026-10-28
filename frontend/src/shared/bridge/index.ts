@@ -86,8 +86,8 @@ export const resolveNoteSummaries = (note_ids: string[], signal?: AbortSignal) =
   withSignal(NoteService.ResolveSummaries({ note_ids }), signal);
 export const getWorkspaceSnapshot = (input: WorkspaceInput, signal?: AbortSignal) =>
   withSignal(WorkspaceService.Snapshot(input), signal);
-export const listLibraryItems = (input: LibraryInput, signal?: AbortSignal) =>
-  withSignal(LibraryService.Items(input), signal);
+export const listLibraryWorks = (input: LibraryInput, signal?: AbortSignal) =>
+  withSignal(LibraryService.Works(input), signal);
 export const listLibraryAuthors = (input: LibraryAuthorInput, signal?: AbortSignal) =>
   withSignal(LibraryService.Authors(input), signal);
 export const getLibraryAuthor = (id: string, signal?: AbortSignal) =>

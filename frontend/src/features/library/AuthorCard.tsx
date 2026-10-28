@@ -9,8 +9,9 @@ export function AuthorCard({ author, onOpen }: { author: LibraryAuthor; onOpen: 
   const [coverFailed, setCoverFailed] = useState(false);
   const cover =
     !coverFailed && author.cover_file_id && author.cover_task_id
-      ? downloadMediaURL(author.cover_task_id, author.cover_file_id, true)
+      ? downloadMediaURL(author.cover_task_id, author.cover_file_id)
       : '';
+  const mediaCount = author.images + author.videos + author.motions;
   return (
     <button
       type="button"
@@ -46,8 +47,8 @@ export function AuthorCard({ author, onOpen }: { author: LibraryAuthor; onOpen: 
           {author.name || '未知作者'}
         </span>
         <span className="library-author-stats">
-          <strong>{formatCount(author.files)}</strong> 个文件 ·{' '}
-          <strong>{formatCount(author.notes)}</strong> 篇笔记
+          <strong>{formatCount(author.works)}</strong> 个作品 ·{' '}
+          <strong>{formatCount(mediaCount)}</strong> 个媒体
         </span>
         <span className="library-author-foot">
           <span>{formatBytesValue(author.bytes)}</span>

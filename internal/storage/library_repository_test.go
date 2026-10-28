@@ -6,7 +6,6 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/library"
@@ -14,14 +13,16 @@ import (
 )
 
 type librarySeedFile struct {
-	id        string
-	kind      downloads.MediaKind
-	bytes     int64
-	width     int64
-	height    int64
-	path      string
-	completed int64
-	sequence  int
+	id         string
+	kind       downloads.MediaKind
+	bytes      int64
+	width      int64
+	height     int64
+	imageIndex int // -1 renders a JSON null
+	path       string
+	completed  int64
+	sequence   int
+	format     string
 }
 
 type librarySeedTask struct {
@@ -65,14 +66,20 @@ func seedLibrary(t *testing.T, s *Store, root string, tasks []librarySeedTask) {
 			t.Fatal(err)
 		}
 		for _, file := range task.files {
+			representation := map[string]any{
+				"width":  file.width,
+				"height": file.height,
+				"format": file.format,
+			}
+			if file.imageIndex >= 0 {
+				representation["image_index"] = file.imageIndex
+			}
 			plan, err := json.Marshal(map[string]any{
-				"sequence":   file.sequence,
-				"kind":       file.kind,
-				"asset_key":  file.id,
-				"media_kind": file.kind,
-				"representation": map[string]any{
-					"width": file.width, "height": file.height, "format": "webp",
-				},
+				"sequence":       file.sequence,
+				"kind":           file.kind,
+				"asset_key":      file.id,
+				"media_kind":     file.kind,
+				"representation": representation,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -99,155 +106,207 @@ func librarySeed(t *testing.T) (*Store, string) {
 		{
 			id: "task-a", noteID: "note-a", authorID: "author-a", title: "海边的清晨", finished: 5000, platform: site.XHS,
 			files: []librarySeedFile{
-				{id: "file-a1", kind: downloads.MediaImage, bytes: 1200, width: 1080, height: 1440, path: `a\image_001.webp`, completed: 5100, sequence: 1},
-				{id: "file-a2", kind: downloads.MediaImage, bytes: 900, width: 1080, height: 1080, path: `a\image_002.webp`, completed: 5200, sequence: 2},
-				{id: "file-a3", kind: downloads.MediaText, bytes: 300, width: 0, height: 0, path: `a\note.txt`, completed: 5300, sequence: 3},
+				{id: "file-a1", kind: downloads.MediaImage, bytes: 1200, width: 900, height: 1200, imageIndex: 0, path: `a\image_001.webp`, completed: 5100, sequence: 1, format: "webp"},
+				{id: "file-a2", kind: downloads.MediaImage, bytes: 900, width: 1200, height: 1200, imageIndex: 1, path: `a\image_002.webp`, completed: 5200, sequence: 2, format: "webp"},
+				{id: "file-a3", kind: downloads.MediaText, bytes: 300, width: 0, height: 0, imageIndex: -1, path: `a\note.txt`, completed: 5300, sequence: 3, format: "txt"},
+				{id: "file-a4", kind: downloads.MediaManifest, bytes: 200, width: 0, height: 0, imageIndex: -1, path: `a\manifest.json`, completed: 5400, sequence: 4, format: "json"},
 			},
 		},
 		{
-			id: "task-b", noteID: "note-b", authorID: "author-b", title: "山路的视频", finished: 6000, platform: site.Kuaishou,
+			id: "task-b", noteID: "note-b", authorID: "author-b", title: "山路上的风景", finished: 6000, platform: site.Kuaishou,
 			files: []librarySeedFile{
-				{id: "file-b1", kind: downloads.MediaVideo, bytes: 24000, width: 1920, height: 1080, path: `b\video.mp4`, completed: 6100, sequence: 1},
-				{id: "file-b2", kind: downloads.MediaMotion, bytes: 8000, width: 1080, height: 1920, path: `b\motion.mp4`, completed: 6200, sequence: 2},
+				{id: "file-b1", kind: downloads.MediaVideo, bytes: 24000, width: 1920, height: 1080, imageIndex: -1, path: `b\video.mp4`, completed: 6100, sequence: 1, format: "mp4"},
+				{id: "file-b2", kind: downloads.MediaImage, bytes: 800, width: 1920, height: 1080, imageIndex: 0, path: `b\cover.webp`, completed: 6200, sequence: 2, format: "webp"},
+				{id: "file-b3", kind: downloads.MediaRaw, bytes: 100, width: 0, height: 0, imageIndex: -1, path: `b\raw.json`, completed: 6300, sequence: 3, format: "json"},
 			},
 		},
 		{
-			id: "task-c", noteID: "note-a", authorID: "author-a", title: "海边的清晨（重下）", finished: 7000, platform: site.XHS,
+			// The newer task only replaces image 0 and adds image 2; image 1 stays.
+			id: "task-c", noteID: "note-a", authorID: "author-a", title: "海边的清晨", finished: 7000, platform: site.XHS,
 			files: []librarySeedFile{
-				// Same physical path as file-a1: the newer task must win and the
-				// older row must not appear as a second card.
-				{id: "file-c1", kind: downloads.MediaImage, bytes: 1200, width: 1080, height: 1440, path: `a\image_001.webp`, completed: 7100, sequence: 1},
-				{id: "file-c2", kind: downloads.MediaImage, bytes: 1500, width: 1440, height: 1920, path: `a\image_002.webp`, completed: 7200, sequence: 2},
+				{id: "file-c1", kind: downloads.MediaImage, bytes: 1200, width: 900, height: 1200, imageIndex: 0, path: `a\image_001.webp`, completed: 7100, sequence: 1, format: "webp"},
+				{id: "file-c2", kind: downloads.MediaImage, bytes: 1500, width: 900, height: 1600, imageIndex: 2, path: `a\image_003.webp`, completed: 7200, sequence: 2, format: "webp"},
+			},
+		},
+		{
+			id: "task-d", noteID: "note-c", authorID: "author-a", title: "晨雾里的实况", finished: 4000, platform: site.XHS,
+			files: []librarySeedFile{
+				{id: "file-d1", kind: downloads.MediaMotion, bytes: 8000, width: 960, height: 1200, imageIndex: -1, path: `c\motion.mp4`, completed: 4100, sequence: 1, format: "mp4"},
+				{id: "file-d2", kind: downloads.MediaImage, bytes: 700, width: 960, height: 1200, imageIndex: 0, path: `c\static.webp`, completed: 4200, sequence: 2, format: "webp"},
+			},
+		},
+		{
+			id: "task-e", noteID: "note-d", authorID: "author-a", title: "窗边的植物", finished: 3000, platform: site.XHS,
+			files: []librarySeedFile{
+				{id: "file-e1", kind: downloads.MediaImage, bytes: 500, width: 1080, height: 1080, imageIndex: 0, path: `d\image_001.webp`, completed: 3100, sequence: 1, format: "webp"},
+			},
+		},
+		{
+			// A note with only documents must not appear as a media work.
+			id: "task-f", noteID: "note-e", authorID: "author-c", title: "山间记录", finished: 2000, platform: site.XHS,
+			files: []librarySeedFile{
+				{id: "file-f1", kind: downloads.MediaText, bytes: 250, width: 0, height: 0, imageIndex: -1, path: `e\note.txt`, completed: 2100, sequence: 1, format: "txt"},
+				{id: "file-f2", kind: downloads.MediaManifest, bytes: 150, width: 0, height: 0, imageIndex: -1, path: `e\manifest.json`, completed: 2200, sequence: 2, format: "json"},
 			},
 		},
 	})
 	return store, root
 }
 
-func TestLibraryItemsProjectionFiltersAndCursor(t *testing.T) {
+func findWork(t *testing.T, page library.Page, noteID string) library.Work {
+	t.Helper()
+	for _, work := range page.Items {
+		if work.NoteID == noteID {
+			return work
+		}
+	}
+	t.Fatalf("work %s not found in %+v", noteID, page.Items)
+	return library.Work{}
+}
+
+func mediaIDs(work library.Work) []string {
+	ids := make([]string, len(work.Media))
+	for index, media := range work.Media {
+		ids[index] = media.ID
+	}
+	return ids
+}
+
+func TestLibraryWorksGroupNoteMediaAndIgnoreDocuments(t *testing.T) {
 	store, root := librarySeed(t)
 	ctx := context.Background()
-	first, err := store.LibraryItems(ctx, library.Input{Limit: 2, Sort: library.SortOldest})
+	page, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Sort: library.SortRecent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !first.HasMore || len(first.Items) != 2 {
-		t.Fatalf("first page: %+v", first)
+	if len(page.Items) != 4 || page.Total != 4 {
+		t.Fatalf("works: %+v", page.Items)
 	}
-	// Five physical files remain after collapsing duplicated paths.
-	if first.Total != 5 || first.Facets.Files != 5 || first.Facets.Images != 2 || first.Facets.Authors != 2 {
-		t.Fatalf("facets: %+v total=%d", first.Facets, first.Total)
+	if page.Facets.Works != 4 || page.Facets.Images != 2 || page.Facets.Videos != 1 || page.Facets.Motions != 1 {
+		t.Fatalf("facets: %+v", page.Facets)
 	}
-	if first.Facets.Documents != 1 || first.Facets.Videos != 1 || first.Facets.Motions != 1 {
-		t.Fatalf("media facets: %+v", first.Facets)
-	}
-	if first.Bytes != 35_000 || first.Authors != 2 {
-		t.Fatalf("filtered totals: bytes=%d authors=%d", first.Bytes, first.Authors)
-	}
-	if first.Items[0].ID != "file-a3" || first.Items[1].ID != "file-b1" {
-		t.Fatalf("oldest order: %+v", first.Items)
-	}
-	if first.Items[1].AbsolutePath != filepath.Join(root, `b\video.mp4`) {
-		t.Fatalf("absolute path: %q", first.Items[1].AbsolutePath)
-	}
-	if first.Items[1].Width == nil || *first.Items[1].Width != 1920 || first.Items[1].Height == nil {
-		t.Fatalf("dimensions: %+v", first.Items[1])
+	if page.Bytes != 37_600 || page.Authors != 2 {
+		t.Fatalf("filtered totals: bytes=%d authors=%d", page.Bytes, page.Authors)
 	}
 
-	seen := map[string]bool{}
-	for _, item := range first.Items {
-		seen[item.ID] = true
+	imageWork := findWork(t, page, "note-a")
+	if imageWork.Kind != library.WorkImages || imageWork.MediaCount != 3 || imageWork.ImageCount != 3 {
+		t.Fatalf("image work: %+v", imageWork)
 	}
-	cursor := first.Next
-	for pageNumber := 0; pageNumber < 5; pageNumber++ {
-		page, err := store.LibraryItems(ctx, library.Input{Limit: 2, Sort: library.SortOldest, After: cursor})
-		if err != nil {
-			t.Fatal(err)
+	if imageWork.Bytes != 3600 || imageWork.CoverMediaID != "file-c1" {
+		t.Fatalf("image work totals/cover: %+v", imageWork)
+	}
+	wantImageIDs := []string{"file-c1", "file-a2", "file-c2"}
+	if got := mediaIDs(imageWork); len(got) != len(wantImageIDs) || got[0] != wantImageIDs[0] || got[1] != wantImageIDs[1] || got[2] != wantImageIDs[2] {
+		t.Fatalf("image media order: %v", got)
+	}
+	if imageWork.Media[0].AbsolutePath != filepath.Join(root, `a\image_001.webp`) || imageWork.Media[0].ImageIndex == nil || *imageWork.Media[0].ImageIndex != 0 {
+		t.Fatalf("first media: %+v", imageWork.Media[0])
+	}
+	for _, media := range imageWork.Media {
+		if media.Kind == downloads.MediaText || media.Kind == downloads.MediaManifest || media.Kind == downloads.MediaRaw {
+			t.Fatalf("document leaked into work: %+v", media)
 		}
-		if page.Total != 0 || page.Facets.Files != 0 {
-			t.Fatalf("facets must only load on the first page: %+v", page.Facets)
-		}
-		for _, item := range page.Items {
-			if seen[item.ID] {
-				t.Fatalf("cursor repeated %s", item.ID)
-			}
-			seen[item.ID] = true
-		}
-		if !page.HasMore {
-			if len(seen) != 5 {
-				t.Fatalf("cursor ended after %d files", len(seen))
-			}
-			break
-		}
-		cursor = page.Next
 	}
 
-	images, err := store.LibraryItems(ctx, library.Input{Limit: 10, Media: library.FilterImages})
+	videoWork := findWork(t, page, "note-b")
+	if videoWork.Kind != library.WorkVideo || videoWork.VideoCount != 1 || videoWork.ImageCount != 1 || videoWork.CoverMediaID != "file-b2" {
+		t.Fatalf("video work: %+v", videoWork)
+	}
+	if got := mediaIDs(videoWork); len(got) != 2 || got[0] != "file-b1" || got[1] != "file-b2" {
+		t.Fatalf("video media order: %v", got)
+	}
+	motionWork := findWork(t, page, "note-c")
+	if motionWork.Kind != library.WorkMotion || motionWork.MotionCount != 1 || motionWork.CoverMediaID != "file-d2" {
+		t.Fatalf("motion work: %+v", motionWork)
+	}
+	if got := mediaIDs(motionWork); len(got) != 2 || got[0] != "file-d1" || got[1] != "file-d2" {
+		t.Fatalf("motion media order: %v", got)
+	}
+	plant := findWork(t, page, "note-d")
+	if plant.MediaCount != 1 || plant.CoverMediaID != "file-e1" {
+		t.Fatalf("single image work: %+v", plant)
+	}
+	for _, work := range page.Items {
+		if work.NoteID == "note-e" {
+			t.Fatalf("document-only note must not become a work")
+		}
+	}
+}
+
+func TestLibraryWorksFiltersPaginationAndSort(t *testing.T) {
+	store, _ := librarySeed(t)
+	ctx := context.Background()
+	videos, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Media: library.FilterVideos})
+	if err != nil || videos.Total != 1 || len(videos.Items) != 1 || videos.Items[0].NoteID != "note-b" {
+		t.Fatalf("video filter: %+v %v", videos, err)
+	}
+	if videos.Bytes != 24_800 || videos.Authors != 1 || videos.Facets.Works != 4 {
+		t.Fatalf("video filter totals: bytes=%d authors=%d facets=%+v", videos.Bytes, videos.Authors, videos.Facets)
+	}
+	images, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Media: library.FilterImages})
+	if err != nil || images.Total != 2 || images.Bytes != 4100 || images.Authors != 1 {
+		t.Fatalf("image filter: %+v %v", images, err)
+	}
+	for _, work := range images.Items {
+		if work.Kind != library.WorkImages {
+			t.Fatalf("non-image work in image filter: %+v", work)
+		}
+	}
+	motions, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Media: library.FilterMotions})
+	if err != nil || motions.Total != 1 || motions.Items[0].NoteID != "note-c" || motions.Bytes != 8700 {
+		t.Fatalf("motion filter: %+v %v", motions, err)
+	}
+
+	first, err := store.LibraryWorks(ctx, library.Input{Limit: 2, Sort: library.SortRecent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if images.Total != 2 || images.Facets.Files != 5 {
-		t.Fatalf("media filter / stable facets: total=%d facets=%+v", images.Total, images.Facets)
+	if !first.HasMore || len(first.Items) != 2 || first.Items[0].NoteID != "note-a" || first.Items[1].NoteID != "note-b" {
+		t.Fatalf("first work page: %+v", first)
 	}
-	if images.Bytes != 2700 || images.Authors != 1 {
-		t.Fatalf("media-filtered totals: bytes=%d authors=%d", images.Bytes, images.Authors)
-	}
-	for _, item := range images.Items {
-		if item.Kind != downloads.MediaImage {
-			t.Fatalf("unexpected media kind: %+v", item)
-		}
-	}
-
-	largest, err := store.LibraryItems(ctx, library.Input{Limit: 2, Sort: library.SortLargest})
+	second, err := store.LibraryWorks(ctx, library.Input{Limit: 2, Sort: library.SortRecent, After: first.Next})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if largest.Items[0].ID != "file-b1" || largest.Items[1].ID != "file-b2" {
-		t.Fatalf("largest order: %+v", largest.Items)
+	if second.HasMore || len(second.Items) != 2 || second.Items[0].NoteID != "note-c" || second.Items[1].NoteID != "note-d" {
+		t.Fatalf("second work page: %+v", second)
+	}
+	if second.Total != 0 || second.Facets.Works != 0 {
+		t.Fatalf("facets must only load on the first page: %+v", second.Facets)
 	}
 
-	search, err := store.LibraryItems(ctx, library.Input{Limit: 10, Search: "海边"})
-	if err != nil || search.Total != 3 {
+	largest, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Sort: library.SortLargest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := []string{}
+	for _, work := range largest.Items {
+		order = append(order, work.NoteID)
+	}
+	want := []string{"note-b", "note-c", "note-a", "note-d"}
+	for index := range want {
+		if order[index] != want[index] {
+			t.Fatalf("largest order: %v", order)
+		}
+	}
+	search, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Search: "海边"})
+	if err != nil || search.Total != 1 || search.Items[0].NoteID != "note-a" {
 		t.Fatalf("search: %+v %v", search, err)
 	}
-	platform, err := store.LibraryItems(ctx, library.Input{Limit: 10, Platform: site.Kuaishou})
-	if err != nil || platform.Total != 2 {
+	platform, err := store.LibraryWorks(ctx, library.Input{Limit: 10, Platform: site.Kuaishou})
+	if err != nil || platform.Total != 1 || platform.Items[0].NoteID != "note-b" {
 		t.Fatalf("platform: %+v %v", platform, err)
 	}
-	author, err := store.LibraryItems(ctx, library.Input{Limit: 10, AuthorID: "author-a"})
+	author, err := store.LibraryWorks(ctx, library.Input{Limit: 10, AuthorID: "author-a"})
 	if err != nil || author.Total != 3 {
-		t.Fatalf("author: %+v %v", author, err)
-	}
-	if author.Items[0].Title != "海边的清晨（重下）" {
-		t.Fatalf("newest duplicate title: %q", author.Items[0].Title)
+		t.Fatalf("author filter: %+v %v", author, err)
 	}
 }
 
 func TestLibraryAuthorsAndAuthorDetail(t *testing.T) {
-	store := openTestStore(t)
+	store, _ := librarySeed(t)
 	ctx := context.Background()
-	seedLibrary(t, store, t.TempDir(), []librarySeedTask{
-		{
-			id: "task-a", noteID: "note-a", authorID: "author-a", title: "笔记 A", finished: 2000, platform: site.XHS,
-			files: []librarySeedFile{
-				{id: "file-a1", kind: downloads.MediaImage, bytes: 100, path: `a\1.webp`, completed: 2100, sequence: 1},
-				{id: "file-a2", kind: downloads.MediaVideo, bytes: 200, path: `a\2.mp4`, completed: 2200, sequence: 2},
-			},
-		},
-		{
-			id: "task-b", noteID: "note-b", authorID: "author-a", title: "笔记 B", finished: 3000, platform: site.XHS,
-			files: []librarySeedFile{
-				{id: "file-b1", kind: downloads.MediaImage, bytes: 300, path: `b\1.webp`, completed: 3100, sequence: 1},
-			},
-		},
-		{
-			id: "task-c", noteID: "note-c", authorID: "author-c", title: "笔记 C", finished: 1000, platform: site.Kuaishou,
-			files: []librarySeedFile{
-				{id: "file-c1", kind: downloads.MediaVideo, bytes: 400, path: `c\1.mp4`, completed: 1100, sequence: 1},
-			},
-		},
-	})
-
 	page, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Sort: library.AuthorRecent})
 	if err != nil {
 		t.Fatal(err)
@@ -256,22 +315,26 @@ func TestLibraryAuthorsAndAuthorDetail(t *testing.T) {
 		t.Fatalf("authors: %+v", page)
 	}
 	first := page.Items[0]
-	if first.Files != 3 || first.Notes != 2 || first.Images != 2 || first.Videos != 1 || first.Bytes != 600 || first.Platform != site.XHS {
+	if first.Works != 3 || first.Images != 5 || first.Motions != 1 || first.Videos != 0 || first.Bytes != 12_800 || first.LastAtMS != 7000 {
 		t.Fatalf("author aggregate: %+v", first)
 	}
-	if first.CoverFileID != "file-b1" || first.CoverTaskID != "task-b" {
-		t.Fatalf("cover must prefer the latest image: %+v", first)
+	if first.CoverFileID != "file-c1" || first.CoverTaskID != "task-c" {
+		t.Fatalf("author cover: %+v", first)
 	}
-	byFiles, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Sort: library.AuthorFiles})
-	if err != nil || byFiles.Items[0].ID != "author-a" || byFiles.Items[1].ID != "author-c" {
-		t.Fatalf("author files order: %+v %v", byFiles, err)
+	second := page.Items[1]
+	if second.Works != 1 || second.Images != 1 || second.Videos != 1 || second.Bytes != 24_800 || second.CoverFileID != "file-b2" {
+		t.Fatalf("second author: %+v", second)
 	}
-	search, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Search: "author-c"})
-	if err != nil || search.Total != 1 || search.Items[0].ID != "author-c" {
+	byWorks, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Sort: library.AuthorWorks})
+	if err != nil || byWorks.Items[0].ID != "author-a" || byWorks.Items[1].ID != "author-b" {
+		t.Fatalf("author works order: %+v %v", byWorks, err)
+	}
+	search, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Search: "author-b"})
+	if err != nil || search.Total != 1 || search.Items[0].ID != "author-b" {
 		t.Fatalf("author search: %+v %v", search, err)
 	}
 	platform, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 10, Platform: site.Kuaishou})
-	if err != nil || platform.Total != 1 || platform.Items[0].ID != "author-c" {
+	if err != nil || platform.Total != 1 || platform.Items[0].ID != "author-b" {
 		t.Fatalf("author platform: %+v %v", platform, err)
 	}
 
@@ -279,75 +342,41 @@ func TestLibraryAuthorsAndAuthorDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if detail.Name != "作者-author-a" || detail.Files != 3 || detail.LastAtMS != 3000 || detail.CoverFileID != "file-b1" {
+	if detail.Name != "作者-author-a" || detail.Works != 3 || detail.Images != 5 || detail.Motions != 1 || detail.Bytes != 12_800 || detail.LastAtMS != 7000 || detail.CoverFileID != "file-c1" {
 		t.Fatalf("author detail: %+v", detail)
 	}
 	if _, err = store.LibraryAuthor(ctx, "missing"); !errors.Is(err, library.ErrNotFound) {
 		t.Fatalf("missing author: %v", err)
 	}
 
-	// Cursor pagination walks authors without repeats.
 	firstPage, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 1, Sort: library.AuthorRecent})
 	if err != nil || !firstPage.HasMore || firstPage.Next.ID != "author-a" {
 		t.Fatalf("author first page: %+v %v", firstPage, err)
 	}
 	secondPage, err := store.LibraryAuthors(ctx, library.AuthorInput{Limit: 1, Sort: library.AuthorRecent, After: firstPage.Next})
-	if err != nil || len(secondPage.Items) != 1 || secondPage.Items[0].ID != "author-c" || secondPage.HasMore {
+	if err != nil || len(secondPage.Items) != 1 || secondPage.Items[0].ID != "author-b" || secondPage.HasMore {
 		t.Fatalf("author second page: %+v %v", secondPage, err)
 	}
 }
 
-func TestLibraryProjectionIgnoresUnfinishedAndMissingPaths(t *testing.T) {
-	store := openTestStore(t)
-	ctx := context.Background()
-	root := t.TempDir()
-	seedLibrary(t, store, root, []librarySeedTask{
-		{
-			id: "task-a", noteID: "note-a", authorID: "author-a", title: "笔记", finished: time.Now().UnixMilli(), platform: site.XHS,
-			files: []librarySeedFile{
-				{id: "file-a1", kind: downloads.MediaImage, bytes: 100, path: `a\1.webp`, completed: 1, sequence: 1},
-			},
-		},
-	})
-	if _, err := store.writer.ExecContext(ctx, `INSERT INTO download_files(id,task_id,item_sequence,media_kind,asset_key,identity_confidence,plan_json,inline_blob,state,transferred_bytes,current_bytes,current_total,result_json,error_json,attempts,created_at_ms,completed_at_ms,updated_at_ms) VALUES('pending','task-a',2,2,'pending',2,'{}',NULL,1,0,0,NULL,'{}',NULL,0,1,1,1)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.writer.ExecContext(ctx, `INSERT INTO download_files(id,task_id,item_sequence,media_kind,asset_key,identity_confidence,plan_json,inline_blob,state,transferred_bytes,current_bytes,current_total,result_json,error_json,attempts,created_at_ms,completed_at_ms,updated_at_ms) VALUES('nopath','task-a',3,2,'nopath',2,'{}',NULL,5,0,0,NULL,'{}',NULL,0,1,1,1)`); err != nil {
-		t.Fatal(err)
-	}
-	page, err := store.LibraryItems(ctx, library.Input{Limit: 10})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != "file-a1" {
-		t.Fatalf("unfinished rows leaked: %+v", page)
-	}
-	// A second page seeded with a missing result path stays invisible and still
-	// reports an accurate total.
-	if _, err := store.writer.ExecContext(ctx, `UPDATE download_files SET result_json='{"root":"","relative_path":""}' WHERE id='file-a1'`); err != nil {
-		t.Fatal(err)
-	}
-	page, err = store.LibraryItems(ctx, library.Input{Limit: 10})
-	if err != nil || page.Total != 0 || len(page.Items) != 0 {
-		t.Fatalf("missing path leaked: %+v %v", page, err)
-	}
-}
-
-func TestLibraryItemsFacetsOnlyOnFirstPage(t *testing.T) {
+func TestLibraryWorksIgnoreUnfinishedAndPathlessMedia(t *testing.T) {
 	store, _ := librarySeed(t)
 	ctx := context.Background()
-	page, err := store.LibraryItems(ctx, library.Input{Limit: 1, Sort: library.SortRecent})
+	if _, err := store.writer.ExecContext(ctx, `INSERT INTO download_files(id,task_id,item_sequence,media_kind,asset_key,identity_confidence,plan_json,inline_blob,state,transferred_bytes,current_bytes,current_total,result_json,error_json,attempts,created_at_ms,completed_at_ms,updated_at_ms) VALUES('pending','task-e',2,2,'pending',2,'{}',NULL,1,0,0,NULL,'{}',NULL,0,1,1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.writer.ExecContext(ctx, `INSERT INTO download_files(id,task_id,item_sequence,media_kind,asset_key,identity_confidence,plan_json,inline_blob,state,transferred_bytes,current_bytes,current_total,result_json,error_json,attempts,created_at_ms,completed_at_ms,updated_at_ms) VALUES('nopath','task-e',3,2,'nopath',2,'{}',NULL,5,0,0,NULL,'{}',NULL,0,1,1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.LibraryWorks(ctx, library.Input{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 5 || page.Facets.Bytes == 0 {
-		t.Fatalf("first page facets: %+v", page.Facets)
+	if page.Total != 4 || len(page.Items) != 4 {
+		t.Fatalf("unfinished rows leaked: %+v", page)
 	}
-	next, err := store.LibraryItems(ctx, library.Input{Limit: 1, Sort: library.SortRecent, After: page.Next})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if next.Total != 0 || next.Facets.Files != 0 {
-		t.Fatalf("subsequent page computed facets: %+v", next.Facets)
+	plant := findWork(t, page, "note-d")
+	if plant.MediaCount != 1 || len(plant.Media) != 1 {
+		t.Fatalf("unfinished/pathless media leaked into work: %+v", plant)
 	}
 }

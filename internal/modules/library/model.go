@@ -1,6 +1,5 @@
-// Package library projects successfully downloaded files into a read-only
-// browsing space. It is a projection over downloads, notes and authors; it
-// never downloads, deletes or moves a file.
+// Package library projects downloaded media into a read-only gallery of notes.
+// It never downloads, deletes or moves a file.
 package library
 
 import (
@@ -11,18 +10,26 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
-// MediaFilter is the broad media grouping offered by the gallery toolbar.
+// MediaFilter selects whole works by their dominant media, not individual
+// files. Video works still include their downloaded cover image in the viewer.
 type MediaFilter int8
 
 const (
-	FilterAll       MediaFilter = 0
-	FilterImages    MediaFilter = 1
-	FilterVideos    MediaFilter = 2
-	FilterMotions   MediaFilter = 3
-	FilterDocuments MediaFilter = 4
+	FilterAll     MediaFilter = 0
+	FilterImages  MediaFilter = 1
+	FilterVideos  MediaFilter = 2
+	FilterMotions MediaFilter = 3
 )
 
-// Sort is the file ordering. Every value supports the same keyset cursor.
+// WorkKind is the card-level classification of one note.
+type WorkKind int8
+
+const (
+	WorkImages WorkKind = 1
+	WorkVideo  WorkKind = 2
+	WorkMotion WorkKind = 3
+)
+
 type Sort int8
 
 const (
@@ -31,12 +38,11 @@ const (
 	SortLargest Sort = 2
 )
 
-// AuthorSort orders the local author cards.
 type AuthorSort int8
 
 const (
 	AuthorRecent AuthorSort = 0
-	AuthorFiles  AuthorSort = 1
+	AuthorWorks  AuthorSort = 1
 )
 
 var (
@@ -44,9 +50,8 @@ var (
 	ErrInvalid  = errors.New("本地空间查询条件无效")
 )
 
-// Cursor is an opaque continuation token derived from the last returned row.
-// Rank is the sort value, Sequence only matters for file ordering, and ID
-// breaks ties so a page boundary never repeats or skips a row.
+// Cursor is an opaque continuation token. Sequence is reserved for media-level
+// ordering and is always zero for work and author pages.
 type Cursor struct {
 	Rank     int64  `json:"rank"`
 	Sequence int    `json:"sequence"`
@@ -63,19 +68,10 @@ type Input struct {
 	After    Cursor        `json:"after"`
 }
 
-// Item is one downloaded file, joined with the note and author it belongs to.
-// Width, height and format come from the persisted download plan, so the
-// masonry can reserve the right space before the bytes arrive.
-type Item struct {
+// Media is one downloaded image, video or live-photo motion inside a work.
+type Media struct {
 	ID             string              `json:"id"`
 	TaskID         string              `json:"task_id"`
-	NoteID         string              `json:"note_id"`
-	SnapshotID     string              `json:"snapshot_id"`
-	Title          string              `json:"title"`
-	AuthorID       string              `json:"author_id"`
-	AuthorName     string              `json:"author_name"`
-	AuthorAvatar   string              `json:"author_avatar"`
-	Platform       site.Platform       `json:"platform"`
 	Kind           downloads.MediaKind `json:"kind"`
 	RelativePath   string              `json:"relative_path"`
 	AbsolutePath   string              `json:"absolute_path"`
@@ -85,50 +81,63 @@ type Item struct {
 	Format         string              `json:"format"`
 	CodecGroup     string              `json:"codec_group"`
 	ImageIndex     *int                `json:"image_index"`
-	CoverURL       string              `json:"cover_url"`
 	Sequence       int                 `json:"sequence"`
 	DownloadedAtMS int64               `json:"downloaded_at_ms"`
-	CompletedAtMS  int64               `json:"completed_at_ms"`
 }
 
-// Facets describe the whole filtered library, not just the loaded page. The
-// media counts stay stable while a media tab is selected, matching the note
-// library's facet behaviour.
+// Work is one note, with every deduplicated media file it produced. The card
+// renders CoverMediaID; the viewer walks Media from the dominant item onwards.
+type Work struct {
+	NoteID         string        `json:"note_id"`
+	Title          string        `json:"title"`
+	AuthorID       string        `json:"author_id"`
+	AuthorName     string        `json:"author_name"`
+	AuthorAvatar   string        `json:"author_avatar"`
+	Platform       site.Platform `json:"platform"`
+	Kind           WorkKind      `json:"kind"`
+	CoverURL       string        `json:"cover_url"`
+	CoverMediaID   string        `json:"cover_media_id"`
+	DownloadedAtMS int64         `json:"downloaded_at_ms"`
+	MediaCount     int64         `json:"media_count"`
+	ImageCount     int64         `json:"image_count"`
+	VideoCount     int64         `json:"video_count"`
+	MotionCount    int64         `json:"motion_count"`
+	Bytes          int64         `json:"bytes"`
+	Media          []Media       `json:"media"`
+}
+
+// Facets are work counts, not file counts. The three work kinds are mutually
+// exclusive so their sum equals Works.
 type Facets struct {
-	Files     int64 `json:"files"`
-	Images    int64 `json:"images"`
-	Videos    int64 `json:"videos"`
-	Motions   int64 `json:"motions"`
-	Documents int64 `json:"documents"`
-	Authors   int64 `json:"authors"`
-	Bytes     int64 `json:"bytes"`
+	Works   int64 `json:"works"`
+	Images  int64 `json:"images"`
+	Videos  int64 `json:"videos"`
+	Motions int64 `json:"motions"`
 }
 
 type Page struct {
-	Items   []Item `json:"items"`
+	Items   []Work `json:"items"`
 	HasMore bool   `json:"has_more"`
 	Next    Cursor `json:"next"`
 	Total   int64  `json:"total"`
-	// Bytes and Authors describe the current media-filtered result, while
-	// Facets keeps the stable per-media counts used by the tab strip.
+	// Bytes and Authors describe the current work filter, while Facets keeps
+	// the stable per-type counts used by the tab strip.
 	Bytes   int64  `json:"bytes"`
 	Authors int64  `json:"authors"`
 	Facets  Facets `json:"facets"`
 }
 
-// Author is a local author space: everything this machine has saved from one
-// creator, with one image file chosen as its cover.
+// Author is a local creator space: works, media totals and the newest image as
+// its cover.
 type Author struct {
 	ID          string        `json:"id"`
 	Name        string        `json:"name"`
 	AvatarURL   string        `json:"avatar_url"`
 	Platform    site.Platform `json:"platform"`
-	Files       int64         `json:"files"`
-	Notes       int64         `json:"notes"`
+	Works       int64         `json:"works"`
 	Images      int64         `json:"images"`
 	Videos      int64         `json:"videos"`
 	Motions     int64         `json:"motions"`
-	Documents   int64         `json:"documents"`
 	Bytes       int64         `json:"bytes"`
 	LastAtMS    int64         `json:"last_at_ms"`
 	CoverFileID string        `json:"cover_file_id"`
@@ -150,10 +159,8 @@ type AuthorPage struct {
 	Total   int64    `json:"total"`
 }
 
-// Repository is implemented by storage. Keeping it here lets the service stay
-// free of SQL and makes its validation rules directly testable.
 type Repository interface {
-	LibraryItems(context.Context, Input) (Page, error)
+	LibraryWorks(context.Context, Input) (Page, error)
 	LibraryAuthors(context.Context, AuthorInput) (AuthorPage, error)
 	LibraryAuthor(context.Context, string) (Author, error)
 }

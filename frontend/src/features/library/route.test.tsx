@@ -5,19 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import {
   LibraryMediaFilter,
+  LibraryWorkKind,
   MediaKind,
   Platform,
   ThemeMode,
   type LibraryAuthor,
-  type LibraryFacets,
-  type LibraryItem,
+  type LibraryMedia,
   type LibraryPage,
+  type LibraryWork,
 } from '@/shared/contracts';
 import { Component } from './route';
-import { getLibraryAuthor, listLibraryAuthors, listLibraryItems, openDownloadFile } from './api';
+import { getLibraryAuthor, listLibraryAuthors, listLibraryWorks, openDownloadFile } from './api';
 
 vi.mock('./api', () => ({
-  listLibraryItems: vi.fn(),
+  listLibraryWorks: vi.fn(),
   listLibraryAuthors: vi.fn(),
   getLibraryAuthor: vi.fn(),
   openDownloadFile: vi.fn(async () => undefined),
@@ -28,78 +29,133 @@ vi.mock('./api', () => ({
 }));
 
 const at = 1_791_000_000_000;
-const facets = (overrides: Partial<LibraryFacets> = {}): LibraryFacets => ({
-  files: 2,
-  images: 1,
-  videos: 1,
-  motions: 0,
-  documents: 0,
-  authors: 1,
-  bytes: 4096,
-  ...overrides,
-});
 
-function item(id: string, overrides: Partial<LibraryItem> = {}): LibraryItem {
+function imageMedia(note: string, id: string, overrides: Partial<LibraryMedia> = {}): LibraryMedia {
   return {
     id,
-    task_id: 'task-' + id,
-    note_id: 'note-' + id,
-    snapshot_id: 'snapshot-' + id,
-    title: '海边的清晨',
-    author_id: 'author-a',
-    author_name: '作者A',
-    author_avatar: '',
-    platform: Platform.XHS,
+    task_id: 'task-' + note,
     kind: MediaKind.MediaImage,
-    relative_path: '海边/' + id + '.webp',
-    absolute_path: 'D:/downloads/海边/' + id + '.webp',
+    relative_path: note + '/' + id + '.webp',
+    absolute_path: 'D:/downloads/' + note + '/' + id + '.webp',
     bytes: 1024,
     width: 1080,
     height: 1440,
     format: 'webp',
     codec_group: '',
-    image_index: null,
-    cover_url: '',
+    image_index: 0,
     sequence: 1,
     downloaded_at_ms: at,
-    completed_at_ms: at,
+    ...overrides,
+  };
+}
+
+function videoMedia(note: string, id: string): LibraryMedia {
+  return {
+    id,
+    task_id: 'task-' + note,
+    kind: MediaKind.MediaVideo,
+    relative_path: note + '/' + id + '.mp4',
+    absolute_path: 'D:/downloads/' + note + '/' + id + '.mp4',
+    bytes: 8192,
+    width: 1920,
+    height: 1080,
+    format: 'mp4',
+    codec_group: 'h264',
+    image_index: null,
+    sequence: 1,
+    downloaded_at_ms: at,
+  };
+}
+
+function makeWork(
+  noteID: string,
+  title: string,
+  media: LibraryMedia[],
+  overrides: Partial<LibraryWork> = {},
+): LibraryWork {
+  const imageCount = media.filter((item) => item.kind === MediaKind.MediaImage).length;
+  const videoCount = media.filter((item) => item.kind === MediaKind.MediaVideo).length;
+  const motionCount = media.filter((item) => item.kind === MediaKind.MediaMotion).length;
+  const kind =
+    videoCount > 0
+      ? LibraryWorkKind.WorkVideo
+      : motionCount > 0
+        ? LibraryWorkKind.WorkMotion
+        : LibraryWorkKind.WorkImages;
+  return {
+    note_id: noteID,
+    title,
+    author_id: 'author-a',
+    author_name: '作者A',
+    author_avatar: '',
+    platform: Platform.XHS,
+    kind,
+    cover_url: '',
+    cover_media_id: media.find((item) => item.kind === MediaKind.MediaImage)?.id || '',
+    downloaded_at_ms: at,
+    media_count: media.length,
+    image_count: imageCount,
+    video_count: videoCount,
+    motion_count: motionCount,
+    bytes: media.reduce((sum, item) => sum + item.bytes, 0),
+    media,
     ...overrides,
   };
 }
 
 function page(
-  items: LibraryItem[],
+  items: LibraryWork[],
   overrides: Partial<LibraryPage> & { next?: LibraryPage['next'] } = {},
 ): LibraryPage {
+  const works = items.length;
+  const images = items.filter((item) => item.kind === LibraryWorkKind.WorkImages).length;
+  const videos = items.filter((item) => item.kind === LibraryWorkKind.WorkVideo).length;
+  const motions = items.filter((item) => item.kind === LibraryWorkKind.WorkMotion).length;
   return {
     items,
     has_more: false,
     next: { rank: 0, sequence: 0, id: '' },
-    total: items.length,
-    bytes: 4096,
+    total: works,
+    bytes: items.reduce((sum, item) => sum + item.bytes, 0),
     authors: 1,
-    facets: facets(),
+    facets: { works, images, videos, motions },
     ...overrides,
   };
 }
 
-function author(id: string, name: string): LibraryAuthor {
+function author(id: string, name: string, overrides: Partial<LibraryAuthor> = {}): LibraryAuthor {
   return {
     id,
     name,
     avatar_url: '',
     platform: Platform.XHS,
-    files: 3,
-    notes: 2,
-    images: 2,
+    works: 2,
+    images: 3,
     videos: 1,
     motions: 0,
-    documents: 0,
     bytes: 4096,
     last_at_ms: at,
-    cover_file_id: 'file-1',
-    cover_task_id: 'task-file-1',
+    cover_file_id: 'a1',
+    cover_task_id: 'task-note-a',
+    ...overrides,
   };
+}
+
+const imageWork = makeWork('note-a', '海边的清晨', [
+  imageMedia('note-a', 'a1', { width: 900, height: 1600, image_index: 0 }),
+  imageMedia('note-a', 'a2', { width: 900, height: 1200, image_index: 1, sequence: 2 }),
+]);
+const videoWork = makeWork(
+  'note-b',
+  '山路上的风景',
+  [videoMedia('note-b', 'b1'), imageMedia('note-b', 'b2', { width: 1920, height: 1080 })],
+  { author_id: 'author-b', author_name: '作者B', platform: Platform.Kuaishou },
+);
+
+function firstPage() {
+  return page([imageWork, videoWork], {
+    facets: { works: 2, images: 1, videos: 1, motions: 0 },
+  });
 }
 
 function renderLibrary() {
@@ -120,28 +176,12 @@ function renderLibrary() {
   return client;
 }
 
-function firstPage() {
-  return page(
-    [
-      item('file-1', { title: '海边的清晨' }),
-      item('file-2', {
-        title: '山路上的风景',
-        kind: MediaKind.MediaVideo,
-        width: 1920,
-        height: 1080,
-        bytes: 3072,
-      }),
-    ],
-    { facets: facets() },
-  );
-}
-
 beforeEach(() => {
-  vi.mocked(listLibraryItems).mockReset();
+  vi.mocked(listLibraryWorks).mockReset();
   vi.mocked(listLibraryAuthors).mockReset();
   vi.mocked(getLibraryAuthor).mockReset();
   vi.mocked(openDownloadFile).mockClear();
-  vi.mocked(listLibraryItems).mockResolvedValue(firstPage());
+  vi.mocked(listLibraryWorks).mockResolvedValue(firstPage());
   vi.mocked(listLibraryAuthors).mockResolvedValue({
     items: [author('author-a', '作者A'), author('author-b', '作者B')],
     has_more: false,
@@ -151,20 +191,42 @@ beforeEach(() => {
   vi.mocked(getLibraryAuthor).mockResolvedValue(author('author-a', '作者A'));
 });
 
-describe('local file space', () => {
-  it('browses the waterfall and moves through the viewer with the keyboard', async () => {
+describe('local work space', () => {
+  it('renders one card per note with originals and the native 9:16 aspect', async () => {
     renderLibrary();
-    expect(await screen.findByText('2 个文件')).toBeInTheDocument();
-    fireEvent.click(await screen.findByLabelText(/预览文件：海边的清晨/));
+    expect(await screen.findByText('2 个作品')).toBeInTheDocument();
+    const previews = await screen.findAllByLabelText(/预览作品：/);
+    expect(previews).toHaveLength(2);
+
+    const mediaBox = previews[0].querySelector<HTMLElement>('.library-card-media');
+    expect(mediaBox?.style.aspectRatio).toBe('0.5625');
+    const cover = previews[0].querySelector('img');
+    expect(cover).toHaveAttribute('src', '/media/task-note-a/a1');
+    expect(cover?.getAttribute('src')).not.toContain('thumb');
+
+    fireEvent.click(previews[0]);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('1 / 2')).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(await within(dialog).findByText('2 / 2')).toBeInTheDocument();
-    expect(within(dialog).getByText('山路上的风景')).toBeInTheDocument();
-
+    expect(dialog.querySelector('.library-viewer-stage-foot')).toHaveTextContent('1 / 2');
+    fireEvent.click(within(dialog).getByLabelText('图片 2'));
+    await waitFor(() =>
+      expect(dialog.querySelector('.library-viewer-stage-foot')).toHaveTextContent('2 / 2'),
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: /系统打开/ }));
-    await waitFor(() => expect(openDownloadFile).toHaveBeenCalledWith('task-file-2', 'file-2'));
+    await waitFor(() => expect(openDownloadFile).toHaveBeenCalledWith('task-note-a', 'a2'));
+  });
+
+  it('moves between media with arrows and between works with the work navigator', async () => {
+    renderLibrary();
+    fireEvent.click(await screen.findByLabelText('预览作品：海边的清晨'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await waitFor(() =>
+      expect(dialog.querySelector('.library-viewer-stage-foot')).toHaveTextContent('2 / 2'),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /下一个作品/ }));
+    expect(await within(dialog).findByText('山路上的风景')).toBeInTheDocument();
+    expect(dialog.querySelector('.library-viewer-stage-foot')).toHaveTextContent('1 / 2');
   });
 
   it('enters a local author space and queries only that author', async () => {
@@ -176,7 +238,7 @@ describe('local file space', () => {
 
     expect(await screen.findByRole('heading', { name: '作者A' })).toBeInTheDocument();
     await waitFor(() =>
-      expect(vi.mocked(listLibraryItems)).toHaveBeenLastCalledWith(
+      expect(vi.mocked(listLibraryWorks)).toHaveBeenLastCalledWith(
         expect.objectContaining({ author_id: 'author-a' }),
         expect.anything(),
       ),
@@ -184,21 +246,21 @@ describe('local file space', () => {
     expect(vi.mocked(getLibraryAuthor)).toHaveBeenCalledWith('author-a', expect.anything());
   });
 
-  it('filters the gallery by media type and searches the whole library', async () => {
+  it('filters by work type and searches the whole library', async () => {
     renderLibrary();
-    await screen.findByLabelText(/预览文件：海边的清晨/);
+    await screen.findByLabelText('预览作品：海边的清晨');
     fireEvent.click(screen.getByRole('button', { name: '图片' }));
     await waitFor(() =>
-      expect(vi.mocked(listLibraryItems)).toHaveBeenLastCalledWith(
+      expect(vi.mocked(listLibraryWorks)).toHaveBeenLastCalledWith(
         expect.objectContaining({ media: LibraryMediaFilter.FilterImages }),
         expect.anything(),
       ),
     );
 
-    fireEvent.change(screen.getByLabelText('搜索本地文件'), { target: { value: '海' } });
+    fireEvent.change(screen.getByLabelText('搜索本地作品'), { target: { value: '海' } });
     await waitFor(
       () =>
-        expect(vi.mocked(listLibraryItems)).toHaveBeenLastCalledWith(
+        expect(vi.mocked(listLibraryWorks)).toHaveBeenLastCalledWith(
           expect.objectContaining({ search: '海', media: LibraryMediaFilter.FilterImages }),
           expect.anything(),
         ),
@@ -206,34 +268,34 @@ describe('local file space', () => {
     );
   });
 
-  it('loads the next cursor page without dropping the first page', async () => {
-    vi.mocked(listLibraryItems).mockImplementation(async (input) =>
+  it('loads the next work cursor page without dropping the first page', async () => {
+    vi.mocked(listLibraryWorks).mockImplementation(async (input) =>
       input.after.id === ''
-        ? page([item('file-1', { title: '第一页文件' })], {
+        ? page([imageWork], {
             has_more: true,
-            next: { rank: -at, sequence: 1, id: 'file-1' },
+            next: { rank: -at, sequence: 0, id: 'note-a' },
             total: 2,
-            facets: facets({ files: 2 }),
+            facets: { works: 2, images: 1, videos: 1, motions: 0 },
           })
-        : page([item('file-2', { title: '第二页文件' })], { total: 2, facets: facets() }),
+        : page([videoWork], { total: 2, facets: { works: 2, images: 1, videos: 1, motions: 0 } }),
     );
     renderLibrary();
-    fireEvent.click(await screen.findByRole('button', { name: '加载更多文件' }));
-    expect(await screen.findByText('第二页文件')).toBeInTheDocument();
-    expect(screen.getByText('第一页文件')).toBeInTheDocument();
-    expect(vi.mocked(listLibraryItems)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ after: { rank: -at, sequence: 1, id: 'file-1' } }),
+    fireEvent.click(await screen.findByRole('button', { name: '加载更多作品' }));
+    expect(await screen.findByText('山路上的风景')).toBeInTheDocument();
+    expect(screen.getByText('海边的清晨')).toBeInTheDocument();
+    expect(vi.mocked(listLibraryWorks)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ after: { rank: -at, sequence: 0, id: 'note-a' } }),
       expect.anything(),
     );
   });
 
   it('offers a way to create downloads when the local library is empty', async () => {
-    vi.mocked(listLibraryItems).mockResolvedValue(
+    vi.mocked(listLibraryWorks).mockResolvedValue(
       page([], {
         total: 0,
         bytes: 0,
         authors: 0,
-        facets: facets({ files: 0, images: 0, videos: 0, authors: 0, bytes: 0 }),
+        facets: { works: 0, images: 0, videos: 0, motions: 0 },
       }),
     );
     renderLibrary();

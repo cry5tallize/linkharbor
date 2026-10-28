@@ -122,9 +122,11 @@ export {
   MediaFilter as LibraryMediaFilter,
   Sort as LibrarySortOrder,
   AuthorSort as LibraryAuthorSort,
+  WorkKind as LibraryWorkKind,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/library/models';
 export type {
-  Item as LibraryItem,
+  Work as LibraryWork,
+  Media as LibraryMedia,
   Page as LibraryPage,
   Author as LibraryAuthor,
   AuthorPage as LibraryAuthorPage,

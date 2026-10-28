@@ -4,7 +4,8 @@
 export {
     AuthorSort,
     MediaFilter,
-    Sort
+    Sort,
+    WorkKind
 } from "./models.js";
 
 export type {
@@ -14,6 +15,7 @@ export type {
     Cursor,
     Facets,
     Input,
-    Item,
-    Page
+    Media,
+    Page,
+    Work
 } from "./models.js";

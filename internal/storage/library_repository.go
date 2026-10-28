@@ -6,37 +6,54 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"sort"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/library"
 )
 
-// The library is a projection over persisted download results. Every query
-// filters to successfully saved or reused files, ignores plan rows that never
-// produced a path, and collapses rows that point at the same physical file so a
-// re-download does not duplicate a card.
+// The library is a note-level projection over persisted download results.
+// Every query keeps only images, videos and live-photo motion, collapses rows
+// that point at the same physical file, and then groups those media by note so
+// the UI renders one card per work.
 
-func scanLibraryItem(row scanner) (library.Item, error) {
-	var item library.Item
-	var root string
-	var width, height, imageIndex sql.NullInt64
-	err := row.Scan(&item.ID, &item.TaskID, &item.NoteID, &item.SnapshotID, &item.Title,
-		&item.AuthorID, &item.AuthorName, &item.AuthorAvatar, &item.Platform, &item.Kind,
-		&item.RelativePath, &root, &item.Bytes, &width, &height, &item.Format, &item.CodecGroup,
-		&imageIndex, &item.CoverURL, &item.DownloadedAtMS, &item.CompletedAtMS, &item.Sequence)
+func scanLibraryWork(row scanner) (library.Work, error) {
+	var work library.Work
+	var mediaCount, imageCount, videoCount, motionCount int64
+	err := row.Scan(&work.NoteID, &work.Title, &work.AuthorID, &work.AuthorName,
+		&work.AuthorAvatar, &work.Platform, &work.CoverURL, &work.DownloadedAtMS,
+		&mediaCount, &imageCount, &videoCount, &motionCount, &work.Bytes)
 	if errors.Is(err, sql.ErrNoRows) {
-		return item, library.ErrNotFound
+		return work, library.ErrNotFound
 	}
 	if err != nil {
-		return item, err
+		return work, err
 	}
-	item.AbsolutePath = filepath.Join(root, item.RelativePath)
+	work.MediaCount, work.ImageCount, work.VideoCount, work.MotionCount = mediaCount, imageCount, videoCount, motionCount
+	work.Kind = workKind(videoCount, motionCount)
+	work.Media = []library.Media{}
+	return work, nil
+}
+
+func scanLibraryMedia(row scanner) (string, library.Media, error) {
+	var noteID string
+	var media library.Media
+	var root string
+	var width, height, imageIndex sql.NullInt64
+	err := row.Scan(&noteID, &media.ID, &media.TaskID, &media.Kind, &media.RelativePath,
+		&root, &media.Bytes, &width, &height, &media.Format, &media.CodecGroup,
+		&imageIndex, &media.Sequence, &media.DownloadedAtMS)
+	if err != nil {
+		return noteID, media, err
+	}
+	media.AbsolutePath = filepath.Join(root, media.RelativePath)
 	if root == "" {
-		item.AbsolutePath = item.RelativePath
+		media.AbsolutePath = media.RelativePath
 	}
-	item.Width = nullableInt64(width)
-	item.Height = nullableInt64(height)
-	item.ImageIndex = nullableInt(imageIndex)
-	return item, nil
+	media.Width = nullableInt64(width)
+	media.Height = nullableInt64(height)
+	media.ImageIndex = nullableInt(imageIndex)
+	return noteID, media, nil
 }
 
 func nullableInt64(value sql.NullInt64) *int64 {
@@ -55,21 +72,131 @@ func nullableInt(value sql.NullInt64) *int {
 	return &result
 }
 
-func libraryCursor(input library.Input, item library.Item) library.Cursor {
-	rank := -item.DownloadedAtMS
+func workKind(videos, motions int64) library.WorkKind {
+	if videos > 0 {
+		return library.WorkVideo
+	}
+	if motions > 0 {
+		return library.WorkMotion
+	}
+	return library.WorkImages
+}
+
+func imageOrder(media library.Media) int {
+	if media.ImageIndex == nil {
+		return int(^uint(0) >> 1)
+	}
+	return *media.ImageIndex
+}
+
+func sortWorkMedia(media []library.Media, kind library.WorkKind) {
+	priority := func(k downloads.MediaKind) int {
+		switch kind {
+		case library.WorkVideo:
+			if k == downloads.MediaVideo {
+				return 0
+			}
+			if k == downloads.MediaImage {
+				return 1
+			}
+			return 2
+		case library.WorkMotion:
+			if k == downloads.MediaMotion {
+				return 0
+			}
+			if k == downloads.MediaImage {
+				return 1
+			}
+			return 2
+		default:
+			if k == downloads.MediaImage {
+				return 0
+			}
+			return 1
+		}
+	}
+	sort.SliceStable(media, func(i, j int) bool {
+		pi, pj := priority(media[i].Kind), priority(media[j].Kind)
+		if pi != pj {
+			return pi < pj
+		}
+		if media[i].Kind == downloads.MediaImage {
+			ii, ij := imageOrder(media[i]), imageOrder(media[j])
+			if ii != ij {
+				return ii < ij
+			}
+		}
+		if media[i].DownloadedAtMS != media[j].DownloadedAtMS {
+			return media[i].DownloadedAtMS > media[j].DownloadedAtMS
+		}
+		if media[i].Sequence != media[j].Sequence {
+			return media[i].Sequence < media[j].Sequence
+		}
+		return media[i].ID < media[j].ID
+	})
+}
+
+// Cover selection prefers image index 0, then the newest image, so a later
+// re-download can replace the card cover without moving the work.
+func workCoverID(media []library.Media) string {
+	var cover *library.Media
+	for index := range media {
+		candidate := &media[index]
+		if candidate.Kind != downloads.MediaImage {
+			continue
+		}
+		if cover == nil {
+			cover = candidate
+			continue
+		}
+		ci, ni := imageOrder(*cover), imageOrder(*candidate)
+		if ni < ci ||
+			(ni == ci && candidate.DownloadedAtMS > cover.DownloadedAtMS) ||
+			(ni == ci && candidate.DownloadedAtMS == cover.DownloadedAtMS && candidate.ID < cover.ID) {
+			cover = candidate
+		}
+	}
+	if cover == nil {
+		return ""
+	}
+	return cover.ID
+}
+
+func fillLibraryWork(work *library.Work) {
+	var images, videos, motions, bytes int64
+	for _, media := range work.Media {
+		switch media.Kind {
+		case downloads.MediaImage:
+			images++
+		case downloads.MediaVideo:
+			videos++
+		case downloads.MediaMotion:
+			motions++
+		}
+		bytes += media.Bytes
+	}
+	work.Kind = workKind(videos, motions)
+	work.MediaCount, work.ImageCount, work.VideoCount, work.MotionCount = int64(len(work.Media)), images, videos, motions
+	work.Bytes = bytes
+	sortWorkMedia(work.Media, work.Kind)
+	work.CoverMediaID = workCoverID(work.Media)
+}
+
+func workCursor(input library.Input, work library.Work) library.Cursor {
+	rank := -work.DownloadedAtMS
 	switch input.Sort {
 	case library.SortOldest:
-		rank = item.DownloadedAtMS
+		rank = work.DownloadedAtMS
 	case library.SortLargest:
-		rank = -item.Bytes
+		rank = -work.Bytes
 	}
-	return library.Cursor{Rank: rank, Sequence: item.Sequence, ID: item.ID}
+	return library.Cursor{Rank: rank, ID: work.NoteID}
 }
 
 func authorCursor(input library.AuthorInput, author library.Author) library.Cursor {
 	rank := -author.LastAtMS
-	if input.Sort == library.AuthorFiles {
-		rank = -author.Files
+	if input.Sort == library.AuthorWorks {
+		rank = -author.Works
 	}
 	return library.Cursor{Rank: rank, ID: author.ID}
 }
@@ -81,59 +208,89 @@ func hasCursor(cursor library.Cursor) int {
 	return 1
 }
 
-func (s *Store) LibraryItems(ctx context.Context, input library.Input) (library.Page, error) {
-	page := library.Page{Items: []library.Item{}}
+func (s *Store) LibraryWorks(ctx context.Context, input library.Input) (library.Page, error) {
+	page := library.Page{Items: []library.Work{}}
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return page, err
 	}
 	defer tx.Rollback()
 	if hasCursor(input.After) == 0 {
-		if err = tx.QueryRowContext(ctx, query("library/facets"),
-			sql.Named("media", int(input.Media)),
+		if err = tx.QueryRowContext(ctx, query("library/work_facets"),
 			sql.Named("platform", int(input.Platform)),
 			sql.Named("author", input.AuthorID),
 			sql.Named("search", input.Search),
-		).Scan(&page.Facets.Files, &page.Facets.Images, &page.Facets.Videos,
-			&page.Facets.Motions, &page.Facets.Documents, &page.Facets.Authors,
-			&page.Facets.Bytes, &page.Total, &page.Bytes, &page.Authors); err != nil {
+			sql.Named("media", int(input.Media)),
+		).Scan(&page.Facets.Works, &page.Facets.Images, &page.Facets.Videos,
+			&page.Facets.Motions, &page.Total, &page.Bytes, &page.Authors); err != nil {
 			return page, err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, query("library/files"),
-		sql.Named("media", int(input.Media)),
+	rows, err := tx.QueryContext(ctx, query("library/works"),
 		sql.Named("platform", int(input.Platform)),
 		sql.Named("author", input.AuthorID),
 		sql.Named("search", input.Search),
 		sql.Named("sort", int(input.Sort)),
+		sql.Named("media", int(input.Media)),
 		sql.Named("has_after", hasCursor(input.After)),
 		sql.Named("after", input.After.Rank),
-		sql.Named("after_seq", input.After.Sequence),
 		sql.Named("after_id", input.After.ID),
 		sql.Named("limit", input.Limit+1),
 	)
 	if err != nil {
 		return page, err
 	}
-	defer rows.Close()
 	for rows.Next() {
-		item, err := scanLibraryItem(rows)
+		work, err := scanLibraryWork(rows)
 		if err != nil {
+			rows.Close()
 			return page, err
 		}
-		page.Items = append(page.Items, item)
+		page.Items = append(page.Items, work)
 	}
-	if err = rows.Err(); err != nil {
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
 		return page, err
 	}
-	rows.Close()
 	if len(page.Items) > input.Limit {
 		page.Items = page.Items[:input.Limit]
 		page.HasMore = true
 	}
-	if len(page.Items) > 0 {
-		page.Next = libraryCursor(input, page.Items[len(page.Items)-1])
+	if len(page.Items) == 0 {
+		return page, tx.Commit()
 	}
+	ids := make([]string, len(page.Items))
+	for index, work := range page.Items {
+		ids[index] = work.NoteID
+	}
+	body, err := json.Marshal(ids)
+	if err != nil {
+		return page, err
+	}
+	mediaRows, err := tx.QueryContext(ctx, query("library/work_media"), sql.Named("notes", string(body)))
+	if err != nil {
+		return page, err
+	}
+	byNote := make(map[string][]library.Media, len(page.Items))
+	for mediaRows.Next() {
+		noteID, media, err := scanLibraryMedia(mediaRows)
+		if err != nil {
+			mediaRows.Close()
+			return page, err
+		}
+		byNote[noteID] = append(byNote[noteID], media)
+	}
+	err = mediaRows.Err()
+	mediaRows.Close()
+	if err != nil {
+		return page, err
+	}
+	for index := range page.Items {
+		page.Items[index].Media = byNote[page.Items[index].NoteID]
+		fillLibraryWork(&page.Items[index])
+	}
+	page.Next = workCursor(input, page.Items[len(page.Items)-1])
 	return page, tx.Commit()
 }
 
@@ -160,8 +317,8 @@ func (s *Store) LibraryAuthors(ctx context.Context, input library.AuthorInput) (
 		var author library.Author
 		var total int64
 		if err = rows.Scan(&author.ID, &author.Name, &author.AvatarURL, &author.Platform,
-			&author.Files, &author.Notes, &author.Images, &author.Videos, &author.Motions,
-			&author.Documents, &author.Bytes, &author.LastAtMS, &total); err != nil {
+			&author.Works, &author.Images, &author.Videos, &author.Motions, &author.Bytes,
+			&author.LastAtMS, &total); err != nil {
 			rows.Close()
 			return page, err
 		}
@@ -237,9 +394,8 @@ func (s *Store) LibraryAuthor(ctx context.Context, id string) (library.Author, e
 	}
 	defer tx.Rollback()
 	err = tx.QueryRowContext(ctx, query("library/author"), sql.Named("author", id)).Scan(
-		&author.ID, &author.Name, &author.AvatarURL, &author.Platform, &author.Files,
-		&author.Notes, &author.Images, &author.Videos, &author.Motions, &author.Documents,
-		&author.Bytes, &author.LastAtMS)
+		&author.ID, &author.Name, &author.AvatarURL, &author.Platform, &author.Works,
+		&author.Images, &author.Videos, &author.Motions, &author.Bytes, &author.LastAtMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return author, library.ErrNotFound
 	}

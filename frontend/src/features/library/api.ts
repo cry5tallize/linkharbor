@@ -1,5 +1,5 @@
 export {
-  listLibraryItems,
+  listLibraryWorks,
   listLibraryAuthors,
   getLibraryAuthor,
   downloadMediaURL,

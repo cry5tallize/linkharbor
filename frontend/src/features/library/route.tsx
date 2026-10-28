@@ -18,28 +18,21 @@ import {
   LibrarySortOrder,
   Platform,
   type LibraryCursor,
-  type LibraryItem,
+  type LibraryWork,
 } from '@/shared/contracts';
 import { FilterTabs, WorkspaceEmpty } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import { useDebounced } from '@/shared/hooks/use-debounced';
 import { isUserID } from '@/shared/navigation/user-space-target';
-import {
-  getLibraryAuthor,
-  listLibraryAuthors,
-  listLibraryItems,
-  openAuthorProfile,
-  openDownloadDirectory,
-  openDownloadFile,
-} from './api';
+import { getLibraryAuthor, listLibraryAuthors, listLibraryWorks, openAuthorProfile } from './api';
 import { AuthorCard } from './AuthorCard';
-import { MediaCard } from './MediaCard';
+import { WorkCard } from './WorkCard';
 import { LibraryViewer } from './Viewer';
 import { Waterfall } from './Waterfall';
-import { formatBytesValue, formatCount, formatDay, mediaRatio, platformLabel } from './labels';
+import { formatBytesValue, formatCount, formatDay, platformLabel, workCardRatio } from './labels';
 
-const FILE_PAGE_SIZE = 48;
+const WORK_PAGE_SIZE = 30;
 const AUTHOR_PAGE_SIZE = 36;
 const EMPTY_CURSOR: LibraryCursor = { rank: 0, sequence: 0, id: '' };
 
@@ -65,20 +58,20 @@ export function Component() {
   const sortValue = sortParamValue(sort);
   const authorSortValue = authorSortParamValue(authorSort);
   const platformValue = platformParamValue(platform);
-  const [viewer, setViewer] = useState<{ id: string; scope: string } | null>(null);
+  const [viewer, setViewer] = useState<{ noteID: string; scope: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const fileLoadMore = useRef<HTMLDivElement>(null);
+  const workLoadMore = useRef<HTMLDivElement>(null);
   const authorLoadMore = useRef<HTMLDivElement>(null);
 
-  const fileScope = JSON.stringify([authorID, media, platform, settledSearch, sort]);
-  const files = useInfiniteQuery({
-    queryKey: ['library', 'items', fileScope],
+  const workScope = JSON.stringify([authorID, media, platform, settledSearch, sort]);
+  const works = useInfiniteQuery({
+    queryKey: ['library', 'works', workScope],
     enabled: view === 'files' || !!authorID,
     initialPageParam: EMPTY_CURSOR,
     queryFn: ({ pageParam, signal }) =>
-      listLibraryItems(
+      listLibraryWorks(
         {
-          limit: FILE_PAGE_SIZE,
+          limit: WORK_PAGE_SIZE,
           media,
           platform,
           author_id: authorID,
@@ -124,24 +117,24 @@ export function Component() {
     retry: false,
   });
 
-  const items = useMemo(
-    () => (files.data?.pages ?? []).flatMap((page) => page.items ?? []),
-    [files.data],
+  const workItems = useMemo(
+    () => (works.data?.pages ?? []).flatMap((page) => page.items ?? []),
+    [works.data],
   );
   const authorItems = useMemo(
     () => (authors.data?.pages ?? []).flatMap((page) => page.items ?? []),
     [authors.data],
   );
-  const firstPage = files.data?.pages[0];
+  const firstPage = works.data?.pages[0];
   const facets = firstPage?.facets;
   const total = firstPage?.total ?? 0;
   const authorTotal = authors.data?.pages[0]?.total ?? 0;
 
   const {
-    hasNextPage: hasMoreFiles,
-    isFetchingNextPage: loadingFiles,
-    fetchNextPage: moreFiles,
-  } = files;
+    hasNextPage: hasMoreWorks,
+    isFetchingNextPage: loadingWorks,
+    fetchNextPage: moreWorks,
+  } = works;
   const {
     hasNextPage: hasMoreAuthors,
     isFetchingNextPage: loadingAuthors,
@@ -149,18 +142,18 @@ export function Component() {
   } = authors;
 
   useEffect(() => {
-    const element = fileLoadMore.current;
-    if (!element || !hasMoreFiles || loadingFiles || typeof IntersectionObserver !== 'function')
+    const element = workLoadMore.current;
+    if (!element || !hasMoreWorks || loadingWorks || typeof IntersectionObserver !== 'function')
       return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void moreFiles();
+        if (entries.some((entry) => entry.isIntersecting)) void moreWorks();
       },
       { rootMargin: '720px' },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMoreFiles, loadingFiles, moreFiles]);
+  }, [hasMoreWorks, loadingWorks, moreWorks]);
 
   useEffect(() => {
     const element = authorLoadMore.current;
@@ -181,11 +174,11 @@ export function Component() {
     if (container) container.scrollTop = 0;
   }, [authorID, view]);
 
-  const viewing = viewer?.scope === fileScope;
-  const viewerIndex = viewing ? items.findIndex((item) => item.id === viewer.id) : -1;
+  const viewing = viewer?.scope === workScope;
+  const viewerIndex = viewing ? workItems.findIndex((work) => work.note_id === viewer.noteID) : -1;
 
   const estimate = useMemo(
-    () => (item: LibraryItem, columnWidth: number) => columnWidth / mediaRatio(item) + 72,
+    () => (work: LibraryWork, columnWidth: number) => columnWidth / workCardRatio(work) + 74,
     [],
   );
 
@@ -196,6 +189,12 @@ export function Component() {
       void message.error((error as Error).message || failure);
     }
   };
+
+  function showWorkAt(index: number) {
+    const target = workItems[index];
+    if (!target) return;
+    setViewer({ noteID: target.note_id, scope: workScope });
+  }
 
   function openAuthor(id: string) {
     if (!id) return;
@@ -242,16 +241,15 @@ export function Component() {
   const hasFilters =
     !!search || media !== LibraryMediaFilter.FilterAll || platform !== Platform.Unknown;
   const showAuthorView = view === 'authors' && !authorID;
-  const busy = showAuthorView ? authors.isFetching : files.isFetching;
+  const busy = showAuthorView ? authors.isFetching : works.isFetching;
   const backgroundBusy = showAuthorView
     ? authors.isFetching && !authors.isPending
-    : files.isFetching && !files.isPending;
+    : works.isFetching && !works.isPending;
   const mediaTabs = [
-    { value: 'all', label: '全部', count: facets?.files },
+    { value: 'all', label: '全部', count: facets?.works },
     { value: 'image', label: '图片', count: facets?.images },
     { value: 'video', label: '视频', count: facets?.videos },
     { value: 'motion', label: '实况', count: facets?.motions },
-    { value: 'doc', label: '文档', count: facets?.documents },
   ];
 
   return (
@@ -268,7 +266,7 @@ export function Component() {
           ) : (
             <>
               <span className="library-result-count">
-                {files.isPending ? '—' : formatCount(total)} 个文件
+                {works.isPending ? '—' : formatCount(total)} 个作品
               </span>
               {firstPage && !authorID && (
                 <span className="library-result-meta">
@@ -289,7 +287,7 @@ export function Component() {
                 label: (
                   <>
                     <AppstoreOutlined aria-hidden="true" />
-                    <span>瀑布流</span>
+                    <span>作品</span>
                   </>
                 ),
               },
@@ -323,8 +321,10 @@ export function Component() {
           name={author.data?.name}
           avatarURL={author.data?.avatar_url}
           platform={author.data?.platform}
-          files={author.data?.files}
-          notes={author.data?.notes}
+          works={author.data?.works}
+          images={author.data?.images}
+          videos={author.data?.videos}
+          motions={author.data?.motions}
           bytes={author.data?.bytes}
           lastAtMS={author.data?.last_at_ms}
           pending={author.isPending}
@@ -345,7 +345,7 @@ export function Component() {
           </span>
         ) : (
           <FilterTabs
-            label="文件类型"
+            label="作品类型"
             value={mediaTab}
             onChange={(value) => update({ media: value === 'all' ? undefined : value })}
             items={mediaTabs}
@@ -355,8 +355,8 @@ export function Component() {
           <Input
             className="calm-search"
             prefix={<SearchOutlined />}
-            aria-label={showAuthorView ? '搜索本地作者' : '搜索本地文件'}
-            placeholder={showAuthorView ? '搜索本地作者' : '搜索标题、作者或文件名'}
+            aria-label={showAuthorView ? '搜索本地作者' : '搜索本地作品'}
+            placeholder={showAuthorView ? '搜索本地作者' : '搜索标题或作者'}
             allowClear
             value={search}
             onChange={(event) => update({ q: event.target.value || undefined })}
@@ -378,18 +378,18 @@ export function Component() {
               onChange={(value) => update({ asort: value === 'recent' ? undefined : value })}
               options={[
                 { value: 'recent', label: '最近下载' },
-                { value: 'files', label: '文件最多' },
+                { value: 'works', label: '作品最多' },
               ]}
             />
           ) : (
             <Select
-              aria-label="文件排序"
+              aria-label="作品排序"
               value={sortValue}
               onChange={(value) => update({ sort: value === 'recent' ? undefined : value })}
               options={[
                 { value: 'recent', label: '最近下载' },
                 { value: 'oldest', label: '最早下载' },
-                { value: 'largest', label: '文件最大' },
+                { value: 'largest', label: '占用最大' },
               ]}
             />
           )}
@@ -399,7 +399,7 @@ export function Component() {
       <div
         className="library-content"
         role="region"
-        aria-label={showAuthorView ? '本地作者列表' : '本地文件列表'}
+        aria-label={showAuthorView ? '本地作者列表' : '本地作品列表'}
         aria-busy={busy}
       >
         {showAuthorView ? (
@@ -459,77 +459,73 @@ export function Component() {
           </>
         ) : (
           <>
-            {files.isError && (
+            {works.isError && (
               <Alert
                 className="workspace-alert"
                 type="error"
                 showIcon
-                title="本地文件加载失败"
-                description={files.error.message}
-                action={<Button onClick={() => void files.refetch()}>重试</Button>}
+                title="本地作品加载失败"
+                description={works.error.message}
+                action={<Button onClick={() => void works.refetch()}>重试</Button>}
               />
             )}
-            {files.isPending ? (
+            {works.isPending ? (
               <WaterfallSkeleton />
-            ) : items.length ? (
+            ) : workItems.length ? (
               <Waterfall
-                items={items}
-                getKey={(item) => item.id}
+                items={workItems}
+                getKey={(work) => work.note_id}
                 estimate={estimate}
-                label="本地文件瀑布流"
-                renderItem={(item) => (
-                  <MediaCard
-                    key={item.id}
-                    item={item}
-                    onOpen={() => setViewer({ id: item.id, scope: fileScope })}
+                label="本地作品瀑布流"
+                renderItem={(work) => (
+                  <WorkCard
+                    key={work.note_id}
+                    work={work}
+                    onOpen={() => setViewer({ noteID: work.note_id, scope: workScope })}
                     actions={{
-                      openFile: () =>
-                        void run(() => openDownloadFile(item.task_id, item.id), '无法打开文件'),
-                      openFolder: () =>
-                        void run(() => openDownloadDirectory(item.task_id), '无法打开所在文件夹'),
-                      openNote: () =>
-                        void navigate(
-                          '/notes/' +
-                            item.note_id +
-                            '?snapshot=' +
-                            encodeURIComponent(item.snapshot_id),
-                        ),
-                      openTask: () =>
+                      openAuthor: () => openAuthor(work.author_id),
+                      openNote: () => void navigate('/notes/' + work.note_id),
+                      openTask: () => {
+                        const media = work.media?.[0];
+                        if (!media) {
+                          void navigate('/downloads');
+                          return;
+                        }
                         void navigate(
                           '/downloads?task=' +
-                            encodeURIComponent(item.task_id) +
+                            encodeURIComponent(media.task_id) +
                             '&file=' +
-                            encodeURIComponent(item.id),
-                        ),
-                      openAuthor: () => openAuthor(item.author_id),
+                            encodeURIComponent(media.id),
+                        );
+                      },
                     }}
                   />
                 )}
               />
             ) : (
-              !files.isError && (
+              !works.isError && (
                 <WorkspaceEmpty
                   icon={<PictureOutlined />}
-                  title={hasFilters ? '没有找到匹配的文件' : '本地空间还是空的'}
+                  title={hasFilters ? '没有找到匹配的作品' : '本地空间还是空的'}
                   description={
                     hasFilters
                       ? '换个关键词、类型或平台试试。'
-                      : '图片、视频和实况下载完成后会出现在这里，可按瀑布流浏览或按作者整理。'
+                      : '图片、视频和实况下载完成后会按笔记聚合到这里，可切换作者视图整理。'
                   }
                   action={hasFilters ? '清除筛选' : '去选择下载'}
                   onAction={() => (hasFilters ? clearFilters() : void navigate('/notes'))}
                 />
               )
             )}
-            <div className="library-load-more" ref={fileLoadMore}>
-              {hasMoreFiles ? (
-                <Button loading={loadingFiles} onClick={() => void moreFiles()}>
-                  加载更多文件
+            <div className="library-load-more" ref={workLoadMore}>
+              {hasMoreWorks ? (
+                <Button loading={loadingWorks} onClick={() => void moreWorks()}>
+                  加载更多作品
                 </Button>
               ) : (
-                items.length > 0 && (
+                workItems.length > 0 && (
                   <span className="workspace-muted">
-                    已加载全部 {formatCount(items.length)} 个文件
+                    已加载全部 {formatCount(workItems.length)} 个作品
                   </span>
                 )
               )}
@@ -540,14 +536,13 @@ export function Component() {
 
       {viewerIndex >= 0 && (
         <LibraryViewer
-          items={items}
-          index={viewerIndex}
-          onIndex={(next) => setViewer(viewer ? { ...viewer, id: items[next]?.id || '' } : null)}
+          work={workItems[viewerIndex]}
+          workIndex={viewerIndex}
+          workTotal={workItems.length}
           onClose={() => setViewer(null)}
-          hasMore={hasMoreFiles}
-          loadingMore={loadingFiles}
-          onLoadMore={() => void moreFiles()}
-          onOpenAuthor={(item) => openAuthor(item.author_id)}
+          onPreviousWork={() => showWorkAt(viewerIndex - 1)}
+          onNextWork={() => showWorkAt(viewerIndex + 1)}
+          onOpenAuthor={() => openAuthor(workItems[viewerIndex].author_id)}
         />
       )}
     </div>
@@ -559,8 +554,10 @@ function AuthorBand({
   name,
   avatarURL,
   platform,
-  files,
-  notes,
+  works,
+  images,
+  videos,
+  motions,
   bytes,
   lastAtMS,
   pending,
@@ -574,8 +571,10 @@ function AuthorBand({
   name?: string;
   avatarURL?: string;
   platform?: Platform;
-  files?: number;
-  notes?: number;
+  works?: number;
+  images?: number;
+  videos?: number;
+  motions?: number;
   bytes?: number;
   lastAtMS?: number;
   pending: boolean;
@@ -626,12 +625,12 @@ function AuthorBand({
           </div>
           <dl className="library-author-band-stats">
             <div>
-              <dt>文件</dt>
-              <dd>{formatCount(files)}</dd>
+              <dt>作品</dt>
+              <dd>{formatCount(works)}</dd>
             </div>
             <div>
-              <dt>笔记</dt>
-              <dd>{formatCount(notes)}</dd>
+              <dt>媒体</dt>
+              <dd>{formatCount((images || 0) + (videos || 0) + (motions || 0))}</dd>
             </div>
             <div>
               <dt>占用</dt>
@@ -702,8 +701,6 @@ function mediaFromParam(value: string): LibraryMediaFilter {
       return LibraryMediaFilter.FilterVideos;
     case 'motion':
       return LibraryMediaFilter.FilterMotions;
-    case 'doc':
-      return LibraryMediaFilter.FilterDocuments;
     default:
       return LibraryMediaFilter.FilterAll;
   }
@@ -717,8 +714,6 @@ function mediaParamValue(media: LibraryMediaFilter) {
       return 'video';
     case LibraryMediaFilter.FilterMotions:
       return 'motion';
-    case LibraryMediaFilter.FilterDocuments:
-      return 'doc';
     default:
       return 'all';
   }
@@ -737,11 +732,11 @@ function sortParamValue(sort: LibrarySortOrder) {
 }
 
 function authorSortFromParam(value: string): LibraryAuthorSort {
-  return value === 'files' ? LibraryAuthorSort.AuthorFiles : LibraryAuthorSort.AuthorRecent;
+  return value === 'works' ? LibraryAuthorSort.AuthorWorks : LibraryAuthorSort.AuthorRecent;
 }
 
 function authorSortParamValue(sort: LibraryAuthorSort) {
-  return sort === LibraryAuthorSort.AuthorFiles ? 'files' : 'recent';
+  return sort === LibraryAuthorSort.AuthorWorks ? 'works' : 'recent';
 }
 
 function platformFromParam(value: string): Platform {
