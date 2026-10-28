@@ -39,8 +39,9 @@ export function SelectionFields({
   const form = Form.useFormInstance<DownloadConfig>();
   const videoMode = Form.useWatch(['selection', 'video', 'mode'], form);
   const imageMode = Form.useWatch(['selection', 'images', 'mode'], form);
-  const motion = Form.useWatch(['selection', 'motion'], form);
-  const motionMode = Form.useWatch(['selection', 'motion', 'mode'], form);
+  // Motion starts as an unregistered object; its fields live in a lazy collapse panel.
+  const motion = Form.useWatch(['selection', 'motion'], { form, preserve: true });
+  const motionMode = Form.useWatch(['selection', 'motion', 'mode'], { form, preserve: true });
   const catalog = useQuery({
     queryKey: ['media-candidates', snapshotID],
     queryFn: ({ signal }) => getMediaCandidates(snapshotID, signal),
@@ -49,16 +50,17 @@ export function SelectionFields({
   });
   const candidates = catalog.data?.candidates ?? [];
   const videoModes = [
+    { value: VideoMode.VideoDefault, label: '接口默认视频流' },
     { value: VideoMode.VideoBest, label: '最佳可用流' },
     { value: VideoMode.VideoPerCodec, label: '每种编码各取最佳' },
     { value: VideoMode.VideoAll, label: '全部流 / 全部清晰度' },
-    ...(!batch ? [{ value: VideoMode.VideoCustom, label: '自选具体流' }] : []),
+    { value: VideoMode.VideoCustom, label: '自选具体流', disabled: batch },
   ];
   const imageModes = [
     { value: ImageMode.ImageBest, label: '每图最佳（WebDft 优先）' },
     { value: ImageMode.ImageAll, label: '每图全部变体' },
     { value: ImageMode.ImageScenes, label: '按 Scene 选择' },
-    ...(!batch ? [{ value: ImageMode.ImageCustom, label: '自选具体变体' }] : []),
+    { value: ImageMode.ImageCustom, label: '自选具体变体', disabled: batch },
   ];
   return (
     <Collapse
@@ -94,12 +96,14 @@ export function SelectionFields({
                   />
                 </Form.Item>
               </div>
-              {videoMode === VideoMode.VideoCustom && (
+              {!batch && videoMode === VideoMode.VideoCustom && (
                 <Form.Item name={['selection', 'video', 'candidate_ids']} label="选择视频流">
                   <Select
                     mode="multiple"
-                    showSearch
-                    optionFilterProp="label"
+                    showSearch={{ optionFilterProp: 'label' }}
+                    maxTagCount="responsive"
+                    placeholder="搜索编码、尺寸或格式"
+                    loading={catalog.isPending}
                     options={candidates
                       .filter(
                         (c) =>
@@ -110,12 +114,14 @@ export function SelectionFields({
                   />
                 </Form.Item>
               )}
-              {imageMode === ImageMode.ImageCustom && (
+              {!batch && imageMode === ImageMode.ImageCustom && (
                 <Form.Item name={['selection', 'images', 'candidate_ids']} label="选择图片变体">
                   <Select
                     mode="multiple"
-                    showSearch
-                    optionFilterProp="label"
+                    showSearch={{ optionFilterProp: 'label' }}
+                    maxTagCount="responsive"
+                    placeholder="搜索图片序号、尺寸或格式"
+                    loading={catalog.isPending}
                     options={candidates
                       .filter((c) => c.kind === MediaKind.MediaImage)
                       .map((c) => ({ value: c.id, label: candidateLabel(c) }))}
@@ -157,13 +163,17 @@ export function SelectionFields({
                         }))}
                       />
                     </Form.Item>
-                    {motionMode === VideoMode.VideoCustom && (
+                    {!batch && motionMode === VideoMode.VideoCustom && (
                       <Form.Item
                         name={['selection', 'motion', 'candidate_ids']}
                         label="实况视频候选"
                       >
                         <Select
                           mode="multiple"
+                          showSearch={{ optionFilterProp: 'label' }}
+                          maxTagCount="responsive"
+                          placeholder="搜索实况序号、编码或格式"
+                          loading={catalog.isPending}
                           options={candidates
                             .filter((candidate) => candidate.kind === MediaKind.MediaMotion)
                             .map((candidate) => ({

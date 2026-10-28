@@ -682,7 +682,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 28px;
+}
+.advanced-options-actions > div {
+  display: flex;
+  gap: 8px;
+}
+.advanced-download-form .ant-input-number {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .advanced-download-form .download-config-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 1280px) {
   .parse-workspace {

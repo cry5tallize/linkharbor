@@ -60,7 +60,8 @@ export function ThemeProvider({
         getPopupContainer={(trigger) =>
           !trigger || trigger === document.body || trigger === document.documentElement
             ? document.body
-            : (trigger?.closest('.ant-modal, .ant-drawer-content') as HTMLElement | null) ||
+            : // Use the semantic owner: Drawer class names changed in Ant Design 6.
+              trigger.closest<HTMLElement>('[role="dialog"]') ||
               document.getElementById('workspace-popups') ||
               document.body
         }
