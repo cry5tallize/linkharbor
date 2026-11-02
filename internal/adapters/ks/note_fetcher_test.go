@@ -99,8 +99,9 @@ func TestFetchWorkReadsTheVideoDetailEndpoint(t *testing.T) {
 		t.Fatalf("a video detail needs no warning: %v", result.Warnings)
 	}
 	// The snapshot keeps what the platform actually sent, not a re-encoding.
-	if !strings.Contains(string(result.Raw), `"visionVideoDetail"`) {
-		t.Fatalf("raw payload replaced: %s", result.Raw)
+	wantRaw := strings.TrimSuffix(strings.TrimPrefix(videoDetail, `{"data":`), `}`)
+	if string(result.Raw) != wantRaw {
+		t.Fatal("raw video data was replaced or re-encoded")
 	}
 	if len(r.seen) != 1 {
 		t.Fatalf("a video must cost one request: %v", r.seen)
@@ -137,8 +138,8 @@ func TestFetchWorkFallsBackToTheLiveEndpointForImageSets(t *testing.T) {
 	if len(result.Warnings) < 2 || !strings.Contains(result.Warnings[1], "标题") {
 		t.Fatalf("the missing caption must be reported: %v", result.Warnings)
 	}
-	if !strings.Contains(string(result.Raw), `"currentWork"`) {
-		t.Fatalf("the snapshot must keep the live payload: %s", result.Raw)
+	if string(result.Raw) != liveImageSet {
+		t.Fatal("raw live response was replaced or re-encoded")
 	}
 	if len(r.seen) != 2 {
 		t.Fatalf("an image set costs two requests: %v", r.seen)
@@ -278,6 +279,41 @@ func TestFetchWorkReportsAMissingWWWSessionAsAnAccountProblem(t *testing.T) {
 	}
 	if failure.Retryable {
 		t.Fatal("a missing session is not fixed by retrying")
+	}
+}
+
+func TestFetchWorkClassifiesTheFinalEndpointFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		kind   notes.ErrorKind
+	}{
+		{"challenge", 200, `{"data":{"result":2}}`, notes.ErrorRestricted},
+		{"rate limit", 429, `{}`, notes.ErrorRateLimited},
+		{"HTTP refusal", 403, `{}`, notes.ErrorResponse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &route{reply: func(request *http.Request) (int, string) {
+				if request.URL.Path == "/graphql" {
+					return 200, imageSetRefusal
+				}
+				return tc.status, tc.body
+			}}
+			sessions := newTestSessions(t, r)
+			t.Cleanup(func() { sessions.Close() })
+			_, err := (NoteFetcher{Sessions: sessions}).FetchWork(context.Background(), "account", parseRef(t, "3xabc123"))
+			var failure *notes.Failure
+			if !errors.As(err, &failure) || failure.Kind != tc.kind {
+				t.Fatalf("final endpoint failure was masked by the www refusal: %v", err)
+			}
+			if tc.status != 200 && failure.HTTPStatus != tc.status && tc.kind == notes.ErrorResponse {
+				t.Fatalf("HTTP status lost: %+v", failure)
+			}
+			if len(r.seen) != 2 {
+				t.Fatalf("unexpected fallback requests: %v", r.seen)
+			}
+		})
 	}
 }
 

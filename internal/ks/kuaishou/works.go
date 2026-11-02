@@ -450,24 +450,53 @@ func (c *Client) AllUserWorks(ctx context.Context, eid string, limit int) ([]Wor
 // reference that carries it — a /u/<eid>/<photoId> link. A bare photo id or a
 // share link cannot resolve an image set.
 func (c *Client) FetchWork(ctx context.Context, ref WorkRef) (*Work, error) {
-	work, err := c.WorkDetail(ctx, ref.ID)
+	result, err := c.FetchWorkWithRaw(ctx, ref)
+	if err != nil && result.FallbackCause != nil {
+		return nil, errors.Join(result.FallbackCause, err)
+	}
+	return result.Work, err
+}
+
+// WorkResult keeps a decoded work together with the response it came from.
+type WorkResult struct {
+	Work *Work
+	// Raw is the GraphQL data object for www, or the full live response body,
+	// exactly as received. It is only populated when decoding succeeds.
+	Raw json.RawMessage
+	// FallbackCause is the www failure that led to a live request. It remains
+	// available if that request fails; err then reports the final failure.
+	FallbackCause error
+}
+
+// FetchWorkWithRaw uses the same source selection as FetchWork and preserves
+// the selected response for snapshots. On failure it returns the last error,
+// separately from FallbackCause, so callers can classify the final outcome
+// without mistaking an earlier endpoint refusal for the cause of failure.
+func (c *Client) FetchWorkWithRaw(ctx context.Context, ref WorkRef) (WorkResult, error) {
+	body, err := c.WorkDetailRaw(ctx, ref.ID)
+	var work *Work
 	if err == nil {
-		return work, nil
+		work, err = ParseWorkDetail(body, ref.ID)
+	}
+	if err == nil {
+		return WorkResult{Work: work, Raw: body}, nil
 	}
 	// Risk control and cancellation are not "this endpoint has nothing to say";
 	// trying a second endpoint would spend another request for nothing.
 	if !worthTryingLive(err) {
-		return nil, err
+		return WorkResult{}, err
 	}
+	result := WorkResult{FallbackCause: err}
 	body, liveErr := c.LiveWorkRaw(ctx, ref.ID, ref.EID)
 	if liveErr != nil {
-		return nil, errors.Join(err, liveErr)
+		return result, liveErr
 	}
 	work, liveErr = ParseLiveWork(body, ref.ID)
 	if liveErr != nil {
-		return nil, errors.Join(err, liveErr)
+		return result, liveErr
 	}
-	return work, nil
+	result.Work, result.Raw = work, body
+	return result, nil
 }
 
 // worthTryingLive reports whether a www failure justifies asking the live site.

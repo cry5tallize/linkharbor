@@ -182,6 +182,7 @@ fmt.Println(me.Source, me.ID, me.Name) // live / www
 | 方法 | 端点 | 签名 | 返回 |
 | --- | --- | :--: | --- |
 | `FetchWork(ctx, WorkRef)` | 先 www 详情，被拒后落到直播站 | 视来源 | `*Work` |
+| `FetchWorkWithRaw(ctx, WorkRef)` | 同一获取与回退流程，保留所选响应 | 视来源 | `WorkResult` |
 | `WorkDetail(ctx, photoID)` | GraphQL `visionVideoDetail` | 无 | `*Work` |
 | `LiveWorkRaw` / `ParseLiveWork` | `GET /live_api/profile/feedbyid` | sig4 | `[]byte` / `*Work` |
 | `WorkDetailRaw` / `ParseWorkDetail` | 同上，拆成取与解两步 | 无 | `json.RawMessage` / `*Work` |
@@ -193,6 +194,8 @@ fmt.Println(me.Source, me.ID, me.Name) // live / www
 | `HotFeed(ctx, cursor)` | `POST /rest/v/feed/hot` | sig4 | `*WorkPage` |
 
 两个来源的取舍：www 详情有 manifest、码率、标题；直播站单作品接口字段少、没有标题，但**能取图集**。`FetchWork` 先 www，任何"这个接口没有内容"的失败（包括 1040 与需登录）都会落到直播站；风控与取消不会——换端点帮不上忙。
+
+需要保存快照时使用 `FetchWorkWithRaw`：`Work` 与 `Raw` 来自同一次成功解码，www 的 raw 为 GraphQL data 对象，直播站为完整响应，两者均保留原字节。`FallbackCause` 单独记录触发回退的 www 错误；返回的 error 只表示最后一次失败，方便准确分类。原 `FetchWork` 仍在两次请求都失败时通过 `errors.Join` 保留两个错误。
 
 直播站接口把 `principalId` 与作品作者匹配，缺失或不匹配只回 `{"data":{"result":21}}`。所以 `WorkRef.EID` 必须等于作品作者才能解图集，而只有 `/u/<eid>/<photoId>` 三段链接携带它；否则返回 `ErrWorkAuthorRequired`。视频不需要 eid。
 

@@ -23,16 +23,9 @@ type NoteFetcher struct{ Sessions *Sessions }
 
 // FetchWork fetches one work and converts it into the canonical note payload.
 //
-// The raw upstream body is kept verbatim: unlike the library's FetchWork, this
-// path needs the bytes for the snapshot, so it repeats the same two-step
-// decision instead of calling the wrapper.
-//
-// Order: www detail first, because it carries the manifest, bitrate metadata
-// and caption. Kuaishou answers an image set there with status 1040 and an
-// empty node, and only the live-site endpoint serves image sets — so falling
-// back costs one extra request on those works. That endpoint matches the author
-// against the request, so ref.EID has to be the work's author; without it an
-// image set fails as ErrWorkAuthorRequired and no other endpoint can help.
+// Source selection and raw response retention belong to the client. This
+// adapter maps the selected work, fallback explanation and final error into
+// the application's snapshot and failure models.
 func (f NoteFetcher) FetchWork(ctx context.Context, account string, ref kuaishou.WorkRef) (notes.Payload, error) {
 	if !ref.Resolved() {
 		return notes.Payload{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这条快手链接还没有解析成作品 ID"}
@@ -43,48 +36,15 @@ func (f NoteFetcher) FetchWork(ctx context.Context, account string, ref kuaishou
 	}
 	defer lease.Release()
 
+	result, err := lease.Client.FetchWorkWithRaw(lease.Context, ref)
+	if err != nil {
+		return notes.Payload{}, requestFailure(lease.Context, err)
+	}
 	warnings := []string{}
-	body, err := lease.Client.WorkDetailRaw(lease.Context, ref.ID)
-	var work *kuaishou.Work
-	if err == nil {
-		work, err = kuaishou.ParseWorkDetail(body, ref.ID)
+	if result.FallbackCause != nil {
+		warnings = append(warnings, fallbackNote(result.FallbackCause))
 	}
-	if err == nil {
-		return payload(work, body, warnings, account, lease.Version)
-	}
-	if !worthTryingLive(err) {
-		return notes.Payload{}, requestFailure(lease.Context, err)
-	}
-
-	warnings = append(warnings, fallbackNote(err))
-	body, err = lease.Client.LiveWorkRaw(lease.Context, ref.ID, ref.EID)
-	if err != nil {
-		return notes.Payload{}, requestFailure(lease.Context, err)
-	}
-	work, err = kuaishou.ParseLiveWork(body, ref.ID)
-	if err != nil {
-		return notes.Payload{}, requestFailure(lease.Context, err)
-	}
-	return payload(work, body, warnings, account, lease.Version)
-}
-
-// worthTryingLive reports whether a www failure justifies asking the live site.
-//
-// The library makes the same decision under the same name. It cannot be reused
-// here because the snapshot needs the bytes the chosen endpoint sent, so this
-// fetcher repeats the choice: any "this endpoint has nothing to say" answer is
-// worth a second endpoint — a www session problem says nothing about the live
-// session — while a challenge or a cancelled request is not.
-func worthTryingLive(err error) bool {
-	switch {
-	case err == nil:
-		return false
-	case kuaishou.IsRiskControl(err):
-		return false
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return false
-	}
-	return true
+	return payload(result.Work, result.Raw, warnings, account, lease.Version)
 }
 
 // fallbackNote explains in the snapshot why a second endpoint was asked.
