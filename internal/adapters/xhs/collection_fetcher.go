@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
@@ -101,7 +102,7 @@ func (f *CollectionFetcher) FetchUser(ctx context.Context, account string, platf
 	}
 	return parsing.User{ID: id, Nickname: d.Basic.Nickname, AvatarURL: avatar, Raw: r.Data, CredentialVersion: l.Version}, nil
 }
-func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref content.UserRef, cursor string) (parsing.UserPage, error) {
 	if platform != site.XHS {
 		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于小红书"}
 	}

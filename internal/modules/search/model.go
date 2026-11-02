@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
@@ -17,16 +18,16 @@ type Input struct {
 	Range     int    `json:"range"`
 }
 type Page struct {
-	SessionID   string              `json:"session_id"`
-	Page        int                 `json:"page"`
-	Items       []xhsapi.SearchCard `json:"items"`
-	HasMore     bool                `json:"has_more"`
-	LimitReason string              `json:"limit_reason"`
-	Warnings    []string            `json:"warnings"`
-	CacheHit    bool                `json:"cache_hit"`
-	FetchedAtMS int64               `json:"fetched_at_ms"`
-	ExpiresAtMS int64               `json:"expires_at_ms"`
-	LoadedPages int                 `json:"loaded_pages"`
+	SessionID   string               `json:"session_id"`
+	Page        int                  `json:"page"`
+	Items       []content.SearchCard `json:"items"`
+	HasMore     bool                 `json:"has_more"`
+	LimitReason string               `json:"limit_reason"`
+	Warnings    []string             `json:"warnings"`
+	CacheHit    bool                 `json:"cache_hit"`
+	FetchedAtMS int64                `json:"fetched_at_ms"`
+	ExpiresAtMS int64                `json:"expires_at_ms"`
+	LoadedPages int                  `json:"loaded_pages"`
 }
 type CacheMetrics struct {
 	Algorithm         string       `json:"algorithm"`
@@ -58,5 +59,5 @@ type AccountSource interface {
 }
 type Fetcher interface {
 	SearchID(context.Context, string, int64) (string, error)
-	Fetch(context.Context, string, int64, string, xhsapi.SearchNotesOptions) (xhsapi.SearchNotesPage, error)
+	Fetch(context.Context, string, int64, string, xhsapi.SearchNotesOptions) (content.SearchNotesPage, error)
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
@@ -46,7 +47,7 @@ func (f *Fixture) FetchUser(ctx context.Context, account string, platform site.P
 	}
 	return parsing.User{ID: id, Nickname: "本地用户", Raw: []byte(`{"nickname":"offline"}`), CredentialVersion: 1}, nil
 }
-func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref content.UserRef, cursor string) (parsing.UserPage, error) {
 	if err := ctx.Err(); err != nil {
 		return parsing.UserPage{}, err
 	}
@@ -73,24 +74,24 @@ func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform si
 	}
 	for _, index := range indices {
 		n := f.Payloads[index].Note
-		page.Notes = append(page.Notes, parsing.UserNote{Ref: xhsapi.NoteRef{ID: n.ID, Token: "note-only-" + n.ID, Source: "pc_user"}, Title: n.Title, RawKind: n.Type, PublishedAtMS: n.CreatedAtMS})
+		page.Notes = append(page.Notes, parsing.UserNote{Ref: content.NoteRef{ID: n.ID, Token: "note-only-" + n.ID, Source: "pc_user"}, Title: n.Title, RawKind: n.Type, PublishedAtMS: n.CreatedAtMS})
 	}
 	return page, nil
 }
 
 // ResolveNote parses 小红书 links offline, which is what the fixtures feed it.
-func (f *Fixture) ResolveNote(input string) (site.Platform, xhsapi.NoteRef, error) {
+func (f *Fixture) ResolveNote(input string) (site.Platform, content.NoteRef, error) {
 	ref, err := xhsapi.ParseNoteURL(input)
 	return site.XHS, ref, err
 }
 
 // ResolveUser parses 小红书 author pages offline.
-func (f *Fixture) ResolveUser(input string) (site.Platform, xhsapi.UserRef, error) {
+func (f *Fixture) ResolveUser(input string) (site.Platform, content.UserRef, error) {
 	ref, err := xhsapi.ParseUserURL(input)
 	return site.XHS, ref, err
 }
 
-func (f *Fixture) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f *Fixture) FetchNote(ctx context.Context, account string, platform site.Platform, ref content.NoteRef) (notes.Payload, error) {
 	if err := ctx.Err(); err != nil {
 		return notes.Payload{}, err
 	}
@@ -110,7 +111,7 @@ func (f *Fixture) FetchNote(ctx context.Context, account string, platform site.P
 	for _, p := range f.Payloads {
 		if p.Note.ID == ref.ID {
 			body, _ := json.Marshal(p.Note)
-			var copyNote xhsapi.Note
+			var copyNote content.Note
 			_ = json.Unmarshal(body, &copyNote)
 			p.Note = copyNote
 			p.AccountID = account

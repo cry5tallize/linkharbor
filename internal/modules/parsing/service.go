@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type activeJob struct {
@@ -56,7 +56,7 @@ func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
 //
 // References are encrypted directly as source inputs; they do not pass through
 // share-link formatting, expansion or resolution again.
-func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
+func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account string, version int64, requestID string, refs []content.NoteRef) (Job, error) {
 	if len(refs) < 1 || len(refs) > 200 {
 		return Job{}, errors.New("每次最多解析200条笔记")
 	}

@@ -3,14 +3,14 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as site$0 from "../site/models.js";
+import * as content$0 from "../../content/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as xhsapi$0 from "../../xhsapi/models.js";
+import * as site$0 from "../site/models.js";
 
 export interface Detail {
     "snapshot": Snapshot;
-    "note": xhsapi$0.Note;
+    "note": content$0.Note;
 }
 
 export enum ErrorKind {

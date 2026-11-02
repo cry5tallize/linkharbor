@@ -17,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 )
 
 const pageSize = 30
@@ -29,13 +31,13 @@ type session struct {
 	account  string
 	version  int64
 	platform site.Platform
-	ref      xhsapi.UserRef
+	ref      content.UserRef
 	kind     Kind
 	expires  time.Time
 	loaded   int
 	cursor   string
 	seen     map[string]bool
-	refs     map[string]xhsapi.NoteRef
+	refs     map[string]content.NoteRef
 	hasMore  bool
 	total    *int64
 }
@@ -79,12 +81,12 @@ func digest(value any) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
-func listKey(input Input, platform site.Platform, ref xhsapi.UserRef, version int64) string {
+func listKey(input Input, platform site.Platform, ref content.UserRef, version int64) string {
 	return "user:list:v1:" + input.Kind.String() + ":" + digest(struct {
 		Account, Request string
 		Version          int64
 		Platform         site.Platform
-		Ref              xhsapi.UserRef
+		Ref              content.UserRef
 		Size             int
 	}{input.AccountID, input.RequestID, version, platform, ref, pageSize})
 }
@@ -103,24 +105,24 @@ func pageKey(id string, page int) string {
 //
 // 小红书 links carry access parameters that have to be preserved, so that side
 // keeps its own parser; Kuaishou only needs the author id out of the path.
-func parseUser(input string) (site.Platform, xhsapi.UserRef, error) {
+func parseUser(input string) (site.Platform, content.UserRef, error) {
 	input = strings.TrimSpace(input)
 	if len(input) > 8192 {
-		return site.Unknown, xhsapi.UserRef{}, errors.New("用户主页链接过长")
+		return site.Unknown, content.UserRef{}, errors.New("用户主页链接过长")
 	}
 	platform, id, ok := site.AuthorRef(input)
 	if !ok {
-		return site.Unknown, xhsapi.UserRef{}, errors.New("请输入小红书或快手的用户主页链接，或用户 ID")
+		return site.Unknown, content.UserRef{}, errors.New("请输入小红书或快手的用户主页链接，或用户 ID")
 	}
 	if platform == site.Kuaishou {
 		if len(id) > 128 {
-			return site.Unknown, xhsapi.UserRef{}, errors.New("快手作者 ID 无效")
+			return site.Unknown, content.UserRef{}, errors.New("快手作者 ID 无效")
 		}
-		return site.Kuaishou, xhsapi.UserRef{ID: id}, nil
+		return site.Kuaishou, content.UserRef{ID: id}, nil
 	}
 	ref, err := xhsapi.ParseUserURL(input)
 	if err != nil || len(ref.Token) > 4096 || len(ref.Source) > 128 {
-		return site.Unknown, xhsapi.UserRef{}, errors.New("请输入有效的用户主页链接或24位用户 ID")
+		return site.Unknown, content.UserRef{}, errors.New("请输入有效的用户主页链接或24位用户 ID")
 	}
 	ref.ID = strings.ToLower(ref.ID)
 	return site.XHS, ref, nil
@@ -196,7 +198,7 @@ func (s *Service) Profile(ctx context.Context, input ProfileInput) (Profile, err
 	}
 	request, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	var user xhsapi.UserProfile
+	var user content.UserProfile
 	err = s.tracked("profile", func() error {
 		var e error
 		user, e = s.fetcher.Profile(request, platform, input.AccountID, version, ref.ID)
@@ -266,7 +268,7 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 		ok = false
 	}
 	if !ok {
-		v = &session{account: input.AccountID, version: version, platform: platform, ref: ref, kind: input.Kind, expires: s.clock().Add(s.ttl), seen: map[string]bool{}, refs: map[string]xhsapi.NoteRef{}}
+		v = &session{account: input.AccountID, version: version, platform: platform, ref: ref, kind: input.Kind, expires: s.clock().Add(s.ttl), seen: map[string]bool{}, refs: map[string]content.NoteRef{}}
 		s.sessions.Set(key, v)
 	}
 	s.mu.Unlock()
@@ -330,7 +332,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	}
 	request, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	var result xhsapi.UserNotesPage
+	var result content.UserNotesPage
 	err := s.tracked(v.kind.String(), func() error {
 		var e error
 		result, e = s.fetcher.Fetch(request, v.platform, v.account, v.version, v.ref, v.kind, v.cursor)
@@ -361,7 +363,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	if remaining <= 0 {
 		return Page{}, ErrExpired
 	}
-	out := Page{SessionID: id, UserID: v.ref.ID, Platform: v.platform, Kind: v.kind, Page: n, Items: []xhsapi.SearchCard{}, Warnings: slices.Clone(result.Warnings), HasMore: result.HasMore, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: n}
+	out := Page{SessionID: id, UserID: v.ref.ID, Platform: v.platform, Kind: v.kind, Page: n, Items: []content.SearchCard{}, Warnings: slices.Clone(result.Warnings), HasMore: result.HasMore, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: n}
 	for _, entry := range result.Items {
 		if old, ok := v.refs[entry.Card.ID]; ok {
 			if old.Token == "" && entry.Ref.Token != "" {
@@ -393,7 +395,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, n int) (Page,
 	slog.Debug("user page", "scope", id[len(id)-12:], "kind", v.kind, "page", n, "items", len(out.Items), "cache_hit", false)
 	return copyPage(out), nil
 }
-func (s *Service) Resolve(ctx context.Context, input Selection) (site.Platform, string, int64, []xhsapi.NoteRef, error) {
+func (s *Service) Resolve(ctx context.Context, input Selection) (site.Platform, string, int64, []content.NoteRef, error) {
 	v, err := s.get(input.SessionID)
 	if err != nil {
 		return site.Unknown, "", 0, nil, err
@@ -410,7 +412,7 @@ func (s *Service) Resolve(ctx context.Context, input Selection) (site.Platform, 
 		s.drop(input.SessionID, v, false)
 		return site.Unknown, "", 0, nil, err
 	}
-	refs := []xhsapi.NoteRef{}
+	refs := []content.NoteRef{}
 	seen := map[string]bool{}
 	for _, id := range input.NoteIDs {
 		ref, ok := v.refs[id]

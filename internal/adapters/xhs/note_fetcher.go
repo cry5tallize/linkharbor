@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
@@ -14,7 +15,7 @@ import (
 
 type NoteFetcher struct{ Sessions *Sessions }
 
-func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform site.Platform, ref content.NoteRef) (notes.Payload, error) {
 	if platform != site.XHS {
 		return notes.Payload{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于小红书"}
 	}
@@ -117,7 +118,7 @@ func DecodeFixture(raw json.RawMessage) ([]notes.Payload, error) {
 	var data struct {
 		Data json.RawMessage `json:"data"`
 	}
-	var decoded []xhsapi.Note
+	var decoded []content.Note
 	var err error
 	if len(raw) > 0 && json.Unmarshal(raw, &data) == nil && len(data.Data) > 0 {
 		decoded, err = (&xhsapi.Response{Data: data.Data}).DecodeNotes()

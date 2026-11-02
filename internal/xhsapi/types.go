@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 )
 
 type Endpoint string
@@ -95,8 +97,8 @@ func (e *DecodeError) Unwrap() error { return e.Cause }
 // result carry them. EID is the author's id and only 快手 uses it: the live
 // single-work endpoint matches it against the work's author, so an image set can
 // only be fetched from a reference that has it.
-type NoteRef struct{ ID, Token, Source, EID string }
-type UserRef struct{ ID, Token, Source string }
+type NoteRef = content.NoteRef
+type UserRef = content.UserRef
 type UserNotesOptions struct {
 	Cursor        string
 	Num           int

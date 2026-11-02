@@ -8,8 +8,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // sourceSpec is a source before account assignment and encryption. Text and
@@ -19,7 +19,7 @@ type sourceSpec struct {
 	Input    SourceInput
 }
 
-func resolvedSource(platform site.Platform, ref xhsapi.NoteRef) (sourceSpec, error) {
+func resolvedSource(platform site.Platform, ref content.NoteRef) (sourceSpec, error) {
 	if !platform.Valid() {
 		return sourceSpec{}, errors.New("不支持的平台")
 	}

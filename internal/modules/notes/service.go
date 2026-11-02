@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type Repository interface {
@@ -34,21 +34,21 @@ type AccountSource interface {
 	List(context.Context) ([]accounts.Account, error)
 }
 type Fetcher interface {
-	FetchNote(context.Context, string, site.Platform, xhsapi.NoteRef) (Payload, error)
+	FetchNote(context.Context, string, site.Platform, content.NoteRef) (Payload, error)
 }
 
 // Resolver turns a pasted link or ID into the platform that owns it and the
 // reference its fetcher understands. It performs no network access, so a short
 // link still has to go through the batch path.
 type Resolver interface {
-	Resolve(string) (site.Platform, xhsapi.NoteRef, error)
+	Resolve(string) (site.Platform, content.NoteRef, error)
 }
 
 type work struct {
 	id       string
 	account  string
 	platform site.Platform
-	ref      xhsapi.NoteRef
+	ref      content.NoteRef
 }
 
 type Service struct {

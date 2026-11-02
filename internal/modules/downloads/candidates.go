@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // Catalog retains every normalized representation. IDs depend on the snapshot
@@ -34,7 +34,7 @@ func Catalog(d notes.Detail) CandidateCatalog {
 			}
 		}
 	}
-	stream := func(kind MediaKind, s xhsapi.VideoStream, index *int, live bool, id string) {
+	stream := func(kind MediaKind, s content.VideoStream, index *int, live bool, id string) {
 		add(Candidate{Kind: kind, Representation: Representation{CodecGroup: s.CodecGroup, Codec: s.Codec, Format: s.Format, Width: s.Width, Height: s.Height, FPS: s.FPS, ImageIndex: index, Bitrate: s.AverageBitrate, StreamType: s.StreamType, HDRType: s.HDRType, Quality: s.QualityType, MediaID: id}, URLs: URLs(s.URL, append([]string{s.MasterURL}, s.BackupURLs...)...), ExpectedBytes: s.SizeBytes, LivePhoto: live, Scenes: []string{}, Video: &s})
 	}
 	if d.Note.Video != nil {
@@ -74,7 +74,7 @@ func Catalog(d notes.Detail) CandidateCatalog {
 	sort.Strings(out.Formats)
 	return out
 }
-func imageScenes(v xhsapi.ImageVariant) []string {
+func imageScenes(v content.ImageVariant) []string {
 	out := []string{}
 	for _, source := range v.Sources {
 		out = append(out, source.Scene)

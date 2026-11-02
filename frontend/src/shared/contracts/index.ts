@@ -32,7 +32,7 @@ export type {
   ImageVariant,
   NoteImageInfo,
   NoteVideoInfo,
-} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi/models';
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/content/models';
 export {
   State as DownloadState,
   ItemState,
@@ -94,7 +94,7 @@ export type {
   PageInput as SearchPageInput,
   Selection as SearchSelection,
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/search/models';
-export type { SearchCard } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi/models';
+export type { SearchCard } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/content/models';
 export type {
   Input as UserInput,
   Page as UserPage,

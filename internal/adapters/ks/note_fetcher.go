@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // NoteFetcher fetches single works.
@@ -60,7 +60,7 @@ func fallbackNote(err error) string {
 
 // FetchNote satisfies the note module's fetcher shape. A Kuaishou reference
 // carries no access token, so only the IDs are meaningful.
-func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform site.Platform, ref content.NoteRef) (notes.Payload, error) {
 	if platform != site.Kuaishou {
 		return notes.Payload{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于快手"}
 	}

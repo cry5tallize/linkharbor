@@ -6,13 +6,13 @@
 import * as cachex$0 from "../../cachex/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as content$0 from "../../content/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as search$0 from "../search/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as site$0 from "../site/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as xhsapi$0 from "../../xhsapi/models.js";
 
 export interface CacheMetrics {
     "algorithm": string;
@@ -58,7 +58,7 @@ export interface Page {
     "platform": site$0.Platform;
     "kind": Kind;
     "page": number;
-    "items": xhsapi$0.SearchCard[] | null;
+    "items": content$0.SearchCard[] | null;
     "has_more": boolean;
     "total": number | null;
     "warnings": string[] | null;
@@ -72,7 +72,7 @@ export interface Page {
 export type PageInput = search$0.PageInput;
 
 export interface Profile {
-    "user": xhsapi$0.UserProfile;
+    "user": content$0.UserProfile;
     "platform": site$0.Platform;
     "cache_hit": boolean;
     "fetched_at_ms": number;

@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type ReparseInput struct {
@@ -49,13 +49,13 @@ func (s *Service) Reparse(ctx context.Context, input ReparseInput) (ReparseResul
 		}
 		seen[id] = true
 		platform := site.Detect(id)
-		ref := xhsapi.NoteRef{ID: id}
+		ref := content.NoteRef{ID: id}
 		account := input.AccountID
 		item, err := repo.ReparseRef(ctx, id)
 		if err == nil && (account == "" || account == item.AccountID) && s.checkAccount(ctx, item.AccountID, item.CredentialVersion) == nil {
 			plain, e := s.secrets.Unprotect(item.RefBlob, refScope(item.JobID, id, item.AccountID, item.CredentialVersion))
 			if e == nil {
-				var stored xhsapi.NoteRef
+				var stored content.NoteRef
 				if json.Unmarshal(plain, &stored) == nil && stored.ID == id {
 					ref = stored
 					if item.Platform.Valid() {

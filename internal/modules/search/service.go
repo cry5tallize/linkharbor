@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
@@ -33,7 +34,7 @@ type session struct {
 	key         string
 	loadedPages int
 	hasMore     bool
-	refs        map[string]xhsapi.NoteRef
+	refs        map[string]content.NoteRef
 	expires     time.Time
 }
 type Service struct {
@@ -164,7 +165,7 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 		ok = false
 	}
 	if !ok {
-		v = &session{input: input, version: version, key: key, refs: make(map[string]xhsapi.NoteRef), expires: s.clock().Add(s.ttl)}
+		v = &session{input: input, version: version, key: key, refs: make(map[string]content.NoteRef), expires: s.clock().Add(s.ttl)}
 		s.sessions.Set(key, v)
 	}
 	s.mu.Unlock()
@@ -256,7 +257,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 	if !s.live(id, v) {
 		return Page{}, ErrExpired
 	}
-	out := Page{SessionID: id, Page: page, Items: []xhsapi.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: page}
+	out := Page{SessionID: id, Page: page, Items: []content.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: page}
 	for _, entry := range result.Items {
 		if old, ok := v.refs[entry.Card.ID]; ok {
 			if old.Token == "" && entry.Ref.Token != "" {
@@ -286,7 +287,7 @@ func copyPage(page Page) Page {
 }
 
 // Resolve returns references only to the trusted parse bridge, never to a webview DTO.
-func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, []xhsapi.NoteRef, error) {
+func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, []content.NoteRef, error) {
 	v, err := s.get(input.SessionID)
 	if err != nil {
 		return "", 0, nil, err
@@ -303,7 +304,7 @@ func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, 
 		s.invalidate(input.SessionID, false)
 		return "", 0, nil, err
 	}
-	refs := []xhsapi.NoteRef{}
+	refs := []content.NoteRef{}
 	seen := map[string]bool{}
 	for _, id := range input.NoteIDs {
 		ref, ok := v.refs[id]

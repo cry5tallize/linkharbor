@@ -1,13 +1,13 @@
 // Package notes owns parsing jobs and immutable note snapshots. It reuses the
-// canonical Pretty media model; it never selects a download representation.
+// shared content model; it never selects a download representation.
 package notes
 
 import (
 	"encoding/json"
 	"errors"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type Kind int8
@@ -130,15 +130,15 @@ type Snapshot struct {
 	RawAvailable      bool          `json:"raw_available"`
 }
 type Detail struct {
-	Snapshot Snapshot    `json:"snapshot"`
-	Note     xhsapi.Note `json:"note"`
+	Snapshot Snapshot     `json:"snapshot"`
+	Note     content.Note `json:"note"`
 }
 
 // Payload is private to adapters/storage. Raw is excluded from normal DTOs.
 type Payload struct {
 	StartedAtMS       int64
 	Platform          site.Platform
-	Note              xhsapi.Note
+	Note              content.Note
 	Raw               json.RawMessage
 	Warnings          []string
 	AccountID         string

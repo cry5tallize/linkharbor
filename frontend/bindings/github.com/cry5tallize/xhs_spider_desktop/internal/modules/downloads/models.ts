@@ -3,7 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as xhsapi$0 from "../../xhsapi/models.js";
+import * as content$0 from "../../content/models.js";
 
 export interface ActiveSnapshot {
     "metrics"?: Metrics | null;
@@ -54,8 +54,8 @@ export interface Candidate {
     "expected_bytes": number | null;
     "live_photo": boolean;
     "scenes": string[] | null;
-    "video"?: xhsapi$0.VideoStream | null;
-    "image"?: xhsapi$0.ImageVariant | null;
+    "video"?: content$0.VideoStream | null;
+    "image"?: content$0.ImageVariant | null;
 }
 
 export interface CandidateCatalog {

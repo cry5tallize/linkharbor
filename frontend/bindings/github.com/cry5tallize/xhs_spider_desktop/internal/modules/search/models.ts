@@ -6,7 +6,7 @@
 import * as cachex$0 from "../../cachex/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as xhsapi$0 from "../../xhsapi/models.js";
+import * as content$0 from "../../content/models.js";
 
 export interface CacheMetrics {
     "algorithm": string;
@@ -38,7 +38,7 @@ export interface Input {
 export interface Page {
     "session_id": string;
     "page": number;
-    "items": xhsapi$0.SearchCard[] | null;
+    "items": content$0.SearchCard[] | null;
     "has_more": boolean;
     "limit_reason": string;
     "warnings": string[] | null;

@@ -8,6 +8,8 @@ GetNote 只获取原始 feed 详情，包括服务端返回的视频流信息。
 
 笔记类型整理使用 `response.DecodeNotes()`；本地 `data.items` 项数组使用 `ParseNoteItems(raw)`。返回 `[]Note` 和带字段路径的解析错误；部分字段异常时仍返回已解析结果。类型整理不会请求网络。
 
+规范化作品、媒体、访问引用和列表摘要定义在独立的 `internal/content` 包。这里的 `Note`、`VideoStream`、`NoteRef` 等公开名称保留为类型别名，原客户端调用及 Pretty JSON 格式兼容；应用业务和 KS Adapter 直接引用 `content`。协议字段解码、XHS 候选规范化与排序仍在本包完成。
+
 作者笔记分页使用同一解码实现：`response.DecodeUserNotes()` 跳过坏条目并返回 warnings，适合用户空间展示；`DecodeUserNotesStrict()` 遇到坏条目返回错误，适合批量解析，避免静默遗漏。两者共享隐私、分页字段、16 MiB 响应及单页 200 条限制。结果保留每条笔记的访问参数与可选 `PublishedAtMS`；缺失时间保持 nil，异常的列表总数只产生提示，不影响有效条目。
 
 - `note.Video.Streams`：全部编码/清晰度的动态列表，最佳可用质量候选在前。`StreamsForCodec("EF7")` 或 `StreamsForCodec("h265")` 可筛选，未知编码仍保留。

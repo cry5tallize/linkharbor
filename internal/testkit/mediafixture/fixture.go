@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // Fixture owns a loopback-only media server for the offline CLI and checks.
@@ -49,7 +49,7 @@ func NewFixture() *Fixture {
 }
 func (f *Fixture) Close() { f.Server.Close() }
 func (f *Fixture) Localize(p notes.Payload) notes.Payload {
-	streams := func(values []xhsapi.VideoStream, label string) {
+	streams := func(values []content.VideoStream, label string) {
 		for i := range values {
 			v := &values[i]
 			address := f.Server.URL + "/video/" + label + "/" + strconv.Itoa(i)

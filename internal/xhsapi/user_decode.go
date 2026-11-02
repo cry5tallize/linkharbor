@@ -6,21 +6,12 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 )
 
-type UserProfile struct {
-	ID          string `json:"id"`
-	Nickname    string `json:"nickname"`
-	AvatarURL   string `json:"avatar_url"`
-	Description string `json:"description"`
-}
-type UserNotesPage struct {
-	Items    []SearchEntry
-	Cursor   string
-	HasMore  bool
-	Total    *int64
-	Warnings []string
-}
+type UserProfile = content.UserProfile
+type UserNotesPage = content.UserNotesPage
 
 func (r *Response) DecodeUserProfile(id string) (UserProfile, error) {
 	var data struct {

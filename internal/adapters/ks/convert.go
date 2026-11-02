@@ -2,7 +2,7 @@
 //
 // Kuaishou is a second platform behind the same note, snapshot and download
 // pipeline. The adapter is a translation layer: it produces the canonical
-// xhsapi.Note that storage, the download planner and the UI already understand,
+// content.Note that storage, the download planner and the UI already understand,
 // so nothing downstream needs a platform switch.
 //
 // Scope is works and authors. Live streaming has no counterpart in the current
@@ -16,8 +16,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // ErrNoMedia reports a parsed work that carries nothing downloadable.
@@ -36,23 +36,23 @@ var imageContainers = map[string]bool{"jpg": true, "jpeg": true, "png": true, "w
 // scenes, no LivePhoto and no codec group, so those stay zero instead of being
 // invented. Everything the planner needs — media URLs, dimensions, bitrates,
 // codecs and quality labels — is carried over unchanged.
-func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
+func Note(work *kuaishou.Work) (content.Note, []string, error) {
 	if work == nil {
-		return xhsapi.Note{}, nil, errors.New("ks: 作品数据为空")
+		return content.Note{}, nil, errors.New("ks: 作品数据为空")
 	}
 	id := strings.TrimSpace(work.ID)
 	if id == "" {
-		return xhsapi.Note{}, nil, errors.New("ks: 作品缺少 ID")
+		return content.Note{}, nil, errors.New("ks: 作品缺少 ID")
 	}
 	warnings := []string{}
-	note := xhsapi.Note{
+	note := content.Note{
 		ID: id,
 		// Kuaishou's caption is its only text field, and an image set has none
 		// at all. It becomes the title because that is what naming templates
 		// and the text item read; Description stays empty rather than repeating
 		// the same blob twice.
 		Title: strings.TrimSpace(work.Caption),
-		User: xhsapi.NoteUser{
+		User: content.NoteUser{
 			ID:        strings.TrimSpace(work.Author.ID),
 			Nickname:  work.Author.Name,
 			AvatarURL: work.Author.Avatar,
@@ -77,7 +77,7 @@ func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
 		if strings.TrimSpace(tag.Name) == "" {
 			continue
 		}
-		note.Tags = append(note.Tags, xhsapi.NoteTag{Name: tag.Name, Type: tag.Type})
+		note.Tags = append(note.Tags, content.NoteTag{Name: tag.Name, Type: tag.Type})
 	}
 
 	// Kuaishou reports kind as "video" or "images"; derive it from the payload
@@ -97,7 +97,7 @@ func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
 	case "images":
 		note.Type = "normal"
 	default:
-		return xhsapi.Note{}, nil, ErrNoMedia
+		return content.Note{}, nil, ErrNoMedia
 	}
 
 	// Indexes must stay contiguous: the planner addresses images by Index+1 and
@@ -109,16 +109,16 @@ func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
 			continue
 		}
 		index := len(note.Images)
-		variant := xhsapi.ImageVariant{Index: 0, Source: "kuaishou", URL: image.URL, Format: urlFormat(image.URL, imageContainers)}
+		variant := content.ImageVariant{Index: 0, Source: "kuaishou", URL: image.URL, Format: urlFormat(image.URL, imageContainers)}
 		if image.Width > 0 && image.Height > 0 {
 			width, height := int64(image.Width), int64(image.Height)
 			variant.Width, variant.Height = &width, &height
 		}
-		note.Images = append(note.Images, xhsapi.NoteImageInfo{
+		note.Images = append(note.Images, content.NoteImageInfo{
 			Index:    index,
 			Width:    variant.Width,
 			Height:   variant.Height,
-			Variants: []xhsapi.ImageVariant{variant},
+			Variants: []content.ImageVariant{variant},
 		})
 	}
 
@@ -129,11 +129,11 @@ func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
 	switch note.Type {
 	case "video":
 		if note.Video == nil || len(note.Video.Streams) == 0 {
-			return xhsapi.Note{}, warnings, ErrNoMedia
+			return content.Note{}, warnings, ErrNoMedia
 		}
 	case "normal":
 		if len(note.Images) == 0 {
-			return xhsapi.Note{}, warnings, ErrNoMedia
+			return content.Note{}, warnings, ErrNoMedia
 		}
 	}
 	// Image sets served by the live endpoint carry no caption, and www refuses
@@ -152,9 +152,9 @@ func Note(work *kuaishou.Work) (xhsapi.Note, []string, error) {
 // Renditions are ordered best first. The download planner's "best" video mode
 // takes the first matching candidate, so this order is what makes the choice
 // mean anything; Kuaishou's own list order follows its manifest, not quality.
-func videoInfo(work *kuaishou.Work) *xhsapi.NoteVideoInfo {
+func videoInfo(work *kuaishou.Work) *content.NoteVideoInfo {
 	type rendition struct {
-		stream  xhsapi.VideoStream
+		stream  content.VideoStream
 		tier    int
 		bitrate int64
 	}
@@ -165,9 +165,9 @@ func videoInfo(work *kuaishou.Work) *xhsapi.NoteVideoInfo {
 			continue
 		}
 		seen[variant.URL] = true
-		stream := xhsapi.VideoStream{
+		stream := content.VideoStream{
 			Codec: normalizeCodec(variant.Codec),
-			StreamMetadata: xhsapi.StreamMetadata{
+			StreamMetadata: content.StreamMetadata{
 				Format:      urlFormat(variant.URL, videoContainers),
 				QualityType: variant.QualityType,
 			},
@@ -188,7 +188,7 @@ func videoInfo(work *kuaishou.Work) *xhsapi.NoteVideoInfo {
 	}
 	playable := strings.TrimSpace(work.VideoURL)
 	if playable != "" && !seen[playable] {
-		renditions = append(renditions, rendition{stream: xhsapi.VideoStream{StreamMetadata: xhsapi.StreamMetadata{Format: urlFormat(playable, videoContainers)}, URL: playable}})
+		renditions = append(renditions, rendition{stream: content.VideoStream{StreamMetadata: content.StreamMetadata{Format: urlFormat(playable, videoContainers)}, URL: playable}})
 	}
 	if len(renditions) == 0 {
 		return nil
@@ -199,7 +199,7 @@ func videoInfo(work *kuaishou.Work) *xhsapi.NoteVideoInfo {
 		}
 		return renditions[i].bitrate > renditions[j].bitrate
 	})
-	video := &xhsapi.NoteVideoInfo{VideoID: work.ID, Streams: make([]xhsapi.VideoStream, 0, len(renditions))}
+	video := &content.NoteVideoInfo{VideoID: work.ID, Streams: make([]content.VideoStream, 0, len(renditions))}
 	for _, item := range renditions {
 		video.Streams = append(video.Streams, item.stream)
 	}

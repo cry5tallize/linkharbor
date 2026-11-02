@@ -20,9 +20,10 @@ import (
 	"time"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 	"github.com/gen2brain/webp"
 	"golang.org/x/image/draw"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 )
 
 type State int8
@@ -140,7 +141,7 @@ func candidateURLs(d notes.Detail) []string {
 		}
 		return 2
 	}
-	slices.SortStableFunc(variants, func(a, b xhsapi.ImageVariant) int { return rank(a.Scene, a.Source) - rank(b.Scene, b.Source) })
+	slices.SortStableFunc(variants, func(a, b content.ImageVariant) int { return rank(a.Scene, a.Source) - rank(b.Scene, b.Source) })
 	out := []string{}
 	seen := map[string]bool{}
 	for _, v := range variants {

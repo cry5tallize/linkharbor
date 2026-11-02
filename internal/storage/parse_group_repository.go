@@ -10,7 +10,6 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 )
 
 func parseFailure(f *notes.Failure) any {
@@ -186,10 +185,7 @@ func (s *Store) SaveParseUser(ctx context.Context, j parsing.Job, source parsing
 		return err
 	}
 	at := time.Now().UnixMilli()
-	// The batch path only accepts 小红书 links today, so the discovered author
-	// belongs to that platform; the column exists so this line becomes
-	// source.Platform when the Kuaishou batch path lands.
-	if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), u.ID, u.Nickname, u.AvatarURL, string(u.Raw), at, at, at, site.XHS); err != nil {
+	if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), u.ID, u.Nickname, u.AvatarURL, string(u.Raw), at, at, at, source.Platform); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, query("parse_groups/source_user"), u.ID, u.Nickname, source.ID); err != nil {

@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // UserFetcher pages through one author's works.
@@ -48,7 +48,7 @@ func (f UserFetcher) FetchUser(ctx context.Context, account string, platform sit
 	return user, nil
 }
 
-func (f UserFetcher) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (f UserFetcher) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref content.UserRef, cursor string) (parsing.UserPage, error) {
 	if platform != site.Kuaishou {
 		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "这个账号不属于快手"}
 	}
@@ -72,7 +72,7 @@ func (f UserFetcher) FetchUserPage(ctx context.Context, account string, platform
 		// The listing is addressed by the author's eid, so every work it returns
 		// belongs to that author. Recording it keeps the works fetchable later:
 		// an image set cannot be fetched without it.
-		note := parsing.UserNote{Ref: xhsapi.NoteRef{ID: work.ID, EID: ref.ID}, Title: work.Caption, RawKind: work.Kind}
+		note := parsing.UserNote{Ref: content.NoteRef{ID: work.ID, EID: ref.ID}, Title: work.Caption, RawKind: work.Kind}
 		if work.CreatedAtMS > 0 {
 			created := work.CreatedAtMS
 			note.PublishedAtMS = &created

@@ -14,6 +14,7 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
 	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
@@ -43,49 +44,49 @@ var ErrUnsupported = errors.New("不支持的链接")
 //
 // It performs no network access. A short link carries no identifier, so it is
 // reported here and expanded by ExpandURL before the worker resolves it again.
-func (r Router) Resolve(input string) (site.Platform, xhsapi.NoteRef, error) {
+func (r Router) Resolve(input string) (site.Platform, content.NoteRef, error) {
 	input = strings.TrimSpace(input)
 	switch platform := site.Detect(input); platform {
 	case site.Kuaishou:
 		ref, err := kuaishou.ParseWorkInput(input)
 		if err != nil || !ref.Resolved() {
-			return site.Kuaishou, xhsapi.NoteRef{}, errors.New("快手分享短链需要先展开")
+			return site.Kuaishou, content.NoteRef{}, errors.New("快手分享短链需要先展开")
 		}
-		return site.Kuaishou, xhsapi.NoteRef{ID: ref.ID, EID: ref.EID}, nil
+		return site.Kuaishou, content.NoteRef{ID: ref.ID, EID: ref.EID}, nil
 	case site.XHS:
 		ref, err := xhsapi.ParseNoteURL(input)
 		if err != nil {
-			return site.XHS, xhsapi.NoteRef{}, err
+			return site.XHS, content.NoteRef{}, err
 		}
 		return site.XHS, ref, nil
 	default:
-		return site.Unknown, xhsapi.NoteRef{}, ErrUnsupported
+		return site.Unknown, content.NoteRef{}, ErrUnsupported
 	}
 }
 
 // ResolveNote is Resolve under the name the batch module uses.
-func (r Router) ResolveNote(input string) (site.Platform, xhsapi.NoteRef, error) {
+func (r Router) ResolveNote(input string) (site.Platform, content.NoteRef, error) {
 	return r.Resolve(input)
 }
 
 // ResolveUser reports the platform and user reference for an author page.
-func (r Router) ResolveUser(input string) (site.Platform, xhsapi.UserRef, error) {
+func (r Router) ResolveUser(input string) (site.Platform, content.UserRef, error) {
 	input = strings.TrimSpace(input)
 	switch site.Detect(input) {
 	case site.Kuaishou:
 		id, ok := kuaishouAuthorID(input)
 		if !ok {
-			return site.Kuaishou, xhsapi.UserRef{}, errors.New("快手作者链接请用主页链接或作者 ID")
+			return site.Kuaishou, content.UserRef{}, errors.New("快手作者链接请用主页链接或作者 ID")
 		}
-		return site.Kuaishou, xhsapi.UserRef{ID: id}, nil
+		return site.Kuaishou, content.UserRef{ID: id}, nil
 	case site.XHS:
 		ref, err := xhsapi.ParseUserURL(input)
 		if err != nil {
-			return site.XHS, xhsapi.UserRef{}, err
+			return site.XHS, content.UserRef{}, err
 		}
 		return site.XHS, ref, nil
 	default:
-		return site.Unknown, xhsapi.UserRef{}, ErrUnsupported
+		return site.Unknown, content.UserRef{}, ErrUnsupported
 	}
 }
 
@@ -156,7 +157,7 @@ func (r Router) ExpandURL(ctx context.Context, platform site.Platform, input str
 //
 // The platform comes from the job, not from the reference, so a job cannot drift
 // to the other platform between creation and execution.
-func (r Router) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (r Router) FetchNote(ctx context.Context, account string, platform site.Platform, ref content.NoteRef) (notes.Payload, error) {
 	switch platform {
 	case site.XHS:
 		return r.XHS.FetchNote(ctx, account, platform, ref)
@@ -183,7 +184,7 @@ func (r Router) FetchUser(ctx context.Context, account string, platform site.Pla
 }
 
 // FetchUserPage reads one page of an author's works.
-func (r Router) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref xhsapi.UserRef, cursor string) (parsing.UserPage, error) {
+func (r Router) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref content.UserRef, cursor string) (parsing.UserPage, error) {
 	switch platform {
 	case site.XHS:
 		if r.XHSAuthor == nil {

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 func (s *Service) sourceInput(source Source) (SourceInput, error) {
@@ -151,11 +151,11 @@ func (s *Service) noteSource(ctx context.Context, j Job, source Source) error {
 	return s.repository.SaveParsePage(ctx, j, source, []DiscoveredItem{i})
 }
 
-func (s *Service) resolveNoteInput(ctx context.Context, source Source, input SourceInput) (xhsapi.NoteRef, error) {
+func (s *Service) resolveNoteInput(ctx context.Context, source Source, input SourceInput) (content.NoteRef, error) {
 	if input.Ref != nil {
 		v, err := resolvedSource(source.Platform, *input.Ref)
 		if err != nil {
-			return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: err.Error()}
+			return content.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: err.Error()}
 		}
 		return *v.Input.Ref, nil
 	}
@@ -165,14 +165,14 @@ func (s *Service) resolveNoteInput(ctx context.Context, source Source, input Sou
 	// before it is resolved; a link that already names a work comes back as is.
 	target, err := s.fetcher.ExpandURL(request, source.Platform, input.URL)
 	if err != nil {
-		return xhsapi.NoteRef{}, err
+		return content.NoteRef{}, err
 	}
 	platform, ref, err := s.resolver.ResolveNote(target)
 	if err != nil {
-		return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接中没有有效作品 ID"}
+		return content.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接中没有有效作品 ID"}
 	}
 	if platform != source.Platform {
-		return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
+		return content.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
 	}
 	if platform == site.XHS {
 		ref.ID = strings.ToLower(ref.ID)
@@ -348,7 +348,7 @@ func (s *Service) detail(ctx context.Context, j Job, i Item) error {
 	if err != nil {
 		return &notes.Failure{Kind: notes.ErrorAccount, Message: "笔记访问参数无法解密"}
 	}
-	var ref xhsapi.NoteRef
+	var ref content.NoteRef
 	err = json.Unmarshal(plain, &ref)
 	clear(plain)
 	if err != nil {

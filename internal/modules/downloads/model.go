@@ -4,7 +4,8 @@ package downloads
 import (
 	"context"
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 )
 
 type State int8
@@ -277,15 +278,15 @@ type Representation struct {
 	MediaID    string   `json:"media_id,omitempty"`
 }
 type Candidate struct {
-	ID             string               `json:"id"`
-	Kind           MediaKind            `json:"kind"`
-	Representation Representation       `json:"representation"`
-	URLs           []string             `json:"urls"`
-	ExpectedBytes  *int64               `json:"expected_bytes"`
-	LivePhoto      bool                 `json:"live_photo"`
-	Scenes         []string             `json:"scenes"`
-	Video          *xhsapi.VideoStream  `json:"video,omitempty"`
-	Image          *xhsapi.ImageVariant `json:"image,omitempty"`
+	ID             string                `json:"id"`
+	Kind           MediaKind             `json:"kind"`
+	Representation Representation        `json:"representation"`
+	URLs           []string              `json:"urls"`
+	ExpectedBytes  *int64                `json:"expected_bytes"`
+	LivePhoto      bool                  `json:"live_photo"`
+	Scenes         []string              `json:"scenes"`
+	Video          *content.VideoStream  `json:"video,omitempty"`
+	Image          *content.ImageVariant `json:"image,omitempty"`
 }
 type CandidateCatalog struct {
 	NoteType    string      `json:"note_type"`

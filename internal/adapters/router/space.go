@@ -5,10 +5,10 @@ import (
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
 	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 // Space dispatches the user space ports by platform.
@@ -20,24 +20,24 @@ type Space struct {
 	KS  ks.SpaceFetcher
 }
 
-func (s Space) Profile(ctx context.Context, platform site.Platform, account string, version int64, id string) (xhsapi.UserProfile, error) {
+func (s Space) Profile(ctx context.Context, platform site.Platform, account string, version int64, id string) (content.UserProfile, error) {
 	switch platform {
 	case site.XHS:
 		return s.XHS.Profile(ctx, platform, account, version, id)
 	case site.Kuaishou:
 		return s.KS.Profile(ctx, platform, account, version, id)
 	default:
-		return xhsapi.UserProfile{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
+		return content.UserProfile{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
 	}
 }
 
-func (s Space) Fetch(ctx context.Context, platform site.Platform, account string, version int64, ref xhsapi.UserRef, kind userspace.Kind, cursor string) (xhsapi.UserNotesPage, error) {
+func (s Space) Fetch(ctx context.Context, platform site.Platform, account string, version int64, ref content.UserRef, kind userspace.Kind, cursor string) (content.UserNotesPage, error) {
 	switch platform {
 	case site.XHS:
 		return s.XHS.Fetch(ctx, platform, account, version, ref, kind, cursor)
 	case site.Kuaishou:
 		return s.KS.Fetch(ctx, platform, account, version, ref, kind, cursor)
 	default:
-		return xhsapi.UserNotesPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
+		return content.UserNotesPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "这个平台暂不支持用户空间"}
 	}
 }

@@ -15,6 +15,7 @@ desktop/
 │   ├── xhsapitest/               # 保留响应采集和离线 Pretty 工具
 │   └── desktopcheck/             # 后续：无 GUI 的存储/解析/下载故障验证工具
 ├── internal/
+│   ├── content/                 # 共享作品/媒体/引用/列表摘要，仅依赖标准库
 │   ├── app/
 │   │   ├── run.go                # Wails 装配与窗口
 │   │   ├── runtime.go            # Start/Close、资源容器、启动回滚
@@ -89,9 +90,13 @@ flowchart TD
   AD --> MOD
   AD --> API[xhsapi]
   API --> CORE[xhs]
+  MOD --> CONTENT[content 共享作品/媒体/引用]
+  API --> CONTENT
+  AD --> CONTENT
 ```
 
 - 业务模块声明所需窄接口，由存储/网络/文件适配实现；不引用 `application`、`database/sql` 或生成 bindings。
+- `internal/content` 是仅依赖标准库的共享模型叶子包，拥有作品、媒体候选、访问引用和列表摘要；平台客户端与业务都可引用它。`xhsapi` 保留原公开类型名的兼容别名，继续负责 XHS 协议解码、规范化与排序；KS Adapter 直接产出 `content` 模型。模型迁移保留原 JSON 字段与顺序，避免改变已存快照、加密引用、候选 ID 和下载计划；前端绑定由生成器随实际类型归属更新。
 - `downloads` 可读取 `notes` 的快照模型，`history` 可读取下载结果模型，反向依赖禁止。账号访问通过 `accounts` 的 lease 契约，不把 Cookie 复制进任务。
 - `history` 向下载器提供 `DuplicateChecker` 窄接口；接口和判断结果定义在消费方 `downloads/ports.go`，通过 app 注入实现，避免 downloads ↔ history 环。
 - 下载模型为 `DownloadTask（单笔记）→ DownloadItem（有序下载项）`。批量来源是可选 DownloadBatch 分组；它不占并发槽、不拥有独立执行队列。下载项可以映射实际文件，但没有独立对外的下载任务身份。

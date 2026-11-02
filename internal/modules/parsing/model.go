@@ -1,15 +1,15 @@
 // Package parsing owns durable batch/user collection jobs. Full note decoding
-// remains in notes/xhsapi; this module coordinates sources and result items.
+// lives in platform clients; this module coordinates sources and result items.
 package parsing
 
 import (
 	"context"
 	"errors"
 
+	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
 
 type Mode int8
@@ -206,7 +206,7 @@ type User struct {
 	CredentialVersion int64
 }
 type UserNote struct {
-	Ref           xhsapi.NoteRef
+	Ref           content.NoteRef
 	Title         string
 	RawKind       string
 	PublishedAtMS *int64
@@ -227,7 +227,7 @@ type SourceInput struct {
 	URL string `json:"url"`
 	// Ref is present for already resolved inputs. URL-only records remain
 	// readable so jobs created before direct references can still resume.
-	Ref *xhsapi.NoteRef `json:"ref,omitempty"`
+	Ref *content.NoteRef `json:"ref,omitempty"`
 }
 type Secrets interface {
 	Provider() accounts.SecretProvider
@@ -245,8 +245,8 @@ type AccountSource interface {
 // It performs no network access: a short link carries no identifier yet, so the
 // worker expands it with Fetcher.ExpandURL before calling this.
 type Resolver interface {
-	ResolveNote(string) (site.Platform, xhsapi.NoteRef, error)
-	ResolveUser(string) (site.Platform, xhsapi.UserRef, error)
+	ResolveNote(string) (site.Platform, content.NoteRef, error)
+	ResolveUser(string) (site.Platform, content.UserRef, error)
 }
 
 type Fetcher interface {
@@ -254,6 +254,6 @@ type Fetcher interface {
 	// name a work come back unchanged, so it is safe to call for every source.
 	ExpandURL(context.Context, site.Platform, string) (string, error)
 	FetchUser(context.Context, string, site.Platform, string) (User, error)
-	FetchUserPage(context.Context, string, site.Platform, xhsapi.UserRef, string) (UserPage, error)
-	FetchNote(context.Context, string, site.Platform, xhsapi.NoteRef) (notes.Payload, error)
+	FetchUserPage(context.Context, string, site.Platform, content.UserRef, string) (UserPage, error)
+	FetchNote(context.Context, string, site.Platform, content.NoteRef) (notes.Payload, error)
 }
