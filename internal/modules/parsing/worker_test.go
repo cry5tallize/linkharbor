@@ -151,7 +151,7 @@ func TestNoteSourceAcceptsAKuaishouWorkLink(t *testing.T) {
 	}
 	// The item stores the reference it will be fetched with, so the author eid the
 	// link named has to be in there: an image set cannot be fetched without it,
-	// and the reparse path rebuilds its link from exactly this blob.
+	// and the reparse path reuses exactly this blob.
 	var ref xhsapi.NoteRef
 	if err := json.Unmarshal(repo.saved[0].RefBlob, &ref); err != nil {
 		t.Fatalf("the item reference must be readable: %v", err)
@@ -164,24 +164,45 @@ func TestNoteSourceAcceptsAKuaishouWorkLink(t *testing.T) {
 	}
 }
 
-// TestNoteLinkKeepsTheAuthorEID covers the reparse path: it rebuilds a link from a
-// stored reference, and dropping the eid there would leave every image set
-// unreparseable.
-func TestNoteLinkKeepsTheAuthorEID(t *testing.T) {
-	for name, testCase := range map[string]struct {
-		ref     xhsapi.NoteRef
-		wantEID string
+func TestResolvedNoteSourceBypassesLinkResolution(t *testing.T) {
+	for _, tc := range []struct {
+		platform site.Platform
+		ref      xhsapi.NoteRef
 	}{
-		"带作者":  {xhsapi.NoteRef{ID: "3x5sis96ki85stk", EID: "3xgqbnzwbmekmqm"}, "3xgqbnzwbmekmqm"},
-		"没有作者": {xhsapi.NoteRef{ID: "3x5sis96ki85stk"}, ""},
+		{site.Kuaishou, xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xgqbnzwbmekmqm"}},
+		{site.XHS, xhsapi.NoteRef{ID: "5F44C5840000000001008BAA", Token: "a+b&c=中文", Source: "pc_search"}},
 	} {
-		link := noteLink(site.Kuaishou, testCase.ref.ID, testCase.ref)
-		parsed, err := kuaishou.ParseWorkInput(link)
-		if err != nil || !parsed.Resolved() {
-			t.Fatalf("%s: the rebuilt link must still name the work: %q", name, link)
-		}
-		if parsed.ID != testCase.ref.ID || parsed.EID != testCase.wantEID {
-			t.Fatalf("%s: got %+v from %q", name, parsed, link)
-		}
+		t.Run(tc.platform.String(), func(t *testing.T) {
+			repo := &recordingRepo{}
+			fetcher := &recordingFetcher{}
+			s := &Service{repository: repo, accounts: plainAccounts{platform: tc.platform}, secrets: plainSecrets{}, fetcher: fetcher}
+			body, err := json.Marshal(SourceInput{Ref: &tc.ref})
+			if err != nil {
+				t.Fatal(err)
+			}
+			source := Source{ID: "source", Platform: tc.platform, AccountID: "account", CredentialVersion: 1, Provider: accounts.SecretDPAPI, InputBlob: body}
+			if err := s.noteSource(context.Background(), Job{ID: "job", Mode: ModeNotes, Config: Defaults()}, source); err != nil {
+				t.Fatal(err)
+			}
+			if fetcher.expanded != 0 || len(repo.saved) != 1 {
+				t.Fatal("resolved reference went through link expansion")
+			}
+			var got xhsapi.NoteRef
+			if err := json.Unmarshal(repo.saved[0].RefBlob, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := tc.ref
+			if tc.platform == site.XHS {
+				want.ID = strings.ToLower(want.ID)
+			} else {
+				want.Source = "pc_user"
+				if repo.saved[0].Priority != 1 {
+					t.Fatal("author-bearing reference must take priority over a bare work ID")
+				}
+			}
+			if got != want {
+				t.Fatalf("resolved reference changed: got %+v, want %+v", got, want)
+			}
+		})
 	}
 }

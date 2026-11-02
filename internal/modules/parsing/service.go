@@ -3,12 +3,9 @@ package parsing
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -51,54 +48,30 @@ func NewService(parent context.Context, r Repository, a AccountSource, secrets S
 	return s, nil
 }
 func (s *Service) Start(ctx context.Context, input Start) (Job, error) {
-	return s.start(ctx, input, 0)
+	return s.start(ctx, input, nil, 0)
 }
 
 // StartRefs creates a job from works the caller already resolved, such as a
 // selection made in the user space.
 //
-// The references are rebuilt into share links so one code path parses them; the
-// platform decides what a link looks like, because the two sites name a work
-// differently. A Kuaishou link keeps the author eid it was resolved with: the
-// live endpoint refuses an image set without it.
+// References are encrypted directly as source inputs; they do not pass through
+// share-link formatting, expansion or resolution again.
 func (s *Service) StartRefs(ctx context.Context, platform site.Platform, account string, version int64, requestID string, refs []xhsapi.NoteRef) (Job, error) {
 	if len(refs) < 1 || len(refs) > 200 {
 		return Job{}, errors.New("每次最多解析200条笔记")
 	}
-	links := make([]string, 0, len(refs))
+	inputs := make([]sourceSpec, 0, len(refs))
 	for _, ref := range refs {
-		switch platform {
-		case site.Kuaishou:
-			if !kuaishouID(ref.ID) {
-				return Job{}, errors.New("快手作品 ID 无效")
-			}
-			links = append(links, site.KuaishouWorkURL(ref.ID, ref.EID))
-		case site.XHS:
-			if !objectID.MatchString(ref.ID) || len(ref.Token) > 4096 || len(ref.Source) > 128 {
-				return Job{}, errors.New("搜索笔记访问参数无效")
-			}
-			query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
-			links = append(links, "https://www.xiaohongshu.com/explore/"+ref.ID+"?"+query.Encode())
-		default:
-			return Job{}, errors.New("不支持的平台")
+		v, err := resolvedSource(platform, ref)
+		if err != nil {
+			return Job{}, err
 		}
+		inputs = append(inputs, v)
 	}
-	return s.start(ctx, Start{RequestID: requestID, AccountID: account, Mode: ModeNotes, Text: strings.Join(links, "\n"), Config: Defaults()}, version)
+	return s.start(ctx, Start{RequestID: requestID, AccountID: account, Mode: ModeNotes, Config: Defaults()}, inputs, version)
 }
 
-// kuaishouID mirrors the identifier shape the Kuaishou client accepts.
-func kuaishouID(value string) bool {
-	if len(value) < 6 || len(value) > 128 {
-		return false
-	}
-	for _, r := range value {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '_' || r == '-') {
-			return false
-		}
-	}
-	return true
-}
-func (s *Service) start(ctx context.Context, input Start, expectedVersion int64) (Job, error) {
+func (s *Service) start(ctx context.Context, input Start, inputs []sourceSpec, expectedVersion int64) (Job, error) {
 	input.RequestID = strings.TrimSpace(input.RequestID)
 	if input.RequestID == "" || len(input.RequestID) > 128 {
 		return Job{}, errors.New("请求 ID 无效")
@@ -109,13 +82,17 @@ func (s *Service) start(ctx context.Context, input Start, expectedVersion int64)
 	if err := input.Config.Validate(); err != nil {
 		return Job{}, err
 	}
-	inputs, err := ExtractInputs(input.Text)
-	if err != nil {
-		return Job{}, err
+	if inputs == nil {
+		texts, err := ExtractInputs(input.Text)
+		if err != nil {
+			return Job{}, err
+		}
+		inputs = make([]sourceSpec, 0, len(texts))
+		for _, text := range texts {
+			inputs = append(inputs, sourceSpec{Platform: site.Detect(text), Input: SourceInput{URL: text}})
+		}
 	}
-	encoded, _ := json.Marshal(input)
-	sum := sha256.Sum256(encoded)
-	fingerprint := hex.EncodeToString(sum[:])
+	fingerprint := startFingerprint(input, inputs)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.ctx.Err() != nil {
@@ -124,7 +101,13 @@ func (s *Service) start(ctx context.Context, input Start, expectedVersion int64)
 	old, oldHash, err := s.repository.FindParseGroupRequest(ctx, input.RequestID)
 	if err == nil {
 		if oldHash != fingerprint {
-			return Job{}, ErrConflict
+			matches, err := s.matchesLegacyRefs(ctx, input, inputs, old, oldHash)
+			if err != nil {
+				return Job{}, err
+			}
+			if !matches {
+				return Job{}, ErrConflict
+			}
 		}
 		return old, nil
 	}
@@ -166,8 +149,8 @@ func (s *Service) start(ctx context.Context, input Start, expectedVersion int64)
 	// Accounts are pooled per platform: a 小红书 credential can never serve a
 	// Kuaishou source, so the assignment has to happen inside each platform.
 	counts := map[site.Platform]int{}
-	for index, text := range inputs {
-		platform := site.Detect(text)
+	for index, spec := range inputs {
+		platform := spec.Platform
 		var a accounts.Account
 		candidates := platformPool(pool, platform)
 		hasAccount := len(candidates) > 0
@@ -181,16 +164,19 @@ func (s *Service) start(ctx context.Context, input Start, expectedVersion int64)
 		}
 		v := Source{ID: rand.Text(), JobID: j.ID, Platform: platform, Index: index + 1, AccountID: a.ID, CredentialVersion: a.CredentialVersion, State: SourcePending, HasMore: true, Provider: s.secrets.Provider()}
 		switch {
-		case len(text) > 8192 || !platform.Valid():
+		case len(spec.Input.URL) > 8192 || !platform.Valid():
 			v.State = SourceFailed
 			v.Failure = &notes.Failure{Kind: notes.ErrorResponse, Message: "输入不是有效的小红书或快手链接 / ID"}
-			text = ""
+			spec.Input = SourceInput{}
 		case !hasAccount:
 			v.State = SourceFailed
 			v.Failure = &notes.Failure{Kind: notes.ErrorAccount, Message: "没有这个平台可用的解析账号，请先在账号管理里添加"}
-			text = ""
+			spec.Input = SourceInput{}
 		}
-		body, _ := json.Marshal(SourceInput{URL: text})
+		if spec.Input.Ref != nil {
+			v.TargetID = spec.Input.Ref.ID
+		}
+		body, _ := json.Marshal(spec.Input)
 		v.InputBlob, err = s.secrets.Protect(body, "parse-source/"+v.ID)
 		if err != nil {
 			return Job{}, errors.New("无法保护解析输入，未创建作业")

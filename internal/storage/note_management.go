@@ -80,7 +80,7 @@ func (s *Store) RemoveNotes(ctx context.Context, ids []string) error {
 }
 func (s *Store) ReparseRef(ctx context.Context, id string) (parsing.Item, error) {
 	var i parsing.Item
-	err := s.reader.QueryRowContext(ctx, query("notes/reparse_ref"), id).Scan(&i.JobID, &i.NoteID, &i.AccountID, &i.CredentialVersion, &i.RefBlob, &i.Provider)
+	err := s.reader.QueryRowContext(ctx, query("notes/reparse_ref"), id).Scan(&i.JobID, &i.NoteID, &i.AccountID, &i.CredentialVersion, &i.RefBlob, &i.Provider, &i.Platform)
 	if errors.Is(err, sql.ErrNoRows) {
 		return i, parsing.ErrNotFound
 	}

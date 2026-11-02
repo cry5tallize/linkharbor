@@ -50,7 +50,7 @@ func (s *Service) discover(j Job, source Source, n UserNote) (DiscoveredItem, er
 	}
 	i := Item{ID: rand.Text(), JobID: j.ID, Platform: source.Platform, NoteID: n.Ref.ID, Title: n.Title, RawKind: n.RawKind, PublishedAtMS: n.PublishedAtMS, AccountID: source.AccountID, CredentialVersion: source.CredentialVersion, RefBlob: blob, Provider: s.secrets.Provider()}
 	priority := 0
-	if n.Ref.Token != "" {
+	if n.Ref.Token != "" || source.Platform == site.Kuaishou && n.Ref.EID != "" {
 		priority = 1
 	}
 	return DiscoveredItem{Item: i, SourceID: source.ID, RefBlob: blob, Priority: priority}, nil
@@ -137,23 +137,9 @@ func (s *Service) noteSource(ctx context.Context, j Job, source Source) error {
 	if err != nil {
 		return err
 	}
-	request, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	// Both platforms may receive a share link, so every note source is expanded
-	// before it is resolved; a link that already names a work comes back as is.
-	target, err := s.fetcher.ExpandURL(request, source.Platform, input.URL)
+	ref, err := s.resolveNoteInput(ctx, source, input)
 	if err != nil {
 		return err
-	}
-	platform, ref, err := s.resolver.ResolveNote(target)
-	if err != nil {
-		return &notes.Failure{Kind: notes.ErrorResponse, Message: "链接中没有有效作品 ID"}
-	}
-	if platform != source.Platform {
-		return &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
-	}
-	if platform == site.XHS {
-		ref.ID = strings.ToLower(ref.ID)
 	}
 	source.TargetID = ref.ID
 	source.State = SourceComplete
@@ -163,6 +149,35 @@ func (s *Service) noteSource(ctx context.Context, j Job, source Source) error {
 		return err
 	}
 	return s.repository.SaveParsePage(ctx, j, source, []DiscoveredItem{i})
+}
+
+func (s *Service) resolveNoteInput(ctx context.Context, source Source, input SourceInput) (xhsapi.NoteRef, error) {
+	if input.Ref != nil {
+		v, err := resolvedSource(source.Platform, *input.Ref)
+		if err != nil {
+			return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: err.Error()}
+		}
+		return *v.Input.Ref, nil
+	}
+	request, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	// Both platforms may receive a share link, so every note source is expanded
+	// before it is resolved; a link that already names a work comes back as is.
+	target, err := s.fetcher.ExpandURL(request, source.Platform, input.URL)
+	if err != nil {
+		return xhsapi.NoteRef{}, err
+	}
+	platform, ref, err := s.resolver.ResolveNote(target)
+	if err != nil {
+		return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接中没有有效作品 ID"}
+	}
+	if platform != source.Platform {
+		return xhsapi.NoteRef{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "链接指向的平台与解析作业不一致"}
+	}
+	if platform == site.XHS {
+		ref.ID = strings.ToLower(ref.ID)
+	}
+	return ref, nil
 }
 func (s *Service) userSource(ctx context.Context, j Job, source Source) error {
 	if err := s.checkAccount(ctx, source.AccountID, source.CredentialVersion); err != nil {

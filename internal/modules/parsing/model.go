@@ -225,6 +225,9 @@ type DiscoveredItem struct {
 }
 type SourceInput struct {
 	URL string `json:"url"`
+	// Ref is present for already resolved inputs. URL-only records remain
+	// readable so jobs created before direct references can still resume.
+	Ref *xhsapi.NoteRef `json:"ref,omitempty"`
 }
 type Secrets interface {
 	Provider() accounts.SecretProvider

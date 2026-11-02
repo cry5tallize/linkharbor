@@ -4,23 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/url"
-	"strings"
 
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
 )
-
-// noteLink rebuilds the link a reparse job parses from. The platform decides the
-// shape: 小红书 links carry access parameters, and a Kuaishou link has to keep
-// the author eid, without which an image set cannot be fetched again.
-func noteLink(platform site.Platform, id string, ref xhsapi.NoteRef) string {
-	if platform == site.Kuaishou {
-		return site.KuaishouWorkURL(id, ref.EID)
-	}
-	query := url.Values{"xsec_token": {ref.Token}, "xsec_source": {ref.Source}}
-	return "https://www.xiaohongshu.com/explore/" + id + "?" + query.Encode()
-}
 
 type ReparseInput struct {
 	RequestID string   `json:"request_id"`
@@ -48,8 +35,8 @@ func (s *Service) Reparse(ctx context.Context, input ReparseInput) (ReparseResul
 		return out, errors.New("重解析不可用")
 	}
 	type group struct {
-		account    string
-		links, ids []string
+		inputs []sourceSpec
+		ids    []string
 	}
 	groups := map[string]*group{}
 	seen := map[string]bool{}
@@ -68,22 +55,32 @@ func (s *Service) Reparse(ctx context.Context, input ReparseInput) (ReparseResul
 		if err == nil && (account == "" || account == item.AccountID) && s.checkAccount(ctx, item.AccountID, item.CredentialVersion) == nil {
 			plain, e := s.secrets.Unprotect(item.RefBlob, refScope(item.JobID, id, item.AccountID, item.CredentialVersion))
 			if e == nil {
-				_ = json.Unmarshal(plain, &ref)
+				var stored xhsapi.NoteRef
+				if json.Unmarshal(plain, &stored) == nil && stored.ID == id {
+					ref = stored
+					if item.Platform.Valid() {
+						platform = item.Platform
+					}
+					account = item.AccountID
+				}
 				clear(plain)
-				account = item.AccountID
 			}
 		}
+		spec, err := resolvedSource(platform, ref)
+		if err != nil {
+			return out, err
+		}
 		if _, ok := groups[account]; !ok {
-			groups[account] = &group{account: account}
+			groups[account] = &group{}
 		}
 		g := groups[account]
 		g.ids = append(g.ids, id)
-		g.links = append(g.links, noteLink(platform, id, ref))
+		g.inputs = append(g.inputs, spec)
 	}
 	for account, g := range groups {
 		cfg := Defaults()
 		cfg.CacheMode = ForceRefresh
-		job, err := s.Start(ctx, Start{RequestID: input.RequestID + ":" + account, AccountID: account, Mode: ModeNotes, Text: strings.Join(g.links, "\n"), Config: cfg})
+		job, err := s.start(ctx, Start{RequestID: input.RequestID + ":" + account, AccountID: account, Mode: ModeNotes, Config: cfg}, g.inputs, 0)
 		for _, id := range g.ids {
 			v := ReparseOutcome{NoteID: id, JobID: job.ID}
 			if err != nil {
