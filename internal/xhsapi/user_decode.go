@@ -41,7 +41,19 @@ func (r *Response) DecodeUserProfile(id string) (UserProfile, error) {
 	return UserProfile{ID: id, Nickname: data.Basic.Nickname, AvatarURL: avatar, Description: data.Basic.Desc}, nil
 }
 
+// DecodeUserNotes keeps usable entries and reports malformed ones as warnings.
 func (r *Response) DecodeUserNotes() (UserNotesPage, error) {
+	return r.decodeUserNotes(false)
+}
+
+// DecodeUserNotesStrict rejects malformed entries instead of silently omitting
+// them from a persistent parse job. Envelope and pagination validation are the
+// same as DecodeUserNotes; optional total-count warnings are not fatal.
+func (r *Response) DecodeUserNotesStrict() (UserNotesPage, error) {
+	return r.decodeUserNotes(true)
+}
+
+func (r *Response) decodeUserNotes(rejectInvalid bool) (UserNotesPage, error) {
 	out := UserNotesPage{Items: []SearchEntry{}, Warnings: []string{}}
 	if r == nil || len(r.Data) > 16*1024*1024 {
 		return out, errors.New("用户列表响应不存在或过大")
@@ -88,13 +100,14 @@ func (r *Response) DecodeUserNotes() (UserNotesPage, error) {
 	}
 	for index, raw := range p.Items {
 		var row struct {
-			ID       string `json:"note_id"`
-			AltID    string `json:"id"`
-			Title    string `json:"display_title"`
-			AltTitle string `json:"title"`
-			Kind     string `json:"type"`
-			Token    string `json:"xsec_token"`
-			Source   string `json:"xsec_source"`
+			ID       string          `json:"note_id"`
+			AltID    string          `json:"id"`
+			Title    string          `json:"display_title"`
+			AltTitle string          `json:"title"`
+			Kind     string          `json:"type"`
+			Token    string          `json:"xsec_token"`
+			Source   string          `json:"xsec_source"`
+			Time     json.RawMessage `json:"time"`
 			User     struct {
 				ID       string `json:"user_id"`
 				Nickname string `json:"nickname"`
@@ -113,7 +126,11 @@ func (r *Response) DecodeUserNotes() (UserNotesPage, error) {
 			} `json:"interact_info"`
 		}
 		if json.Unmarshal(raw, &row) != nil {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("第%d条笔记格式异常", index+1))
+			message := fmt.Sprintf("第%d条笔记格式异常", index+1)
+			if rejectInvalid {
+				return out, errors.New(message)
+			}
+			out.Warnings = append(out.Warnings, message)
 			continue
 		}
 		if row.ID == "" {
@@ -121,8 +138,21 @@ func (r *Response) DecodeUserNotes() (UserNotesPage, error) {
 		}
 		row.ID = strings.ToLower(row.ID)
 		if !objectID.MatchString(row.ID) || len(row.Token) > 4096 || len(row.Source) > 128 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("第%d条笔记缺少有效访问参数", index+1))
+			message := fmt.Sprintf("第%d条笔记缺少有效访问参数", index+1)
+			if rejectInvalid {
+				return out, errors.New(message)
+			}
+			out.Warnings = append(out.Warnings, message)
 			continue
+		}
+		var publishedAtMS *int64
+		if len(row.Time) > 0 && json.Unmarshal(row.Time, &publishedAtMS) != nil {
+			if rejectInvalid {
+				return out, fmt.Errorf("第%d条笔记发布时间格式异常", index+1)
+			}
+			// Browsing did not consume this field before it was shared with
+			// parsing; a malformed optional time must not hide a usable card.
+			publishedAtMS = nil
 		}
 		if row.Title == "" {
 			row.Title = row.AltTitle
@@ -153,7 +183,7 @@ func (r *Response) DecodeUserNotes() (UserNotesPage, error) {
 		if row.Source == "" {
 			row.Source = "pc_user"
 		}
-		out.Items = append(out.Items, SearchEntry{Card: SearchCard{ID: row.ID, Title: row.Title, Kind: row.Kind, CoverURL: cover, AuthorID: row.User.ID, AuthorName: row.User.Nickname, AuthorAvatar: row.User.Avatar, Likes: likes}, Ref: NoteRef{ID: row.ID, Token: row.Token, Source: row.Source}})
+		out.Items = append(out.Items, SearchEntry{Card: SearchCard{ID: row.ID, Title: row.Title, Kind: row.Kind, CoverURL: cover, AuthorID: row.User.ID, AuthorName: row.User.Nickname, AuthorAvatar: row.User.Avatar, Likes: likes}, Ref: NoteRef{ID: row.ID, Token: row.Token, Source: row.Source}, PublishedAtMS: publishedAtMS})
 	}
 	return out, nil
 }

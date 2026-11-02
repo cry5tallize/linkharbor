@@ -2,6 +2,7 @@ package xhsapi
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,24 @@ func TestUserProfileDecoder(t *testing.T) {
 	}
 	if _, err = (&Response{Data: json.RawMessage(`{}`)}).DecodeUserProfile("id"); err == nil {
 		t.Fatal("missing profile accepted")
+	}
+}
+
+func TestUserListDecodersEnforceSharedLimits(t *testing.T) {
+	const entry = `{"note_id":"aaaaaaaaaaaaaaaaaaaaaaaa"}`
+	for _, data := range []string{
+		`{"notes":[` + strings.Repeat(entry+",", 200) + entry + `],"has_more":false}`,
+		`{"notes":[],"has_more":false}` + strings.Repeat(" ", 16*1024*1024),
+	} {
+		r := &Response{Data: json.RawMessage(data)}
+		for _, decode := range []func() (UserNotesPage, error){r.DecodeUserNotes, r.DecodeUserNotesStrict} {
+			if _, err := decode(); err == nil {
+				t.Fatal("oversized user page accepted")
+			}
+		}
+	}
+	var missing *Response
+	if _, err := missing.DecodeUserNotesStrict(); err == nil {
+		t.Fatal("nil response accepted")
 	}
 }

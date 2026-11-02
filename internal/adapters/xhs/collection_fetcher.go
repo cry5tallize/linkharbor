@@ -2,7 +2,6 @@ package xhs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -123,45 +122,13 @@ func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, p
 	return decodeUserPage(r, l.Version)
 }
 func decodeUserPage(r *xhsapi.Response, version int64) (parsing.UserPage, error) {
-	var fields map[string]json.RawMessage
-	if err := r.DecodeData(&fields); err != nil || len(fields["notes"]) == 0 || len(fields["has_more"]) == 0 {
-		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "用户列表缺少分页字段"}
-	}
-	p, err := r.Page("notes")
+	p, err := r.DecodeUserNotesStrict()
 	if err != nil {
-		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "用户列表分页格式错误"}
+		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: err.Error()}
 	}
 	out := parsing.UserPage{Cursor: p.Cursor, HasMore: p.HasMore, CredentialVersion: version, Notes: []parsing.UserNote{}}
-	for _, raw := range p.Items {
-		var item struct {
-			ID       string `json:"note_id"`
-			AltID    string `json:"id"`
-			Title    string `json:"display_title"`
-			AltTitle string `json:"title"`
-			Type     string `json:"type"`
-			Token    string `json:"xsec_token"`
-			Source   string `json:"xsec_source"`
-			Time     *int64 `json:"time"`
-		}
-		if err = json.Unmarshal(raw, &item); err != nil {
-			return out, &notes.Failure{Kind: notes.ErrorResponse, Message: "用户笔记条目格式错误"}
-		}
-		if item.ID == "" {
-			item.ID = item.AltID
-		}
-		if item.ID == "" {
-			return out, &notes.Failure{Kind: notes.ErrorResponse, Message: "用户笔记条目缺少 ID"}
-		}
-		if item.Title == "" {
-			item.Title = item.AltTitle
-		}
-		if item.Source == "" {
-			item.Source = "pc_user"
-		}
-		out.Notes = append(out.Notes, parsing.UserNote{Ref: xhsapi.NoteRef{ID: item.ID, Token: item.Token, Source: item.Source}, Title: item.Title, RawKind: item.Type, PublishedAtMS: item.Time})
-	}
-	if out.HasMore && (out.Cursor == "" || len(out.Notes) == 0) {
-		return out, &notes.Failure{Kind: notes.ErrorResponse, Message: "用户列表声称还有下一页但缺少条目或游标"}
+	for _, item := range p.Items {
+		out.Notes = append(out.Notes, parsing.UserNote{Ref: item.Ref, Title: item.Card.Title, RawKind: item.Card.Kind, PublishedAtMS: item.PublishedAtMS})
 	}
 	return out, nil
 }

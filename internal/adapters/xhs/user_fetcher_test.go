@@ -10,12 +10,19 @@ import (
 	"time"
 )
 
-type userTransport struct{ urls []string }
+type userTransport struct {
+	urls []string
+	data string
+}
 
 func (t *userTransport) Close() error { return nil }
 func (t *userTransport) Do(_ context.Context, request xhsapi.HTTPRequest) (xhsapi.HTTPResponse, error) {
 	t.urls = append(t.urls, request.URL)
-	return xhsapi.HTTPResponse{StatusCode: 200, Body: []byte(`{"success":true,"code":0,"data":{"notes":[],"has_more":false}}`)}, nil
+	data := t.data
+	if data == "" {
+		data = `{"notes":[],"has_more":false}`
+	}
+	return xhsapi.HTTPResponse{StatusCode: 200, Body: []byte(`{"success":true,"code":0,"data":` + data + `}`)}, nil
 }
 func TestUserFetcherUsesCorrectEndpointAndScopedAccessContext(t *testing.T) {
 	s := NewSessions(context.Background(), &testCookies{version: 1, enabled: true})
