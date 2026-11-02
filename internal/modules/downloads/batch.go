@@ -27,53 +27,9 @@ func (s *Service) CreateTasks(ctx context.Context, input CreateBatch) (Batch, er
 	}
 	encoded, _ := json.Marshal(input)
 	fingerprint := digest(encoded)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closing || s.ctx.Err() != nil {
-		return Batch{}, ErrClosing
-	}
-	old, oldHash, err := s.repository.FindDownloadBatch(ctx, input.RequestID)
-	if err == nil {
-		if oldHash != fingerprint {
-			return Batch{}, ErrConflict
-		}
-		return old, nil
-	}
-	if !errors.Is(err, ErrNotFound) {
-		return Batch{}, err
-	}
-	b := Batch{ID: rand.Text(), TaskIDs: []string{}, CreatedAtMS: time.Now().UnixMilli()}
-	plans := []Plan{}
-	seen := map[string]bool{}
-	bytes := 0
-	for _, id := range input.SnapshotIDs {
-		p, e := s.BuildPlan(ctx, PlanInput{SnapshotID: id, Config: input.Config})
-		if e != nil {
-			return Batch{}, e
-		}
-		if seen[p.NoteID] {
-			continue
-		}
-		seen[p.NoteID] = true
-		body, _ := json.Marshal(p)
-		bytes += len(body)
-		for _, item := range p.Items {
-			bytes += len(item.Inline)
-		}
-		if bytes > 64*1024*1024 {
-			return Batch{}, errors.New("批量计划超过 64 MiB，请分批创建")
-		}
-		plans = append(plans, p)
-		b.TaskIDs = append(b.TaskIDs, rand.Text())
-	}
-	if err = s.repository.CreateDownloadBatch(ctx, b, input.RequestID, fingerprint, plans); err != nil {
-		return Batch{}, err
-	}
-	for _, id := range b.TaskIDs {
-		s.publishCurrent(ctx, id)
-	}
-	s.signal()
-	return b, nil
+	return s.submitBatch(ctx, input.RequestID, fingerprint, func(ctx context.Context) ([]Plan, error) {
+		return s.preparePlans(ctx, planEntries(input.SnapshotIDs, input.Config), false)
+	})
 }
 func (s *Service) ListPresets(ctx context.Context) ([]Preset, error) {
 	return s.repository.ListDownloadPresets(ctx)

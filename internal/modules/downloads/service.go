@@ -57,6 +57,7 @@ type activeTask struct {
 }
 type Service struct {
 	mu                     sync.Mutex
+	submitMu               sync.Mutex
 	repository             Repository
 	executor               Executor
 	ctx                    context.Context
@@ -159,38 +160,36 @@ func (s *Service) CreateTask(ctx context.Context, input CreateTask) (Task, error
 	if input.RequestID == "" || len(input.RequestID) > 128 {
 		return Task{}, errors.New("需要有效的下载请求 ID")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closing || s.ctx.Err() != nil {
-		return Task{}, ErrClosing
-	}
-	old, err := s.repository.FindDownloadRequest(ctx, input.RequestID)
-	if err == nil {
-		// An omitted directory reuses the original task's resolved location,
-		// including when global settings changed since the first submission.
-		if input.Config.Output.Directory == "" {
-			input.Config.Output.Directory = old.Config.Output.Directory
-		}
-		oldConfig, _ := json.Marshal(old.Config)
-		newConfig, _ := json.Marshal(input.Config)
-		if old.SnapshotID != input.SnapshotID || string(oldConfig) != string(newConfig) {
-			return Task{}, ErrConflict
-		}
-		return old, nil
-	}
-	if !errors.Is(err, ErrNotFound) {
+	ctx, finish, err := s.beginSubmission(ctx)
+	if err != nil {
 		return Task{}, err
+	}
+	defer finish()
+	old, err := s.findTaskRequest(ctx, input)
+	if !errors.Is(err, ErrNotFound) {
+		return old, err
 	}
 	p, err := s.BuildPlan(ctx, PlanInput{input.SnapshotID, input.Config})
 	if err != nil {
 		return Task{}, err
 	}
-	id := rand.Text()
-	if err = s.repository.CreateDownloadTask(ctx, id, input.RequestID, p); err != nil {
-		return Task{}, err
-	}
-	t, err := s.repository.GetDownloadTask(ctx, id)
-	if err == nil {
+	var t Task
+	created := false
+	err = s.commitSubmission(ctx, func() error {
+		var e error
+		t, e = s.findTaskRequest(ctx, input)
+		if !errors.Is(e, ErrNotFound) {
+			return e
+		}
+		id := rand.Text()
+		if e = s.repository.CreateDownloadTask(ctx, id, input.RequestID, p); e != nil {
+			return e
+		}
+		t, e = s.repository.GetDownloadTask(ctx, id)
+		created = e == nil
+		return e
+	})
+	if err == nil && created {
 		s.hub.Publish(t, true)
 		s.signal()
 	}
@@ -647,6 +646,10 @@ func (s *Service) Close() error {
 		s.closing = true
 		s.cancel()
 		s.mu.Unlock()
+		// Creation owns snapshot/raw reads as well as its short commit. Cancel
+		// planning and drain it before recovery, executor and event shutdown.
+		s.submitMu.Lock()
+		s.submitMu.Unlock()
 		<-s.dispatcher
 		s.workers.Wait()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

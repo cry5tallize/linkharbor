@@ -7,6 +7,9 @@ import (
 	"fmt"
 )
 
+const maxPlanBytes = 64 * 1024 * 1024
+const maxPreviewBytes = 8 * 1024 * 1024
+
 type BatchPlanInput struct {
 	SnapshotIDs []string `json:"snapshot_ids"`
 	Config      Config   `json:"config"`
@@ -56,22 +59,11 @@ func (s *Service) PreviewPlans(ctx context.Context, input BatchPlanInput) ([]Pla
 			continue
 		}
 		seen[plan.NoteID] = true
-		p := PlanPreview{SnapshotID: id, NoteID: plan.NoteID, Title: plan.Title, Directory: plan.RelativeDirectory, Files: []PreviewFile{}, Warnings: append([]string{}, plan.Warnings...)}
-		for _, item := range plan.Items {
-			p.Files = append(p.Files, PreviewFile{item.Sequence, item.Kind, item.Representation, item.ExpectedBytes, item.RelativePath})
-			if item.ExpectedBytes != nil {
-				p.KnownBytes += *item.ExpectedBytes
-			} else {
-				p.UnknownSizes++
-			}
-		}
-		encoded, err := json.Marshal(p)
+		p := summarizePlan(plan)
+		p.SnapshotID = id
+		previewBytes, err = previewSize(previewBytes, p)
 		if err != nil {
-			return nil, fmt.Errorf("无法生成预览：%w", err)
-		}
-		previewBytes += len(encoded)
-		if previewBytes > 8*1024*1024 {
-			return nil, errors.New("预览明细超过 8 MiB，请减少导出规格或分批选择")
+			return nil, err
 		}
 		out = append(out, p)
 	}
@@ -85,27 +77,81 @@ func (s *Service) BuildPlans(ctx context.Context, input BatchPlanInput) ([]Plan,
 	if hasCustomSelection(input.Config) {
 		return nil, errors.New("自定义候选仅用于单条笔记")
 	}
+	return s.preparePlans(ctx, planEntries(input.SnapshotIDs, input.Config), false)
+}
+
+func planEntries(ids []string, config Config) []ConfiguredEntry {
+	entries := make([]ConfiguredEntry, 0, len(ids))
+	for _, id := range ids {
+		entries = append(entries, ConfiguredEntry{SnapshotID: id, Config: config})
+	}
+	return entries
+}
+
+// Confirmed plans reject duplicates and require the hash the user reviewed.
+// Ordinary batches keep their existing first-note-wins deduplication policy.
+func (s *Service) preparePlans(ctx context.Context, entries []ConfiguredEntry, confirmed bool) ([]Plan, error) {
 	plans := []Plan{}
 	seen := map[string]bool{}
 	bytes := 0
-	for _, id := range input.SnapshotIDs {
-		p, err := s.BuildPlan(ctx, PlanInput{SnapshotID: id, Config: input.Config})
-		if err != nil {
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		p, err := s.BuildPlan(ctx, PlanInput{SnapshotID: entry.SnapshotID, Config: entry.Config})
+		if err != nil {
+			if confirmed {
+				return nil, fmt.Errorf("笔记%s：%w", entry.SnapshotID, err)
+			}
+			return nil, err
+		}
+		if confirmed && (entry.ExpectedPlanHash == "" || entry.ExpectedPlanHash != p.Hash) {
+			return nil, errors.New("下载计划已变化，请重新确认")
+		}
 		if seen[p.NoteID] {
+			if confirmed {
+				return nil, errors.New("同一笔记不能在一个批次中重复提交")
+			}
 			continue
 		}
 		seen[p.NoteID] = true
-		body, _ := json.Marshal(p)
+		body, err := json.Marshal(p)
+		if err != nil {
+			return nil, err
+		}
 		bytes += len(body)
 		for _, item := range p.Items {
 			bytes += len(item.Inline)
 		}
-		if bytes > 64*1024*1024 {
-			return nil, errors.New("批量计划过大，请分批预览")
+		if bytes > maxPlanBytes {
+			return nil, errors.New("批量计划超过 64 MiB，请分批提交")
 		}
 		plans = append(plans, p)
 	}
 	return plans, nil
+}
+
+func summarizePlan(plan Plan) PlanPreview {
+	out := PlanPreview{SnapshotID: plan.SnapshotID, NoteID: plan.NoteID, Title: plan.Title, Directory: plan.RelativeDirectory, Files: []PreviewFile{}, Warnings: append([]string{}, plan.Warnings...)}
+	for _, item := range plan.Items {
+		out.Files = append(out.Files, PreviewFile{item.Sequence, item.Kind, item.Representation, item.ExpectedBytes, item.RelativePath})
+		if item.ExpectedBytes != nil {
+			out.KnownBytes += *item.ExpectedBytes
+		} else {
+			out.UnknownSizes++
+		}
+	}
+	return out
+}
+
+func previewSize(current int, value any) (int, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return 0, fmt.Errorf("无法生成预览：%w", err)
+	}
+	current += len(encoded)
+	if current > maxPreviewBytes {
+		return 0, errors.New("预览明细超过 8 MiB，请减少导出规格或分批选择")
+	}
+	return current, nil
 }
