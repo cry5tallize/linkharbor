@@ -67,11 +67,12 @@ type Page struct {
 	LoadedPages int                  `json:"loaded_pages"`
 }
 type RequestMetrics struct {
-	Kind      string `json:"kind"`
-	Requests  int64  `json:"requests"`
-	Failures  int64  `json:"failures"`
-	Completed int64  `json:"completed"`
-	AverageMS int64  `json:"average_ms"`
+	Kind       string `json:"kind"`
+	Requests   int64  `json:"requests"`
+	Failures   int64  `json:"failures"`
+	Completed  int64  `json:"completed"`
+	AverageMS  int64  `json:"average_ms"`
+	DurationMS int64  `json:"duration_ms"`
 }
 type CacheMetrics struct {
 	Algorithm         string           `json:"algorithm"`

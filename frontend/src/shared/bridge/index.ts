@@ -9,6 +9,8 @@ import * as ParsingService from '../../../bindings/github.com/cry5tallize/xhs_sp
 import * as SearchService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/searchservice';
 import * as UserService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/userservice';
 import * as CacheService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/cacheservice';
+import * as MonitoringService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/monitoringservice';
+import type { MonitoringQuery } from '../contracts';
 import * as WorkspaceService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/workspaceservice';
 import * as LibraryService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/libraryservice';
 import * as NoteManagementService from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/notemanagementservice';
@@ -168,6 +170,8 @@ export const nextUserPage = (input: SearchPageInput, signal?: AbortSignal) =>
 export const prepareUserNotes = (input: SearchSelection) => withSignal(UserService.Prepare(input));
 export const getCacheSnapshot = (signal?: AbortSignal) =>
   withSignal(CacheService.Snapshot(), signal);
+export const getMonitoringView = (input: MonitoringQuery, signal?: AbortSignal) =>
+  withSignal(MonitoringService.View(input), signal);
 export const startCollection = (input: StartCollection) => withSignal(ParsingService.Start(input));
 export const listCollections = (signal?: AbortSignal) => withSignal(ParsingService.List(), signal);
 export const getCollection = (id: string, signal?: AbortSignal) =>

@@ -81,7 +81,9 @@ func NewDefaultWithAlgorithm[K comparable, V any](al Algorithm, ttl time.Duratio
 
 // Get 读取缓存。命中时递增 hits，未命中时递增 misses。
 func (c *HotCachex[K, V]) Get(key K) (V, bool) {
-	v, ok := c.cache.Peek(key)
+	// hot.Peek deliberately ignores expiry. Get checks TTL; no loaders are
+	// configured by this wrapper, so misses remain local and side-effect free.
+	v, ok, _ := c.cache.Get(key)
 	if ok {
 		c.stats.hits.Add(1)
 	} else {
@@ -118,7 +120,8 @@ func (c *HotCachex[K, V]) Len() int {
 
 // Has 检查 key 是否存在且未过期。
 func (c *HotCachex[K, V]) Has(key K) bool {
-	return c.cache.Has(key)
+	_, ok, _ := c.cache.Get(key)
+	return ok
 }
 
 // Stats 返回缓存运行时统计的快照。

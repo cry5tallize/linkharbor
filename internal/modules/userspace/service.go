@@ -431,11 +431,12 @@ func (s *Service) Stats() CacheMetrics {
 	for i, kind := range []string{"profile", "posted", "collected"} {
 		c := &s.requests[i]
 		done := c.completed.Load()
+		duration := c.duration.Load()
 		avg := int64(0)
 		if done > 0 {
-			avg = c.duration.Load() / done
+			avg = duration / done
 		}
-		out.Requests = append(out.Requests, RequestMetrics{Kind: kind, Requests: c.requests.Load(), Failures: c.failures.Load(), Completed: done, AverageMS: avg})
+		out.Requests = append(out.Requests, RequestMetrics{Kind: kind, Requests: c.requests.Load(), Failures: c.failures.Load(), Completed: done, AverageMS: avg, DurationMS: duration})
 	}
 	return out
 }

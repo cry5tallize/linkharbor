@@ -92,6 +92,7 @@ export interface RequestMetrics {
     "failures": number;
     "completed": number;
     "average_ms": number;
+    "duration_ms": number;
 }
 
 export type Selection = search$0.Selection;

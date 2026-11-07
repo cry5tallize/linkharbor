@@ -79,9 +79,23 @@ export const fixtureCacheSnapshot: CacheSnapshot = {
     expirations: 2,
     invalidations: 3,
     requests: [
-      { kind: 'profile', requests: 1, failures: 0, completed: 1, average_ms: 100 },
-      { kind: 'posted', requests: 3, failures: 0, completed: 3, average_ms: 300 },
-      { kind: 'collected', requests: 2, failures: 1, completed: 2, average_ms: 500 },
+      {
+        kind: 'profile',
+        requests: 1,
+        failures: 0,
+        completed: 1,
+        average_ms: 100,
+        duration_ms: 100,
+      },
+      { kind: 'posted', requests: 3, failures: 0, completed: 3, average_ms: 300, duration_ms: 900 },
+      {
+        kind: 'collected',
+        requests: 2,
+        failures: 1,
+        completed: 2,
+        average_ms: 500,
+        duration_ms: 1000,
+      },
     ],
   },
 };

@@ -6,15 +6,17 @@ import { RuntimeState } from '../../../bindings/github.com/cry5tallize/xhs_spide
 import { BootstrapContext, bootstrapKey } from '@/app/bootstrap-context';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import { MemoryRouter } from 'react-router';
-import { fixtureCacheSnapshot } from '@/test/fixtures';
+import { monitoringFixture } from '@/test/monitoring-fixtures';
 import { Component } from './route';
-import { chooseOutputDirectory, updateGeneral, getCacheSnapshot } from './api';
+import { chooseOutputDirectory, updateGeneral, getMonitoringView } from './api';
 
 vi.mock('./api', () => ({
   chooseOutputDirectory: vi.fn(),
   updateGeneral: vi.fn(),
-  getCacheSnapshot: vi.fn(),
+  getMonitoringView: vi.fn(),
 }));
+vi.mock('./MonitoringCharts', () => ({ default: () => <div>运行趋势</div> }));
+vi.mock('./CoverCacheSettings', () => ({ CoverCacheSettings: () => <div>封面缓存</div> }));
 
 const bootstrap: Bootstrap = {
   name: 'XHS Desktop',
@@ -35,8 +37,8 @@ const bootstrap: Bootstrap = {
 };
 const preferences = () => within(document.getElementById('settings-preferences')!);
 
-function renderSettings(overrides: Partial<General> = {}) {
-  vi.mocked(getCacheSnapshot).mockResolvedValue(fixtureCacheSnapshot);
+function renderSettings(overrides: Partial<General> = {}, initialEntry = '/settings') {
+  vi.mocked(getMonitoringView).mockResolvedValue(monitoringFixture());
   const configured = { ...bootstrap, settings: { ...bootstrap.settings, ...overrides } };
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(bootstrapKey, configured);
@@ -44,7 +46,7 @@ function renderSettings(overrides: Partial<General> = {}) {
     <QueryClientProvider client={client}>
       <BootstrapContext value={configured}>
         <ThemeProvider mode={configured.settings.theme_mode}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[initialEntry]}>
             <Component />
           </MemoryRouter>
         </ThemeProvider>
@@ -56,26 +58,47 @@ function renderSettings(overrides: Partial<General> = {}) {
 
 describe('settings commands', () => {
   it('keeps the last metrics sample when refresh fails', async () => {
-    renderSettings();
+    renderSettings({}, '/settings?tab=monitoring');
     await screen.findByText('用户列表页面');
-    vi.mocked(getCacheSnapshot).mockRejectedValueOnce(new Error('指标暂时不可用'));
+    vi.mocked(getMonitoringView).mockRejectedValueOnce(new Error('指标暂时不可用'));
     fireEvent.click(screen.getByLabelText('刷新缓存指标'));
-    await screen.findByText('刷新失败，保留上次采样');
+    await screen.findAllByText('刷新失败，保留上次采样');
     expect(screen.getByText('用户列表页面')).toBeInTheDocument();
-    expect(screen.getByText('指标暂时不可用')).toBeInTheDocument();
+    expect(screen.getAllByText('指标暂时不可用').length).toBeGreaterThan(0);
   });
   it('shows unified cache metrics and refreshes without saving preferences', async () => {
-    renderSettings();
+    renderSettings({}, '/settings?section=cache');
     await screen.findByText('用户列表页面');
-    expect(screen.getByText('缓存与运行指标')).toBeInTheDocument();
+    expect(screen.getByText('缓存指标')).toBeInTheDocument();
     expect(screen.getByText('收藏笔记')).toBeInTheDocument();
     expect(screen.getAllByText('50.0%')).toHaveLength(3);
-    expect(getCacheSnapshot).toHaveBeenCalledTimes(1);
+    expect(getMonitoringView).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByLabelText('刷新缓存指标'));
-    await waitFor(() => expect(getCacheSnapshot).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getMonitoringView).toHaveBeenCalledTimes(2));
     expect(updateGeneral).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: '保存设置' })).not.toBeInTheDocument();
   });
+  it('defaults to general settings without starting a monitoring query', () => {
+    renderSettings();
+    expect(screen.getByRole('tab', { name: '常规设置' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('应用运行监控')).not.toBeInTheDocument();
+    expect(getMonitoringView).not.toHaveBeenCalled();
+  });
+  it('preserves dirty preferences and theme preview across tabs', async () => {
+    renderSettings();
+    fireEvent.change(preferences().getByRole('textbox', { name: '默认下载目录' }), {
+      target: { value: 'D:\\Unsaved' },
+    });
+    fireEvent.click(preferences().getByRole('radio', { name: /深色/ }));
+    fireEvent.click(screen.getByRole('tab', { name: '指标监控' }));
+    await screen.findByText('应用运行监控');
+    expect(screen.queryByRole('button', { name: '保存偏好' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '常规设置' }));
+    expect(preferences().getByRole('textbox', { name: '默认下载目录' })).toHaveValue('D:\\Unsaved');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.getByRole('button', { name: '保存偏好' })).toBeVisible();
+    expect(updateGeneral).not.toHaveBeenCalled();
+  }, 15000);
   it('saves generated numeric modes and the expected revision', async () => {
     const saved = { ...bootstrap.settings, theme_mode: ThemeMode.ThemeDark, revision: 2 };
     vi.mocked(updateGeneral).mockResolvedValue(saved);

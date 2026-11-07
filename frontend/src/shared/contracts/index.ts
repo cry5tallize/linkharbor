@@ -103,6 +103,12 @@ export type {
 } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace/models';
 export { Kind as UserListKind } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace/models';
 export type { CacheSnapshot } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/models';
+export type {
+  View as MonitoringView,
+  Query as MonitoringQuery,
+  Snapshot as MonitoringSnapshot,
+  Trend as MonitoringTrend,
+} from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/modules/monitoring/models';
 export {
   LibrarySort,
   LibraryLiveFilter,

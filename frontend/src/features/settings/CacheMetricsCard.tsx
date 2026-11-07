@@ -2,32 +2,39 @@ import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Alert, Button, Card, Collapse, Progress, Skeleton } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { CloudOutlined, DatabaseOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { localCacheMetrics } from '@/shared/cache-observability';
 import { formatTime } from '@/features/notes/labels';
-import { getCacheSnapshot } from './api';
+import type { CacheSnapshot } from '@/shared/contracts';
+import { intervalRequests, intervalHitRate } from './monitoring-metrics';
 import { hitRate, occupancy } from './cache-metrics';
 import { CoverCacheSettings } from './CoverCacheSettings';
 
-export const CacheMetricsCard = memo(function CacheMetricsCard() {
+export const CacheMetricsCard = memo(function CacheMetricsCard({
+  data,
+  previous,
+  intervalMS,
+  pending,
+  error,
+  fetching,
+  refresh,
+}: {
+  data?: CacheSnapshot;
+  previous?: CacheSnapshot;
+  intervalMS: number;
+  pending: boolean;
+  error: Error | null;
+  fetching: boolean;
+  refresh: () => void;
+}) {
   const [params] = useSearchParams();
   const ref = useRef<HTMLDivElement>(null);
   const local = useSyncExternalStore(localCacheMetrics.subscribe, localCacheMetrics.snapshot);
-  const query = useQuery({
-    queryKey: ['cache-observability'],
-    queryFn: ({ signal }) => getCacheSnapshot(signal),
-    staleTime: Infinity,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
   useEffect(() => {
     if (params.get('section') !== 'cache') return;
     const frame = requestAnimationFrame(() => ref.current?.scrollIntoView?.({ block: 'start' }));
     return () => cancelAnimationFrame(frame);
   }, [params]);
-  const data = query.data;
   const rows = data
     ? [
         {
@@ -85,6 +92,7 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
     posted: '发布笔记',
     collected: '收藏笔记',
   };
+  const intervals = data && previous ? intervalRequests(data, previous, intervalMS) : [];
   const samePolicy = rows.every(
     (r) => r.algorithm === rows[0]?.algorithm && r.ttl === rows[0]?.ttl,
   );
@@ -95,7 +103,7 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
         title={
           <span className="settings-card-title">
             <DatabaseOutlined />
-            缓存与运行指标
+            缓存指标
           </span>
         }
         extra={
@@ -104,8 +112,8 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
               type="text"
               icon={<ReloadOutlined />}
               aria-label="刷新缓存指标"
-              loading={query.isFetching}
-              onClick={() => void query.refetch()}
+              loading={fetching}
+              onClick={refresh}
             />
           </Tooltip>
         }
@@ -120,16 +128,16 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
           </span>
           <span>{data ? '采样于 ' + formatTime(data.sampled_at_ms) : '等待采样'}</span>
         </div>
-        {query.isError && (
+        {error && (
           <Alert
             className="workspace-alert"
             type="warning"
             title={data ? '刷新失败，保留上次采样' : '缓存指标加载失败'}
-            description={query.error.message}
-            action={<Button onClick={() => void query.refetch()}>重试</Button>}
+            description={error.message}
+            action={<Button onClick={refresh}>重试</Button>}
           />
         )}
-        {query.isPending ? (
+        {pending ? (
           <Skeleton active paragraph={{ rows: 5 }} />
         ) : (
           data && (
@@ -142,6 +150,9 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
                     命中 {data.search.pages.hits} / 读取{' '}
                     {data.search.pages.hits + data.search.pages.misses}
                   </small>
+                  <small>
+                    本区间 {intervalHitRate(data.search.pages, previous?.search.pages, intervalMS)}
+                  </small>
                 </div>
                 <div>
                   <span>用户列表页命中率</span>
@@ -150,9 +161,12 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
                     命中 {data.users.pages.hits} / 读取{' '}
                     {data.users.pages.hits + data.users.pages.misses}
                   </small>
+                  <small>
+                    本区间 {intervalHitRate(data.users.pages, previous?.users.pages, intervalMS)}
+                  </small>
                 </div>
                 <div>
-                  <span>前端本地切页</span>
+                  <span>本窗口本地切页</span>
                   <strong>
                     {local.search + local.posted + local.collected}
                     <small> 次</small>
@@ -242,7 +256,8 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
           </span>
         }
       >
-        {query.isPending ? (
+        <p className="workspace-muted">搜索与用户相关接口 · 启动后累计；区间为最近一次有效采样。</p>
+        {pending ? (
           <Skeleton active paragraph={{ rows: 3 }} />
         ) : data ? (
           <div className="cache-request-list">
@@ -273,6 +288,29 @@ export const CacheMetricsCard = memo(function CacheMetricsCard() {
                 </span>
               </div>
             ))}
+            <div className="monitoring-table-wrap">
+              <table className="monitoring-table">
+                <caption>最近采样区间</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">类别</th>
+                    <th scope="col">请求速率</th>
+                    <th scope="col">失败率</th>
+                    <th scope="col">平均耗时</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {intervals.map((row) => (
+                    <tr key={row.kind}>
+                      <th scope="row">{names[row.kind] || row.kind}</th>
+                      <td>{row.rate === null ? '—' : row.rate.toFixed(2) + ' 次/s'}</td>
+                      <td>{row.failureRate === null ? '—' : row.failureRate.toFixed(1) + '%'}</td>
+                      <td>{row.averageMS === null ? '—' : row.averageMS.toFixed(1) + ' ms'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div className="workspace-muted">暂无可用采样</div>

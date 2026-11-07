@@ -104,3 +104,8 @@ func (s *Store) Close() error {
 	})
 	return s.closeErr
 }
+
+// PoolStats reads database/sql counters without executing SQL.
+func (s *Store) PoolStats() (reader, writer sql.DBStats) {
+	return s.reader.Stats(), s.writer.Stats()
+}

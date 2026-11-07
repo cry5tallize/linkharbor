@@ -13,6 +13,7 @@ import (
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/library"
+	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/monitoring"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
 	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
@@ -56,6 +57,7 @@ type Runtime struct {
 	workspace     *workspace.Service
 	library       *library.Service
 	covers        *covers.Service
+	monitoring    *monitoring.Service
 	collection    *xhsadapter.CollectionFetcher
 	parseFetcher  parsing.Fetcher
 	dataLock      *datalock.Lock
@@ -195,6 +197,10 @@ func (r *Runtime) Start(parent context.Context) error {
 		return errors.Join(err, r.users.Close(), r.search.Close(), r.downloads.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
 	}
 	r.store, r.settings, r.state = store, service, dto.StateReady
+	r.monitoring = monitoring.Start(ctx, func() (monitoring.Business, error) {
+		reader, writer := store.PoolStats()
+		return monitoring.Business{Search: r.search.Stats(), Users: r.users.Stats(), Database: monitoring.Database{Reader: reader, Writer: writer}}, nil
+	})
 	return nil
 }
 
@@ -209,6 +215,9 @@ func (r *Runtime) Close() error {
 		// No new command can Add after closing. Even Wails' detached incoming
 		// contexts are canceled before waiting, so no DB call outlives Close.
 		r.commands.Wait()
+		if r.monitoring != nil {
+			r.closeErr = errors.Join(r.closeErr, r.monitoring.Close())
+		}
 		if r.covers != nil {
 			r.closeErr = errors.Join(r.closeErr, r.covers.Close())
 		}
@@ -281,6 +290,15 @@ func (r *Runtime) GetGeneral(caller context.Context) (settings.General, error) {
 	}
 	defer done()
 	return r.settings.Get(ctx)
+}
+
+func (r *Runtime) MonitoringView(caller context.Context, input monitoring.Query) (monitoring.View, error) {
+	_, done, err := r.beginCommand(caller)
+	if err != nil {
+		return monitoring.View{}, err
+	}
+	defer done()
+	return r.monitoring.View(input), nil
 }
 
 func (r *Runtime) resolveOutputDirectory(ctx context.Context) (string, error) {

@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
-import { App, Button, Card, Form, Input, InputNumber, Typography } from 'antd';
+import { App, Button, Card, Form, Input, InputNumber, Tabs, Typography } from 'antd';
+import { useSearchParams } from 'react-router';
 import {
   DesktopOutlined,
   SunOutlined,
@@ -15,7 +16,7 @@ import { ThemeMode, type Bootstrap, type General, type UpdateGeneral } from '@/s
 import { useBootstrap, bootstrapKey } from '@/app/bootstrap-context';
 import { useTheme } from '@/app/theme/context';
 import { updateGeneral, chooseOutputDirectory } from './api';
-import { CacheMetricsCard } from './CacheMetricsCard';
+import { MonitoringPanel } from './MonitoringPanel';
 import { UnsavedSettingsGuard } from './UnsavedSettingsGuard';
 
 type FormValues = Pick<General, 'theme_mode' | 'max_concurrent_notes' | 'output_directory'>;
@@ -23,11 +24,6 @@ const pickValues = (settings: General): FormValues => ({
   theme_mode: settings.theme_mode,
   max_concurrent_notes: settings.max_concurrent_notes,
   output_directory: settings.output_directory,
-});
-const watchValues = (values: Partial<FormValues>) => ({
-  theme_mode: values.theme_mode,
-  output_directory: values.output_directory,
-  max_concurrent_notes: values.max_concurrent_notes,
 });
 
 function ThemePicker({
@@ -104,6 +100,41 @@ function ThemePicker({
 }
 
 export function Component() {
+  const [params, setParams] = useSearchParams();
+  const active =
+    params.get('tab') === 'monitoring' || params.get('section') === 'cache'
+      ? 'monitoring'
+      : 'general';
+  return (
+    <div className="page workspace-page calm-page preferences-page">
+      <Tabs
+        activeKey={active}
+        onChange={(key) =>
+          setParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.delete('section');
+              if (key === 'general') next.delete('tab');
+              else next.set('tab', key);
+              return next;
+            },
+            { replace: true },
+          )
+        }
+        items={[
+          { key: 'general', label: '常规设置', forceRender: true, children: <GeneralSettings /> },
+          {
+            key: 'monitoring',
+            label: '指标监控',
+            children: active === 'monitoring' ? <MonitoringPanel /> : null,
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+function GeneralSettings() {
   const bootstrap = useBootstrap();
   const { settings } = bootstrap;
   const { preview, clearPreview } = useTheme();
@@ -112,7 +143,9 @@ export function Component() {
   const [form] = Form.useForm<FormValues>();
   const [baseline, setBaseline] = useState(() => pickValues(settings));
   const [editingRevision, setEditingRevision] = useState(settings.revision);
-  const values = Form.useWatch(watchValues, form);
+  // Keep dirty state outside Form's watch subscription: hidden tab contents can
+  // suspend subscriptions while the preserved field store continues to change.
+  const [values, setValues] = useState(() => pickValues(settings));
   const dirty =
     values?.theme_mode !== undefined &&
     (values.theme_mode !== baseline.theme_mode ||
@@ -122,7 +155,10 @@ export function Component() {
   const chooseDirectory = useMutation({
     mutationFn: chooseOutputDirectory,
     onSuccess: (directory) => {
-      if (directory) form.setFieldValue('output_directory', directory);
+      if (directory) {
+        form.setFieldValue('output_directory', directory);
+        setValues((current) => ({ ...current, output_directory: directory }));
+      }
     },
     onError: (error: Error) => void message.error(error.message || '无法打开文件夹选择器'),
   });
@@ -146,6 +182,7 @@ export function Component() {
       const next = pickValues(saved);
       form.setFieldsValue(next);
       setBaseline(next);
+      setValues(next);
       clearPreview();
       setEditingRevision(saved.revision);
       void message.success('偏好已保存');
@@ -154,10 +191,11 @@ export function Component() {
   });
   const undo = () => {
     form.setFieldsValue(baseline);
+    setValues(baseline);
     clearPreview();
   };
   return (
-    <div className="page workspace-page calm-page preferences-page">
+    <div>
       <UnsavedSettingsGuard dirty={dirty} />
       <Form
         id="settings-preferences"
@@ -166,7 +204,8 @@ export function Component() {
         layout="vertical"
         initialValues={baseline}
         disabled={save.isPending}
-        onValuesChange={(changed) => {
+        onValuesChange={(changed, all: FormValues) => {
+          setValues(all);
           if (changed.theme_mode !== undefined) preview(changed.theme_mode as ThemeMode);
         }}
         onFinish={(values) => save.mutate({ ...values, expected_revision: editingRevision })}
@@ -205,7 +244,10 @@ export function Component() {
                   <Button
                     type="link"
                     size="small"
-                    onClick={() => form.setFieldValue('output_directory', '')}
+                    onClick={() => {
+                      form.setFieldValue('output_directory', '');
+                      setValues((current) => ({ ...current, output_directory: '' }));
+                    }}
                   >
                     恢复默认
                   </Button>
@@ -265,7 +307,6 @@ export function Component() {
         </div>
       </Form>
       <div className="settings-grid settings-secondary">
-        <CacheMetricsCard />
         <Card
           className="settings-card settings-data-card"
           title={
