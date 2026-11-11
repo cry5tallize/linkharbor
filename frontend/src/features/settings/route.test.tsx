@@ -78,6 +78,27 @@ describe('settings commands', () => {
     expect(updateGeneral).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: '保存设置' })).not.toBeInTheDocument();
   });
+  it('uses Statistic for runtime details and explains GC metrics via focusable icons', async () => {
+    renderSettings({}, '/settings?tab=monitoring');
+    await screen.findByText('区间 GC 暂停 P95');
+    expect(screen.getByRole('heading', { name: '运行详情' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '垃圾回收' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('垃圾回收'));
+    const gc = await screen.findByRole('region', { name: '垃圾回收' });
+    expect(gc.querySelectorAll('.ant-statistic').length).toBe(8);
+    fireEvent.click(screen.getByText('内存与分配'));
+    expect(
+      screen.getByRole('region', { name: '内存与分配' }).querySelectorAll('.ant-statistic').length,
+    ).toBe(8);
+    const pauseHelp = within(gc).getByRole('button', { name: '说明：暂停 P50 / P95 / P99' });
+    fireEvent.focus(pauseHelp);
+    expect(await screen.findByText(/不是一次完整 GC 从开始到结束的耗时/)).toBeInTheDocument();
+    expect(within(gc).getByText('0.032 ms / 0.064 ms / 0.064 ms')).toBeInTheDocument();
+    expect(within(gc).getByRole('button', { name: '说明：累计 GC / Assist CPU' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '说明：区间分配速率' })).toBeVisible();
+    fireEvent.click(screen.getByText('数据库连接池'));
+    expect(screen.getByRole('button', { name: '说明：累计等待' })).toBeVisible();
+  }, 30000);
   it('defaults to general settings without starting a monitoring query', () => {
     renderSettings();
     expect(screen.getByRole('tab', { name: '常规设置' })).toHaveAttribute('aria-selected', 'true');

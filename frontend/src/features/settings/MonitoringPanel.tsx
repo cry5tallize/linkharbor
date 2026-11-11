@@ -1,23 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Collapse,
-  Descriptions,
-  Empty,
-  Select,
-  Skeleton,
-  Space,
-  Switch,
-  Tag,
-} from 'antd';
+import { Alert, Button, Card, Empty, Select, Skeleton, Space, Switch, Tag } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CacheSnapshot, MonitoringView } from '@/shared/contracts';
 import { formatBytes } from '@/features/notes/labels';
 import { getMonitoringView } from './api';
 import { CacheMetricsCard } from './CacheMetricsCard';
+import { MetricHelp } from './MetricHelp';
+import { RuntimeDetails } from './RuntimeDetails';
 import { mergeMonitoringView, milliseconds } from './monitoring-metrics';
 
 const MonitoringCharts = lazy(() => import('./MonitoringCharts'));
@@ -159,11 +149,21 @@ export function MonitoringPanel() {
           >
             <dl className="monitoring-overview">
               <div>
-                <dt>当前堆对象占用</dt>
+                <dt>
+                  <MetricHelp
+                    label="当前堆对象占用"
+                    explanation="现在 Go 后端堆里的对象占用多少空间；不等于整个应用进程占用，也不包括 WebView。"
+                  />
+                </dt>
                 <dd>{formatBytes(p.heap_bytes)}</dd>
               </div>
               <div>
-                <dt>区间分配速率</dt>
+                <dt>
+                  <MetricHelp
+                    label="区间分配速率"
+                    explanation="最近两次有效采样之间，Go 平均每秒新分配多少内存；即使分配很多，GC 也可能同时回收，所以不是内存每秒净增长。"
+                  />
+                </dt>
                 <dd>
                   {interval.valid
                     ? formatBytes(interval.allocated_bytes / (interval.duration_ms / 1000)) + '/s'
@@ -171,17 +171,32 @@ export function MonitoringPanel() {
                 </dd>
               </div>
               <div>
-                <dt>GC 总次数 / 区间新增</dt>
+                <dt>
+                  <MetricHelp
+                    label="GC 总次数 / 区间新增"
+                    explanation="本次启动以来 GC 总共运行多少轮 / 最近有效采样区间又运行多少轮；不是暂停次数，也不是回收耗时。"
+                  />
+                </dt>
                 <dd>
                   {number(p.gc_total)} / {interval.valid ? number(interval.gc_cycles) : '—'}
                 </dd>
               </div>
               <div>
-                <dt>区间 GC 暂停 P95</dt>
+                <dt>
+                  <MetricHelp
+                    label="区间 GC 暂停 P95"
+                    explanation="最近有效采样区间里，约 95% 的 GC 短暂停顿不超过这个估算时长；没有暂停样本时显示 —。不是一次完整 GC 回收耗时。"
+                  />
+                </dt>
                 <dd>{milliseconds(interval.gc_pause_p95_ms)}</dd>
               </div>
               <div>
-                <dt>Goroutine</dt>
+                <dt>
+                  <MetricHelp
+                    label="Goroutine"
+                    explanation="当前 Go 后端有多少个轻量协程，包括正在运行和等待中的；不是操作系统线程数。"
+                  />
+                </dt>
                 <dd>{number(p.goroutines)}</dd>
               </div>
             </dl>
@@ -193,235 +208,13 @@ export function MonitoringPanel() {
           <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
             <MonitoringCharts points={view.history || []} resolutionMS={view.resolution_ms} />
           </Suspense>
-          <Collapse
-            className="monitoring-details"
-            items={[
-              {
-                key: 'runtime',
-                label: '运行详情 · 内存、GC、调度与数据库',
-                children: (
-                  <>
-                    <Descriptions
-                      title="内存与分配"
-                      column={{ xs: 1, sm: 2, lg: 3 }}
-                      size="small"
-                      items={[
-                        {
-                          key: 'mapped',
-                          label: 'Go 映射内存',
-                          children: formatBytes(p.mapped_bytes),
-                        },
-                        {
-                          key: 'free',
-                          label: '堆空闲 / 未用空间',
-                          children:
-                            formatBytes(p.heap_free_bytes) +
-                            ' / ' +
-                            formatBytes(p.heap_unused_bytes),
-                        },
-                        {
-                          key: 'released',
-                          label: '堆已归还系统',
-                          children: formatBytes(p.heap_released_bytes),
-                        },
-                        { key: 'stack', label: '栈内存', children: formatBytes(p.stack_bytes) },
-                        {
-                          key: 'metadata',
-                          label: '运行时元数据',
-                          children: formatBytes(p.metadata_bytes),
-                        },
-                        { key: 'objects', label: '当前堆对象数', children: number(p.heap_objects) },
-                        {
-                          key: 'allocated',
-                          label: '累计分配 / 释放',
-                          children:
-                            formatBytes(p.allocated_bytes) + ' / ' + formatBytes(p.freed_bytes),
-                        },
-                        {
-                          key: 'object-total',
-                          label: '累计分配 / 释放对象',
-                          children: number(p.allocated_objects) + ' / ' + number(p.freed_objects),
-                        },
-                      ]}
-                    />
-                    <Descriptions
-                      title="垃圾回收"
-                      column={{ xs: 1, sm: 2, lg: 3 }}
-                      size="small"
-                      items={[
-                        {
-                          key: 'cycles',
-                          label: '自动 / 强制 GC',
-                          children: number(p.gc_automatic) + ' / ' + number(p.gc_forced),
-                        },
-                        {
-                          key: 'goal',
-                          label: 'GC 堆目标',
-                          children: formatBytes(p.heap_goal_bytes),
-                        },
-                        {
-                          key: 'gogc',
-                          label: 'GOGC',
-                          children: p.gogc === 18446744073709552000 ? '关闭' : number(p.gogc) + '%',
-                        },
-                        {
-                          key: 'limit',
-                          label: 'Go 内存软上限',
-                          children:
-                            p.memory_limit_bytes === null
-                              ? '未设置'
-                              : formatBytes(p.memory_limit_bytes),
-                        },
-                        {
-                          key: 'percentiles',
-                          label: '暂停 P50 / P95 / P99',
-                          children: [
-                            interval.gc_pause_p50_ms,
-                            interval.gc_pause_p95_ms,
-                            interval.gc_pause_p99_ms,
-                          ]
-                            .map(milliseconds)
-                            .join(' / '),
-                        },
-                        {
-                          key: 'samples',
-                          label: '区间暂停样本数',
-                          children: number(interval.gc_pause_samples),
-                        },
-                        {
-                          key: 'cpu',
-                          label: '累计 GC / Assist CPU',
-                          children:
-                            number(p.gc_cpu_seconds) +
-                            ' / ' +
-                            number(p.gc_assist_seconds) +
-                            ' CPU-s',
-                        },
-                        {
-                          key: 'cpu-share',
-                          label: '区间 GC CPU 占比',
-                          children:
-                            interval.valid && interval.cpu_seconds > 0
-                              ? number((interval.gc_cpu_seconds / interval.cpu_seconds) * 100) + '%'
-                              : '—',
-                        },
-                      ]}
-                    />
-                    <Descriptions
-                      title="调度与运行状态"
-                      column={{ xs: 1, sm: 2, lg: 3 }}
-                      size="small"
-                      items={[
-                        {
-                          key: 'uptime',
-                          label: '监控运行时长',
-                          children: number(latest.elapsed_ms / 60000) + ' 分钟',
-                        },
-                        { key: 'go', label: 'Go 版本', children: view.go_version },
-                        { key: 'procs', label: 'GOMAXPROCS', children: number(p.gomaxprocs) },
-                        {
-                          key: 'sched',
-                          label: '区间调度等待 P95 / P99',
-                          children:
-                            milliseconds(interval.scheduler_p95_ms) +
-                            ' / ' +
-                            milliseconds(interval.scheduler_p99_ms),
-                        },
-                        {
-                          key: 'mutex',
-                          label: '累计锁等待',
-                          children: number(p.mutex_wait_seconds) + ' s',
-                        },
-                        {
-                          key: 'mutex-delta',
-                          label: '区间锁等待增量',
-                          children: interval.valid
-                            ? milliseconds(interval.mutex_wait_seconds * 1000)
-                            : '—',
-                        },
-                      ]}
-                    />
-                    {!latest.business_error && (
-                      <div className="monitoring-table-wrap">
-                        <table className="monitoring-table">
-                          <caption>数据库连接池 · 累计等待并非 SQL 执行耗时</caption>
-                          <thead>
-                            <tr>
-                              {[
-                                '连接池',
-                                '打开 / 上限',
-                                '使用中',
-                                '空闲',
-                                '等待次数',
-                                '累计等待',
-                              ].map((name) => (
-                                <th key={name} scope="col">
-                                  {name}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(['reader', 'writer'] as const).map((key) => {
-                              const pool = latest.business.database[key];
-                              return (
-                                <tr key={key}>
-                                  <th scope="row">{key === 'reader' ? '读取' : '写入'}</th>
-                                  <td>
-                                    {pool.OpenConnections} / {pool.MaxOpenConnections}
-                                  </td>
-                                  <td>{pool.InUse}</td>
-                                  <td>{pool.Idle}</td>
-                                  <td>{pool.WaitCount}</td>
-                                  <td>{milliseconds(pool.WaitDuration / 1e6)}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                    <Descriptions
-                      title="采集器"
-                      column={{ xs: 1, sm: 2, lg: 3 }}
-                      size="small"
-                      items={[
-                        {
-                          key: 'cost',
-                          label: '本次采集耗时',
-                          children: milliseconds(latest.collection_ms),
-                        },
-                        {
-                          key: 'missed',
-                          label: '漏采次数',
-                          children: number(latest.missed_samples),
-                        },
-                        {
-                          key: 'points',
-                          label: '明细 / 分钟历史点数',
-                          children: view.raw_points + ' / ' + view.minute_points,
-                        },
-                        {
-                          key: 'retention',
-                          label: '保留策略',
-                          children: '5 秒 × 2 小时；1 分钟 × 24 小时',
-                        },
-                        {
-                          key: 'unsupported',
-                          label: '不支持的指标',
-                          children: view.unsupported?.length ? view.unsupported.join('、') : '无',
-                        },
-                      ]}
-                    />
-                    <p className="monitoring-footnote">
-                      Go 映射内存不是进程工作集。CPU 指标为 Go 运行时估算，只与同类运行时 CPU
-                      指标比较。累计锁等待可能超过墙上时间。
-                    </p>
-                  </>
-                ),
-              },
-            ]}
-          />
+          <section className="monitoring-details" aria-label="运行详情">
+            <div className="monitoring-details-heading">
+              <h2>运行详情</h2>
+              <span>按需展开指标</span>
+            </div>
+            <RuntimeDetails view={view} />
+          </section>
         </>
       ) : (
         !query.isError && <Empty description="尚无运行采样" />

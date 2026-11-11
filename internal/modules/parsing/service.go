@@ -278,6 +278,7 @@ func (s *Service) execute(ctx context.Context, j Job, a *activeJob) {
 	if ctx.Err() != nil {
 		failure = nil
 	}
+	slog.Error("parse job stopped", "job_id", j.ID, "state", state, "error", err)
 	if e := s.repository.StopParseGroup(cleanup, j.ID, state, failure); e != nil && !errors.Is(e, ErrConflict) {
 		slog.Error("stop parse collection", "job_id", j.ID, "error", e)
 	}
@@ -350,6 +351,12 @@ func (s *Service) Resume(ctx context.Context, id string, retry bool) (Job, error
 	if j.State == Limited {
 		return Job{}, errors.New("已达配置上限，请扩大范围后新建作业")
 	}
+	// A job that stopped because of a failure must retry what failed. The plain
+	// resume path only clears in-flight items, so 继续 used to return to the same
+	// failed notes and sources without fetching anything again.
+	if j.Failure != nil {
+		retry = true
+	}
 	sources, err := s.repository.ParseGroupSources(ctx, id)
 	if err != nil {
 		return Job{}, err
@@ -387,7 +394,28 @@ func asFailure(err error) *notes.Failure {
 	if errors.Is(err, accounts.ErrChanged) {
 		return &notes.Failure{Kind: notes.ErrorAccount, Message: "账号凭据已更新，请创建新的作业"}
 	}
-	return &notes.Failure{Kind: notes.ErrorResponse, Message: "解析或分页失败，请查看来源和结果后重试", Retryable: true}
+	// Keep the underlying error next to the generic sentence. Reporting one fixed
+	// sentence for every unexpected error left the user, the result list and the
+	// logs unable to tell a timeout from a database or pagination fault.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &notes.Failure{Kind: notes.ErrorNetwork, Message: "解析超时：" + causeText(err), Retryable: true}
+	}
+	return &notes.Failure{Kind: notes.ErrorResponse, Message: "解析或分页失败：" + causeText(err), Retryable: true}
+}
+
+// causeText is the short, single-line reason a failure is reported with.
+func causeText(err error) string {
+	text := strings.TrimSpace(err.Error())
+	if index := strings.IndexAny(text, "\r\n"); index >= 0 {
+		text = strings.TrimSpace(text[:index])
+	}
+	if text == "" {
+		return "未知错误"
+	}
+	if runes := []rune(text); len(runes) > 240 {
+		text = string(runes[:240]) + "…"
+	}
+	return text
 }
 func fatal(err error) bool {
 	f := asFailure(err)

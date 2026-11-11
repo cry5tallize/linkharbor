@@ -102,7 +102,14 @@ export const CacheMetricsCard = memo(function CacheMetricsCard({
         className="settings-card cache-overview-card"
         title={
           <span className="settings-card-title">
-            <DatabaseOutlined />
+            <Tooltip
+              title="这里看搜索页和用户列表页的缓存命中、占用与淘汰情况。"
+              trigger={['hover', 'focus', 'click']}
+            >
+              <button type="button" className="monitoring-help" aria-label="说明：缓存指标">
+                <DatabaseOutlined aria-hidden="true" />
+              </button>
+            </Tooltip>
             缓存指标
           </span>
         }
@@ -251,7 +258,14 @@ export const CacheMetricsCard = memo(function CacheMetricsCard({
         className="settings-card cache-requests-card"
         title={
           <span className="settings-card-title">
-            <CloudOutlined />
+            <Tooltip
+              title="搜索和用户相关接口发出的远端请求统计，不包含应用里所有网络请求。"
+              trigger={['hover', 'focus', 'click']}
+            >
+              <button type="button" className="monitoring-help" aria-label="说明：远端请求">
+                <CloudOutlined aria-hidden="true" />
+              </button>
+            </Tooltip>
             远端请求
           </span>
         }

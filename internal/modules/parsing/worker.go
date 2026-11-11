@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +76,7 @@ func (s *Service) run(ctx context.Context, j Job) error {
 				if ctx.Err() != nil || fatal(err) {
 					return err
 				}
+				slog.Error("parse source failed", "job_id", j.ID, "source_id", source.ID, "error", err)
 				source.State = SourceFailed
 				source.Failure = asFailure(err)
 				if err = s.failSource(ctx, j, source, err); err != nil {
@@ -102,6 +104,7 @@ func (s *Service) run(ctx context.Context, j Job) error {
 				if ctx.Err() != nil || fatal(err) {
 					return err
 				}
+				slog.Error("parse source failed", "job_id", j.ID, "source_id", source.ID, "error", err)
 				source.State = SourceFailed
 				source.Failure = asFailure(err)
 				if err = s.failSource(ctx, j, source, err); err != nil {
@@ -363,6 +366,7 @@ func (s *Service) detail(ctx context.Context, j Job, i Item) error {
 		if ctx.Err() != nil || fatal(err) {
 			return err
 		}
+		slog.Error("parse note failed", "job_id", j.ID, "item_id", i.ID, "note_id", i.NoteID, "error", err)
 		return s.repository.SetParseItemOutcome(ctx, j, i, ItemFailed, "", "", asFailure(err))
 	}
 	if p.Note.ID != i.NoteID || p.AccountID != i.AccountID || p.CredentialVersion != i.CredentialVersion {
