@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhs"
+	"github.com/cry5tallize/linkharbor/internal/xhs"
 	"github.com/joho/godotenv"
 )
 

@@ -72,10 +72,10 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
   return (
     <div className={'workspace-sidebar' + (collapsed ? ' is-collapsed' : '')}>
       <div className="sidebar-brand">
-        <img src={icon} width={44} height={44} alt="XHS Desktop" draggable={false} />
+        <img src={icon} width={44} height={44} alt="LinkHarbor" draggable={false} />
         {!collapsed && (
           <div>
-            <strong>XHS Desktop</strong>
+            <strong>LinkHarbor</strong>
             <span>笔记工作空间</span>
           </div>
         )}

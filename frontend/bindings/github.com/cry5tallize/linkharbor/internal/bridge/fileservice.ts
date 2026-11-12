@@ -5,10 +5,6 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as monitoring$0 from "../modules/monitoring/models.js";
-
-export function View(input: monitoring$0.Query): $CancellablePromise<monitoring$0.View> {
-    return $Call.ByID(215919145, input);
+export function ChooseOutputDirectory(): $CancellablePromise<string> {
+    return $Call.ByID(1860997561);
 }

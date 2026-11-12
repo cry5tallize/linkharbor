@@ -4,7 +4,7 @@
 
 ## 包与职责
 
-目标目录 `desktop/internal/xhsapi/`，包路径 `github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi`。
+目标目录 `desktop/internal/xhsapi/`，包路径 `github.com/cry5tallize/linkharbor/internal/xhsapi`。
 
 - `Client` 直接提供 PC 方法，接收用户 Cookie，管理同一账户的 Session 和 HTTP 传输。
 - 覆盖账户、用户、笔记、搜索、评论、通知及配置接口。

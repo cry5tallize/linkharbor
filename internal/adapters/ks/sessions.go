@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 )
 
 // CookieSource is the account port. *accounts.Service already satisfies it.

@@ -3,7 +3,7 @@ package accounts
 import (
 	"errors"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 type Status int8

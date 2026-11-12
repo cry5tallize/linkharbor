@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/sign"
+	"github.com/cry5tallize/linkharbor/internal/ks/sign"
 )
 
 // maxPages bounds a paginated call so a server that keeps returning the same

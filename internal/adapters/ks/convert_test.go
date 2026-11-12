@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 )
 
 func videoWork() *kuaishou.Work {

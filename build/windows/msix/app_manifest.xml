@@ -8,15 +8,15 @@
   IgnorableNamespaces="uap3">
 
   <Identity
-    Name="com.example.demo"
-    Publisher="CN=My Company"
+    Name="com.cry5tallize.linkharbor"
+    Publisher="CN=cry5tallize"
     Version="0.1.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>My Product</DisplayName>
-    <PublisherDisplayName>My Company</PublisherDisplayName>
-    <Description>A demo application</Description>
+    <DisplayName>LinkHarbor</DisplayName>
+    <PublisherDisplayName>cry5tallize</PublisherDisplayName>
+    <Description>多平台作品解析与下载管理</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -29,10 +29,10 @@
   </Resources>
 
   <Applications>
-    <Application Id="com.example.demo" Executable="demo.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="com.cry5tallize.linkharbor" Executable="linkharbor.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="My Product"
-        Description="A demo application"
+        DisplayName="LinkHarbor"
+        Description="多平台作品解析与下载管理"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
@@ -41,7 +41,7 @@
       </uap:VisualElements>
 
       <Extensions>
-        <desktop:Extension Category="windows.fullTrustProcess" Executable="demo.exe" />
+        <desktop:Extension Category="windows.fullTrustProcess" Executable="linkharbor.exe" />
 
 
       </Extensions>

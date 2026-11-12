@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { Profile, ThemeMode, type Bootstrap, type General } from '@/shared/contracts';
-import { RuntimeState } from '../../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto/models';
+import { RuntimeState } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/bridge/dto/models';
 import { BootstrapContext, bootstrapKey } from '@/app/bootstrap-context';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import { MemoryRouter } from 'react-router';
@@ -19,7 +19,7 @@ vi.mock('./MonitoringCharts', () => ({ default: () => <div>运行趋势</div> })
 vi.mock('./CoverCacheSettings', () => ({ CoverCacheSettings: () => <div>封面缓存</div> }));
 
 const bootstrap: Bootstrap = {
-  name: 'XHS Desktop',
+  name: 'LinkHarbor',
   version: '0.1.0',
   profile: Profile.Development,
   state: RuntimeState.StateReady,

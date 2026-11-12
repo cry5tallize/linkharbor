@@ -25,7 +25,7 @@ import {
   type PlanPreview,
   type CacheSnapshot,
 } from '@/shared/contracts';
-import { RuntimeState } from '../../bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto/models';
+import { RuntimeState } from '../../bindings/github.com/cry5tallize/linkharbor/internal/bridge/dto/models';
 import { automaticVideo } from '@/features/downloads/selection';
 
 export const fixtureNoteID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -100,7 +100,7 @@ export const fixtureCacheSnapshot: CacheSnapshot = {
   },
 };
 export const fixtureBootstrap: Bootstrap = {
-  name: 'XHS Desktop',
+  name: 'LinkHarbor',
   version: '0.1.0',
   profile: Profile.Development,
   state: RuntimeState.StateReady,

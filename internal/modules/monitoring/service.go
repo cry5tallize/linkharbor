@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
+	"github.com/cry5tallize/linkharbor/internal/cachex"
 )
 
 const (

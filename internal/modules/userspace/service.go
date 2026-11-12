@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/cachex"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/cachex"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 	"log/slog"
 	"slices"
 	"strings"
@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/content"
 )
 
 const pageSize = 30

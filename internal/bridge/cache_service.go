@@ -2,8 +2,8 @@ package bridge
 
 import (
 	"context"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/search"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
+	"github.com/cry5tallize/linkharbor/internal/modules/search"
+	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
 	"time"
 )
 

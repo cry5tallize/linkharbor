@@ -1,6 +1,6 @@
 # 快手签名（sig4）
 
-`github.com/cry5tallize/xhs_spider_desktop/internal/ks/sign` 是纯 Go 的 `__NS_hxfalcon` 实现。没有 JavaScript 运行时，没有 cgo，不启动子进程，也不读取浏览器配置。
+`github.com/cry5tallize/linkharbor/internal/ks/sign` 是纯 Go 的 `__NS_hxfalcon` 实现。没有 JavaScript 运行时，没有 cgo，不启动子进程，也不读取浏览器配置。
 
 浏览器在 `www.kuaishou.com`、`live.kuaishou.com` 和创作者站上用一套混淆过的引擎生成令牌：
 

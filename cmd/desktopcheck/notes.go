@@ -9,11 +9,11 @@ import (
 	"os"
 	"time"
 
-	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
+	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
+	"github.com/cry5tallize/linkharbor/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
 )
 
 // These commands never send an HTTP request. Use a named directory so imports

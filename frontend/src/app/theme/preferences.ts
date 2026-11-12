@@ -1,5 +1,6 @@
 import { ThemeMode } from '@/shared/contracts';
 
+// Keep the original storage keys so existing WebView theme preferences survive renames.
 const preferenceKey = 'xhs-desktop.theme';
 export function readThemePreference(): ThemeMode {
   try {

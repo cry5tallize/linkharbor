@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 )
 
 // The parse workspace used to show one fixed sentence for every unexpected

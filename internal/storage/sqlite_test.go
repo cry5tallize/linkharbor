@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
+	"github.com/cry5tallize/linkharbor/internal/modules/settings"
 )
 
 func openTestStore(t *testing.T) *Store {

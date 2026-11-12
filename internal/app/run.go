@@ -6,10 +6,10 @@ import (
 	"io/fs"
 	"sync/atomic"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/filemanager"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/bridge"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/platform/filemanager"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -48,7 +48,7 @@ func Run(assets fs.FS) (err error) {
 		return wails.Dialog.OpenFile().SetTitle("选择默认下载目录").CanChooseFiles(false).CanChooseDirectories(true).PromptForSingleSelection()
 	}
 	wails = application.New(application.Options{
-		Name: Name, Description: "小红书笔记解析与下载管理",
+		Name: Name, Description: "多平台作品解析与下载管理",
 		Services: []application.Service{
 			application.NewService(bridge.NewLifecycleService(runtime)),
 			application.NewService(bridge.NewAppService(runtime, appearance)),

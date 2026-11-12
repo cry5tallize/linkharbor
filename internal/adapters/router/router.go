@@ -12,14 +12,14 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
-	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
+	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 // Router implements the note and parsing module ports.

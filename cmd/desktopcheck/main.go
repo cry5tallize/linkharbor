@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/bridge/dto"
+	"github.com/cry5tallize/linkharbor/internal/modules/settings"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
 )
 
 func main() {
@@ -53,7 +53,7 @@ func run(args []string) (err error) {
 	}
 	ephemeral := *directory == ""
 	if ephemeral {
-		*directory, err = os.MkdirTemp("", "xhs-desktop-check-")
+		*directory, err = os.MkdirTemp("", "linkharbor-check-")
 		if err != nil {
 			return err
 		}

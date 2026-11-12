@@ -10,45 +10,45 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as parsing$0 from "../modules/parsing/models.js";
 
 export function Cancel(id: string): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(972034202, id);
+    return $Call.ByID(1225858224, id);
 }
 
 export function Get(id: string): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(2833979420, id);
+    return $Call.ByID(1014032398, id);
 }
 
 export function GetDefaultConfig(): $CancellablePromise<parsing$0.Config> {
-    return $Call.ByID(1519870163);
+    return $Call.ByID(3390983665);
 }
 
 export function Items(q: parsing$0.ItemQuery): $CancellablePromise<parsing$0.ItemPage> {
-    return $Call.ByID(3612017876, q);
+    return $Call.ByID(3344326526, q);
 }
 
 export function List(): $CancellablePromise<parsing$0.Job[] | null> {
-    return $Call.ByID(564214536);
+    return $Call.ByID(3722526366);
 }
 
 export function Origins(id: string): $CancellablePromise<parsing$0.Origin[] | null> {
-    return $Call.ByID(1917497699, id);
+    return $Call.ByID(2147133493, id);
 }
 
 export function Pause(id: string): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(432304658, id);
+    return $Call.ByID(2578698980, id);
 }
 
 export function Resume(id: string): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(3662446067, id);
+    return $Call.ByID(3982382957, id);
 }
 
 export function RetryFailed(id: string): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(3114031123, id);
+    return $Call.ByID(3783642917, id);
 }
 
 export function Sources(id: string): $CancellablePromise<parsing$0.Source[] | null> {
-    return $Call.ByID(872499650, id);
+    return $Call.ByID(2563081156, id);
 }
 
 export function Start(i: parsing$0.Start): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(2033217084, i);
+    return $Call.ByID(3685230778, i);
 }

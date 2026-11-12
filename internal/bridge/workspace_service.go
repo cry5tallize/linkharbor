@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"context"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace"
+	"github.com/cry5tallize/linkharbor/internal/modules/workspace"
 )
 
 type WorkspaceBackend interface {

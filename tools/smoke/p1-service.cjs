@@ -25,7 +25,7 @@ async function rpc(object, method, args) {
 }
 
 async function binding(service, name, ...args) {
-  const file = path.join(desktop, 'frontend/bindings/github.com/cry5tallize/xhs_spider_desktop/internal/bridge', service + '.ts');
+  const file = path.join(desktop, 'frontend/bindings/github.com/cry5tallize/linkharbor/internal/bridge', service + '.ts');
   const source = fs.readFileSync(file, 'utf8');
   const body = source.slice(source.indexOf(`export function ${name}(`));
   const match = body.match(/\$Call\.ByID\((\d+)/);
@@ -50,7 +50,7 @@ async function main() {
   assert.equal(after.settings.theme_mode, 3);
   assert.equal(after.settings.max_concurrent_notes, 2);
   const html = await (await fetch(origin, { signal: AbortSignal.timeout(10_000) })).text();
-  assert.ok(html.includes('XHS Desktop'));
+  assert.ok(html.includes('LinkHarbor'));
   console.log(JSON.stringify({ passed: true, verify_persisted_values: verifyOnly, schema_version: after.schema_version, revision: after.settings.revision, updated_at_ms: after.settings.updated_at_ms }, null, 2));
   await runtime.Application.Quit(); // Real npm runtime -> Wails service shutdown, not process kill.
 }

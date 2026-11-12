@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 // Expander follows Kuaishou share links without any account.

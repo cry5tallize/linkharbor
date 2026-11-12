@@ -78,7 +78,7 @@ func ParseUserURL(input string) (UserRef, error) {
 	if source == "" {
 		source = "pc_search"
 	}
-	return UserRef{id, lastQuery(q, "xsec_token"), source}, nil
+	return UserRef{ID: id, Token: lastQuery(q, "xsec_token"), Source: source}, nil
 }
 
 func (c *Client) GetNote(ctx context.Context, noteURL string) (*Response, error) {

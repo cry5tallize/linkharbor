@@ -4,7 +4,7 @@ package secrets
 
 import (
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 )
 
 type Protector struct{}

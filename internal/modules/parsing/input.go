@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 )
 
 var sharedURL = regexp.MustCompile(`https?://[^\s<>“”「」()（）]+`)

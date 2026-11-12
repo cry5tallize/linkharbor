@@ -16,29 +16,29 @@ import * as downloads$0 from "../modules/downloads/models.js";
 import * as parsing$0 from "../modules/parsing/models.js";
 
 export function ClearCovers(ids: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(2626821510, ids);
+    return $Call.ByID(1680252032, ids);
 }
 
 export function CoverStats(): $CancellablePromise<covers$0.Stats> {
-    return $Call.ByID(1141534131);
+    return $Call.ByID(3878255621);
 }
 
 export function EnsureCovers(ids: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(1566466487, ids);
+    return $Call.ByID(3953043409, ids);
 }
 
 export function GetDownloadDefaults(): $CancellablePromise<downloads$0.Config> {
-    return $Call.ByID(4270837957);
+    return $Call.ByID(504347983);
 }
 
 export function Remove(ids: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(2187687517, ids);
+    return $Call.ByID(3346522651, ids);
 }
 
 export function Reparse(input: parsing$0.ReparseInput): $CancellablePromise<parsing$0.ReparseResult> {
-    return $Call.ByID(2650619807, input);
+    return $Call.ByID(1619791345, input);
 }
 
 export function SaveDownloadDefaults(c: downloads$0.Config): $CancellablePromise<void> {
-    return $Call.ByID(395958674, c);
+    return $Call.ByID(3627766980, c);
 }

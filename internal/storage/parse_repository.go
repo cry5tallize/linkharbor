@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 )
 
 func scanParseJob(row scanner) (notes.ParseJob, error) {

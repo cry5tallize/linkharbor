@@ -217,7 +217,7 @@ describe('native titlebar commands', () => {
   });
   it('uses the supplied brand artwork and preserves navigation when collapsed', async () => {
     renderShell();
-    expect(screen.getByRole('img', { name: 'XHS Desktop' })).toHaveAttribute(
+    expect(screen.getByRole('img', { name: 'LinkHarbor' })).toHaveAttribute(
       'src',
       expect.stringContaining('icon.webp'),
     );

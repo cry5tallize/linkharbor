@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 func TestResolvePicksThePlatform(t *testing.T) {

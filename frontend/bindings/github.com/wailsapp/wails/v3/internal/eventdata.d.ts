@@ -7,7 +7,7 @@ import type { Events } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import type * as downloads$0 from "../../../../cry5tallize/xhs_spider_desktop/internal/modules/downloads/models.js";
+import type * as downloads$0 from "../../../../cry5tallize/linkharbor/internal/modules/downloads/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {

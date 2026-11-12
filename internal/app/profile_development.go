@@ -2,6 +2,6 @@
 
 package app
 
-import "github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
+import "github.com/cry5tallize/linkharbor/internal/platform/paths"
 
 const buildProfile = paths.Development

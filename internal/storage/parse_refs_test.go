@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/router"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/secrets"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/testkit/parsefixture"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/adapters/router"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/platform/secrets"
+	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type referenceFetch struct {

@@ -17,7 +17,7 @@ wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico -macf
 ## Generation prompt
 
 Use case: illustration-story.
-Asset type: final PNG desktop application icon for XHS Desktop, a friendly personal workspace for parsing, previewing, collecting and downloading notes, photos, videos and LivePhotos.
+Asset type: final PNG desktop application icon for LinkHarbor, a friendly personal workspace for parsing, previewing, collecting and downloading notes, photos, videos and LivePhotos.
 
 Create ONE finished square app icon, approximately 1024 x 1024. Replace the previous abstract letter logo concept with a genuinely charming ORIGINAL anime chibi GIRL mascot. Absolutely NO letters, NO monogram, NO X-shaped logo, NO typography.
 

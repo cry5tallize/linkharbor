@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/library"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/library"
 )
 
 // The library is a note-level projection over persisted download results.

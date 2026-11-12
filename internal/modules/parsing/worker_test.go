@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 // plainSecrets keeps the ref blob readable, so a test can assert what the item

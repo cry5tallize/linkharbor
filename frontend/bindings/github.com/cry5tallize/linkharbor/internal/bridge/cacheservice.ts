@@ -7,12 +7,8 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as dto$0 from "./dto/models.js";
+import * as $models from "./models.js";
 
-export function GetBootstrap(): $CancellablePromise<dto$0.Bootstrap> {
-    return $Call.ByID(3645869973);
-}
-
-export function SetWindowAppearance(dark: boolean): $CancellablePromise<void> {
-    return $Call.ByID(600026391, dark);
+export function Snapshot(): $CancellablePromise<$models.CacheSnapshot> {
+    return $Call.ByID(3940748000);
 }

@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 // MediaFilter selects whole works by their dominant media, not individual

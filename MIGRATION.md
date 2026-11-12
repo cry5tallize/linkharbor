@@ -1,6 +1,6 @@
 # xhs_utils 核心迁移计划
 
-模块：`github.com/cry5tallize/xhs_spider_desktop`。
+模块：`github.com/cry5tallize/linkharbor`。
 
 范围：将 `xhs_utils/xhs_core`、`xhs_utils/xhs_pc` 的 PC Cookie 调用链移植为原生 Go。用户提供完整 Cookie；算法运行不依赖 Python、Node 或 JS 引擎。
 

@@ -6,9 +6,9 @@ version: '3'
 # This information is used to generate the build assets.
 info:
   companyName: "cry5tallize"
-  productName: "XHS Desktop"
-  productIdentifier: "com.cry5tallize.xhsspiderdesktop"
-  description: "小红书笔记解析与下载管理"
+  productName: "LinkHarbor"
+  productIdentifier: "com.cry5tallize.linkharbor"
+  description: "多平台作品解析与下载管理"
   copyright: "(c) 2026 cry5tallize"
   comments: "Wails 3 desktop application"
   version: "0.1.0"

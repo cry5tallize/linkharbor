@@ -3,7 +3,7 @@
 Go 1.22+，无需 Python 或 Node.js。纯 Go 的客户端与命令行工具，覆盖**直播流**和**作品**两条线。
 
 > **本仓库中的定位**：这个目录是从上游 `streamget-go` 收录进来的独立库，包路径已改为
-> `github.com/cry5tallize/xhs_spider_desktop/internal/ks/...`。本仓库只调用它的库接口，
+> `github.com/cry5tallize/linkharbor/internal/ks/...`。本仓库只调用它的库接口，
 > **没有收录 `cmd/ks` 命令行工具**，因此下文「启动」「命令行」两节是上游用法，在本仓库不适用；
 > 应用侧的接入方式见 `internal/adapters/ks`。
 

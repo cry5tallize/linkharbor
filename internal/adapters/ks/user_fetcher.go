@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 // UserFetcher pages through one author's works.

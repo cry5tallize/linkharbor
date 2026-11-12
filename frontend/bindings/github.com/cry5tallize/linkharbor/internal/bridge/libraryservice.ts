@@ -16,13 +16,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as library$0 from "../modules/library/models.js";
 
 export function Author(id: string): $CancellablePromise<library$0.Author> {
-    return $Call.ByID(1221515748, id);
+    return $Call.ByID(1203377770, id);
 }
 
 export function Authors(input: library$0.AuthorInput): $CancellablePromise<library$0.AuthorPage> {
-    return $Call.ByID(882935989, input);
+    return $Call.ByID(49334619, input);
 }
 
 export function Works(input: library$0.Input): $CancellablePromise<library$0.Page> {
-    return $Call.ByID(2864386111, input);
+    return $Call.ByID(717479693, input);
 }

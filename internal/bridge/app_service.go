@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"context"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge/dto"
+	"github.com/cry5tallize/linkharbor/internal/bridge/dto"
 )
 
 type BootstrapReader interface {

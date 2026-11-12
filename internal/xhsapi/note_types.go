@@ -1,6 +1,6 @@
 package xhsapi
 
-import "github.com/cry5tallize/xhs_spider_desktop/internal/content"
+import "github.com/cry5tallize/linkharbor/internal/content"
 
 // Compatibility names for the normalized content model. Protocol decoding
 // keeps its public contract while consumers depend on content directly.

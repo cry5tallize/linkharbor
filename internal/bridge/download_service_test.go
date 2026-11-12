@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/bridge"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/bridge"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 func TestDownloadHistoryOpensPersistedNoteDirectory(t *testing.T) {

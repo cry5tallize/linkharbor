@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/testkit/parsefixture"
+	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
+	"github.com/cry5tallize/linkharbor/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
 )
 
 func runCollect(args []string) (err error) {

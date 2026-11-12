@@ -10,29 +10,29 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as accounts$0 from "../modules/accounts/models.js";
 
 export function Create(input: accounts$0.Create): $CancellablePromise<accounts$0.Account> {
-    return $Call.ByID(632065335, input);
+    return $Call.ByID(2803117825, input);
 }
 
 export function Delete(id: string): $CancellablePromise<void> {
-    return $Call.ByID(349480652, id);
+    return $Call.ByID(2374630822, id);
 }
 
 export function List(): $CancellablePromise<accounts$0.Account[] | null> {
-    return $Call.ByID(524276439);
+    return $Call.ByID(79288541);
 }
 
 export function ReplaceCookie(input: accounts$0.ReplaceCookie): $CancellablePromise<accounts$0.Account> {
-    return $Call.ByID(4194008379, input);
+    return $Call.ByID(2834886465, input);
 }
 
 export function SetDefault(id: string): $CancellablePromise<accounts$0.Account> {
-    return $Call.ByID(980203758, id);
+    return $Call.ByID(1896116768, id);
 }
 
 export function Update(input: accounts$0.Update): $CancellablePromise<accounts$0.Account> {
-    return $Call.ByID(644556318, input);
+    return $Call.ByID(1987414032, input);
 }
 
 export function Validate(id: string): $CancellablePromise<accounts$0.Account> {
-    return $Call.ByID(4149256081, id);
+    return $Call.ByID(1702321695, id);
 }

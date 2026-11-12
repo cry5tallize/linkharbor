@@ -10,105 +10,105 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as downloads$0 from "../modules/downloads/models.js";
 
 export function ApplyBatch(input: downloads$0.BatchCommand): $CancellablePromise<downloads$0.BatchResult> {
-    return $Call.ByID(1875268658, input);
+    return $Call.ByID(1598001392, input);
 }
 
 export function BuildPlan(i: downloads$0.PlanInput): $CancellablePromise<downloads$0.Plan> {
-    return $Call.ByID(849018733, i);
+    return $Call.ByID(156741655, i);
 }
 
 export function BuildPlans(i: downloads$0.BatchPlanInput): $CancellablePromise<downloads$0.Plan[] | null> {
-    return $Call.ByID(3355417658, i);
+    return $Call.ByID(420130156, i);
 }
 
 export function Cancel(id: string): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(4108082228, id);
+    return $Call.ByID(3523451318, id);
 }
 
 export function CreateConfiguredTasks(i: downloads$0.ConfiguredInput): $CancellablePromise<downloads$0.Batch> {
-    return $Call.ByID(3402811556, i);
+    return $Call.ByID(1071504786, i);
 }
 
 export function CreateTask(i: downloads$0.CreateTask): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(2516981815, i);
+    return $Call.ByID(2958730517, i);
 }
 
 export function CreateTasks(i: downloads$0.CreateBatch): $CancellablePromise<downloads$0.Batch> {
-    return $Call.ByID(1872245516, i);
+    return $Call.ByID(78798738, i);
 }
 
 export function DeletePreset(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2557475658, id);
+    return $Call.ByID(1073379112, id);
 }
 
 export function GetActiveSnapshots(): $CancellablePromise<downloads$0.ActiveSnapshot> {
-    return $Call.ByID(1079394449);
+    return $Call.ByID(4092505823);
 }
 
 export function GetCandidates(id: string): $CancellablePromise<downloads$0.CandidateCatalog> {
-    return $Call.ByID(2117973064, id);
+    return $Call.ByID(2337374122, id);
 }
 
 export function GetChangesSince(i: downloads$0.ChangesInput): $CancellablePromise<downloads$0.Changes> {
-    return $Call.ByID(3342264927, i);
+    return $Call.ByID(468973297, i);
 }
 
 export function GetDefaultConfig(): $CancellablePromise<downloads$0.Config> {
-    return $Call.ByID(586874101);
+    return $Call.ByID(3033120031);
 }
 
 export function GetPreview(id: string): $CancellablePromise<downloads$0.TaskPreview> {
-    return $Call.ByID(3909015526, id);
+    return $Call.ByID(121424340, id);
 }
 
 export function GetTask(id: string): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(1800166727, id);
+    return $Call.ByID(3133265797, id);
 }
 
 export function ListPresets(): $CancellablePromise<downloads$0.Preset[] | null> {
-    return $Call.ByID(4259642326);
+    return $Call.ByID(3158880048);
 }
 
 export function ListTaskItems(id: string): $CancellablePromise<downloads$0.Item[] | null> {
-    return $Call.ByID(783159849, id);
+    return $Call.ByID(3084623075, id);
 }
 
 export function ListTasks(i: downloads$0.ListInput): $CancellablePromise<downloads$0.Page> {
-    return $Call.ByID(1821662076, i);
+    return $Call.ByID(1744338670, i);
 }
 
 export function OpenDirectory(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3856535493, id);
+    return $Call.ByID(1854445983, id);
 }
 
 export function OpenFile(taskID: string, itemID: string): $CancellablePromise<void> {
-    return $Call.ByID(1475583224, taskID, itemID);
+    return $Call.ByID(1828491746, taskID, itemID);
 }
 
 export function Pause(id: string): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(838565016, id);
+    return $Call.ByID(3210342238, id);
 }
 
 export function PreviewConfiguredPlans(i: downloads$0.ConfiguredInput): $CancellablePromise<downloads$0.ConfiguredPreview[] | null> {
-    return $Call.ByID(2163273302, i);
+    return $Call.ByID(2761284240, i);
 }
 
 export function PreviewPlans(i: downloads$0.BatchPlanInput): $CancellablePromise<downloads$0.PlanPreview[] | null> {
-    return $Call.ByID(3535149310, i);
+    return $Call.ByID(2258547536, i);
 }
 
 export function QueryHistory(i: downloads$0.ListInput): $CancellablePromise<downloads$0.Page> {
-    return $Call.ByID(1209233090, i);
+    return $Call.ByID(1779217800, i);
 }
 
 export function Resume(id: string): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(1893955865, id);
+    return $Call.ByID(1278312199, id);
 }
 
 export function RetryFailed(id: string): $CancellablePromise<downloads$0.Task> {
-    return $Call.ByID(3842148121, id);
+    return $Call.ByID(811145951, id);
 }
 
 export function SavePreset(i: downloads$0.SavePreset): $CancellablePromise<downloads$0.Preset> {
-    return $Call.ByID(570049148, i);
+    return $Call.ByID(4093464946, i);
 }

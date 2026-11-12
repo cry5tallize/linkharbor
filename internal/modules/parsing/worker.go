@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 func (s *Service) sourceInput(source Source) (SourceInput, error) {

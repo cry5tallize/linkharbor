@@ -1,22 +1,22 @@
 <div align="center">
 
-# XHS-Go
+# LinkHarbor
 
 **小红书 · 快手内容解析、管理与媒体下载**
 
 以 Go 原生内核连接小红书笔记与快手作品，统一解析、整理与本地下载。
 
-[产品功能](#能做什么) · [快手解析](#现在也能解析快手作品) · [项目来历](#从-spider_xhs到-xhs-go) · [开始使用](#从一条笔记到本地文件) · [开发文档](docs/README.md)
+[产品功能](#能做什么) · [快手解析](#现在也能解析快手作品) · [项目来历](#从-spider_xhs到-linkharbor) · [开始使用](#从一条笔记到本地文件) · [开发文档](docs/README.md)
 
 </div>
 
-![XHS-Go 双平台工作空间示意：小红书笔记与快手视频、图集共用本地笔记库、下载管理与概览。](docs/assets/readme/workspace-ui.png)
+![LinkHarbor 双平台工作空间示意：小红书笔记与快手视频、图集共用本地笔记库、下载管理与概览。](docs/assets/readme/workspace-ui.png)
 
-XHS-Go 是一个支持小红书与快手的桌面内容工作空间。粘贴笔记或作品分享链接，读取详情、预览媒体，再把需要的图片、视频下载到本地；小红书内容还支持 LivePhoto 静态图与动态视频配对保存。两种来源共用笔记库和下载工作台，账号、设置、内容与任务记录保存在本机。
+LinkHarbor 是一个支持小红书与快手的桌面内容工作空间。粘贴笔记或作品分享链接，读取详情、预览媒体，再把需要的图片、视频下载到本地；小红书内容还支持 LivePhoto 静态图与动态视频配对保存。两种来源共用笔记库和下载工作台，账号、设置、内容与任务记录保存在本机。
 
 它适合把分散的笔记整理为可检索的本地资料，也适合按作者收集内容、挑选不同规格的媒体，并持续管理下载任务。
 
-<sub>四张展示图由 Imagegen 依据当前组件布局与样式生成，使用示例数据，展示双平台工作空间、快手解析、笔记库与下载任务的大致界面；非实际截图，细节以应用为准。</sub>
+<sub>四张展示图由 Imagegen 依据当前组件布局与样式生成，使用示例数据，展示双平台工作空间、快手解析、笔记库与下载任务的大致界面；图中仍使用更名前的 XHS-Go 名称，非实际截图，细节以应用为准。</sub>
 
 ## 能做什么
 
@@ -66,9 +66,9 @@ XHS-Go 是一个支持小红书与快手的桌面内容工作空间。粘贴笔�
 
 当前桌面产品聚焦 **小红书与快手作品解析、本地整理及媒体下载**。创作者发布、蒲公英、直播和 IM 等能力不属于当前桌面功能范围；底层库的能力不代表已经接入桌面界面。
 
-## 从 Spider_XHS，到 XHS-Go
+## 从 Spider_XHS，到 LinkHarbor
 
-XHS-Go 从 [Spider_XHS](https://github.com/cv-cat/Spider_XHS) 的 PC 调用链发展而来。先将 `xhs_utils/xhs_core` 与 `xhs_utils/xhs_pc` 中的签名算法、Cookie 会话和请求处理迁移为原生 Go，再参考 `apis/xhs_pc_apis.py` 构建 PC API 层，整理笔记详情中的图片、视频流与 LivePhoto 候选。
+LinkHarbor 从 [Spider_XHS](https://github.com/cv-cat/Spider_XHS) 的 PC 调用链发展而来。先将 `xhs_utils/xhs_core` 与 `xhs_utils/xhs_pc` 中的签名算法、Cookie 会话和请求处理迁移为原生 Go，再参考 `apis/xhs_pc_apis.py` 构建 PC API 层，整理笔记详情中的图片、视频流与 LivePhoto 候选。
 
 在这套内核之上，项目加入 **Wails 3 桌面容器、React 交互界面、SQLite 本地存储和独立下载系统**，形成「配置账号 → 发现内容 → 解析预览 → 选择媒体 → 下载归档」的完整工作流。
 
@@ -106,7 +106,7 @@ XHS-Go 从 [Spider_XHS](https://github.com/cv-cat/Spider_XHS) 的 PC 调用链�
 
 ## 构建与运行
 
-当前版本为 **0.1.0**。以下为 Windows 源码构建流程，应用构建产物名为 `xhs-desktop.exe`。
+当前版本为 **0.1.0**。以下为 Windows 源码构建流程，应用构建产物名为 `linkharbor.exe`。
 
 准备 Go **1.27**、Node.js **22.14 或兼容版本**、pnpm **10**，以及 Windows WebView2 Runtime。Wails CLI 按当前 Go SDK 版本 **v3.0.0** 安装，前端依赖以仓库 lockfile 为准。
 
@@ -127,7 +127,7 @@ wails3 dev
 ```powershell
 # 在 desktop 目录执行
 wails3 build
-.\bin\xhs-desktop.exe
+.\bin\linkharbor.exe
 ```
 
 Wails 构建任务会安装前端依赖、生成绑定并构建前端。平台依赖与工具链配置参见 [Wails 文档](https://v3.wails.io/)。
@@ -138,7 +138,7 @@ Wails 构建任务会安装前端依赖、生成绑定并构建前端。平台�
 
 ```text
 bin/
-├── xhs-desktop.exe
+├── linkharbor.exe
 └── data/
     ├── desktop.sqlite     # 账号、设置、笔记与任务记录
     ├── downloads/         # 默认下载目录

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 func userPageFetchers(t *testing.T, data string) (UserFetcher, *CollectionFetcher) {

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 )
 
 // Fixture owns a loopback-only media server for the offline CLI and checks.

@@ -2,7 +2,7 @@
 
 日常使用只需要三个入口：**查用户、获取全部流、选择一条流**。不需要自己请求接口、解析 HTML 或处理中间状态。
 
-Go 1.22+，导入路径 `github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou`。依赖 `utls`、`brotli`、`zstd`，全部纯 Go、无 cgo；签名部分见 [`sign`](../sign/README.md)。本仓库只使用它的库接口，没有内置命令行工具。
+Go 1.22+，导入路径 `github.com/cry5tallize/linkharbor/internal/ks/kuaishou`。依赖 `utls`、`brotli`、`zstd`，全部纯 Go、无 cgo；签名部分见 [`sign`](../sign/README.md)。本仓库只使用它的库接口，没有内置命令行工具。
 
 ## 三个主要入口
 
@@ -28,7 +28,7 @@ import (
     "os"
     "time"
 
-    "github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
+    "github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 )
 
 func main() {

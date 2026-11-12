@@ -3,8 +3,8 @@ package xhs
 import (
 	"context"
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type SearchFetcher struct{ Sessions *Sessions }

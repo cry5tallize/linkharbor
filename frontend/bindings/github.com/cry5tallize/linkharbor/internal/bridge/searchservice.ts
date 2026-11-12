@@ -13,17 +13,17 @@ import * as parsing$0 from "../modules/parsing/models.js";
 import * as search$0 from "../modules/search/models.js";
 
 export function CacheStats(): $CancellablePromise<search$0.CacheMetrics> {
-    return $Call.ByID(2953309175);
+    return $Call.ByID(425686177);
 }
 
 export function Next(input: search$0.PageInput): $CancellablePromise<search$0.Page> {
-    return $Call.ByID(3976082035, input);
+    return $Call.ByID(427185641, input);
 }
 
 export function Prepare(input: search$0.Selection): $CancellablePromise<parsing$0.Job> {
-    return $Call.ByID(2829148621, input);
+    return $Call.ByID(3754734043, input);
 }
 
 export function Start(input: search$0.Input): $CancellablePromise<search$0.Page> {
-    return $Call.ByID(574372302, input);
+    return $Call.ByID(3432127588, input);
 }

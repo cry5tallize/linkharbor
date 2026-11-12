@@ -2,7 +2,7 @@ package bridge
 
 import (
 	"context"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 )
 
 type ParsingBackend interface {

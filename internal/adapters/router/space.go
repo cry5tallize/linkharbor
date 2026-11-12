@@ -3,12 +3,12 @@ package router
 import (
 	"context"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/adapters/ks"
-	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
+	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
+	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
 )
 
 // Space dispatches the user space ports by platform.

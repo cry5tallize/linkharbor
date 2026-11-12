@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 )
 
 // Media is addressed by persisted IDs, never a path supplied by the webview.

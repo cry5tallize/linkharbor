@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"golang.org/x/sys/windows"
 )
 
@@ -31,6 +31,7 @@ func transform(value []byte, scope string, decrypt bool) ([]byte, error) {
 	if len(value) == 0 || len(value) > 1<<20 || scope == "" {
 		return nil, errors.New("invalid secret input")
 	}
+	// Keep the original entropy namespace so existing account cookies remain decryptable.
 	entropy := []byte("xhs-desktop/account-cookie/v1/" + scope)
 	input, extra := blob(value), blob(entropy)
 	var output windows.DataBlob

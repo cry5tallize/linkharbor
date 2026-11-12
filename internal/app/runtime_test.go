@@ -3,15 +3,15 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/settings"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
 )
 
 func TestRuntimeDefaultDownloadDirectoryAndReset(t *testing.T) {

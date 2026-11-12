@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"time"
 
-	xhsadapter "github.com/cry5tallize/xhs_spider_desktop/internal/adapters/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/platform/paths"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/testkit/mediafixture"
+	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
+	"github.com/cry5tallize/linkharbor/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/testkit/mediafixture"
 )
 
 func runDownload(args []string) (err error) {

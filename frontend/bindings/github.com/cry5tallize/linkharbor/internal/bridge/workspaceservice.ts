@@ -7,12 +7,8 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as settings$0 from "../modules/settings/models.js";
+import * as workspace$0 from "../modules/workspace/models.js";
 
-export function GetGeneral(): $CancellablePromise<settings$0.General> {
-    return $Call.ByID(4087961979);
-}
-
-export function UpdateGeneral(input: settings$0.UpdateGeneral): $CancellablePromise<settings$0.General> {
-    return $Call.ByID(494463698, input);
+export function Snapshot(input: workspace$0.Input): $CancellablePromise<workspace$0.Snapshot> {
+    return $Call.ByID(3992801903, input);
 }

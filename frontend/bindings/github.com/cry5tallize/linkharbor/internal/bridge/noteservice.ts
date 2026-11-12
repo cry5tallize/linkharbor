@@ -10,41 +10,41 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as notes$0 from "../modules/notes/models.js";
 
 export function CancelParse(id: string): $CancellablePromise<notes$0.ParseJob> {
-    return $Call.ByID(1524271575, id);
+    return $Call.ByID(2863463581, id);
 }
 
 export function GetNote(id: string): $CancellablePromise<notes$0.Detail> {
-    return $Call.ByID(3519035170, id);
+    return $Call.ByID(1952648728, id);
 }
 
 export function GetParseJob(id: string): $CancellablePromise<notes$0.ParseJob> {
-    return $Call.ByID(577789616, id);
+    return $Call.ByID(968752434, id);
 }
 
 export function GetRawSnapshot(id: string): $CancellablePromise<string> {
-    return $Call.ByID(3769768292, id);
+    return $Call.ByID(2315856430, id);
 }
 
 export function GetSnapshot(id: string): $CancellablePromise<notes$0.Detail> {
-    return $Call.ByID(1832383546, id);
+    return $Call.ByID(2956166152, id);
 }
 
 export function ListNotes(input: notes$0.ListInput): $CancellablePromise<notes$0.Page> {
-    return $Call.ByID(640852195, input);
+    return $Call.ByID(1458982821, input);
 }
 
 export function ListParseJobs(): $CancellablePromise<notes$0.ParseJob[] | null> {
-    return $Call.ByID(2120083481);
+    return $Call.ByID(1365745095);
 }
 
 export function ListSnapshots(id: string): $CancellablePromise<notes$0.Snapshot[] | null> {
-    return $Call.ByID(93412171, id);
+    return $Call.ByID(3909671869, id);
 }
 
 export function ResolveSummaries(input: notes$0.Selection): $CancellablePromise<notes$0.Resolved> {
-    return $Call.ByID(1563161198, input);
+    return $Call.ByID(2583677456, input);
 }
 
 export function StartParse(input: notes$0.StartParse): $CancellablePromise<notes$0.ParseJob> {
-    return $Call.ByID(3173646677, input);
+    return $Call.ByID(259519419, input);
 }

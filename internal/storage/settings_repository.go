@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/settings"
+	"github.com/cry5tallize/linkharbor/internal/modules/settings"
 )
 
 func (s *Store) LoadGeneral(ctx context.Context) (settings.General, error) {

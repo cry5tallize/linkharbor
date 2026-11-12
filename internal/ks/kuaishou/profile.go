@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/sign"
+	"github.com/cry5tallize/linkharbor/internal/ks/sign"
 )
 
 // Me is the account the current cookie belongs to.

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	douyin "github.com/cry5tallize/xhs_spider_desktop/internal/douyin"
+	douyin "github.com/cry5tallize/linkharbor/internal/douyin"
 )
 
 // Entry is one line in index.jsonl.

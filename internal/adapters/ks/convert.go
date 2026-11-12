@@ -16,8 +16,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 )
 
 // ErrNoMedia reports a parsed work that carries nothing downloadable.

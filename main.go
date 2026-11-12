@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/app"
+	"github.com/cry5tallize/linkharbor/internal/app"
 )
 
 //go:embed all:frontend/dist

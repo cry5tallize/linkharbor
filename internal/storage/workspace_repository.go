@@ -3,9 +3,9 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/covers"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/workspace"
+	"github.com/cry5tallize/linkharbor/internal/modules/covers"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/workspace"
 )
 
 func (s *Store) WorkspaceSnapshot(ctx context.Context, input workspace.Input) (workspace.Snapshot, error) {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/downloads"
+	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 )
 
 func outputKey(path string) string {

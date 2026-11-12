@@ -8,27 +8,27 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="demo.exe"
+        Path="linkharbor.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\cry5tallize\LinkHarbor">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
+        PackageName="LinkHarbor"
+        PackageDisplayName="LinkHarbor"
+        PublisherName="CN=cry5tallize"
+        PublisherDisplayName="cry5tallize"
         Version="0.1.0.0"
-        PackageDescription="A demo application">
+        PackageDescription="多平台作品解析与下载管理">
         <Capabilities>
             <Capability Name="runFullTrust" />
 
         </Capabilities>
         <Applications>
             <Application
-                Id="com.example.demo"
-                Description="A demo application"
-                DisplayName="My Product"
-                ExecutableName="demo.exe"
+                Id="com.cry5tallize.linkharbor"
+                Description="多平台作品解析与下载管理"
+                DisplayName="LinkHarbor"
+                ExecutableName="linkharbor.exe"
                 EntryPoint="Windows.FullTrustApplication">
 
             </Application>
@@ -41,13 +41,13 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A demo application</Description>
+            <DisplayName>LinkHarbor</DisplayName>
+            <PublisherDisplayName>cry5tallize</PublisherDisplayName>
+            <Description>多平台作品解析与下载管理</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="demo.msix" />
+    <SaveLocation PackagePath="linkharbor.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

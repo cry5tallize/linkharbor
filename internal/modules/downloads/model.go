@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/content"
 )
 
 type State int8

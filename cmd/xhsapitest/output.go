@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 var unsafeFilename = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)

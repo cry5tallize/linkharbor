@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/accounts"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	core "github.com/cry5tallize/xhs_spider_desktop/internal/xhs"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	core "github.com/cry5tallize/linkharbor/internal/xhs"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type AccountProbe struct{ Sessions *Sessions }

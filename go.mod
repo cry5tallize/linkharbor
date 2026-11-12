@@ -1,4 +1,4 @@
-module github.com/cry5tallize/xhs_spider_desktop
+module github.com/cry5tallize/linkharbor
 
 go 1.27
 

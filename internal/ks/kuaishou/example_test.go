@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/cry5tallize/xhs_spider_desktop/internal/ks/kuaishou"
+	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 )
 
 // Example_batchDownloadLinks is the shape a download layer builds on: enumerate

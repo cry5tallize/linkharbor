@@ -2,9 +2,9 @@ package xhs
 
 import (
 	"context"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/site"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/userspace"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/xhsapi"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
+	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 	"strings"
 	"testing"
 	"time"

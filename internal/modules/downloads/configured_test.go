@@ -3,7 +3,7 @@ package downloads
 import (
 	"context"
 	"errors"
-	"github.com/cry5tallize/xhs_spider_desktop/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"testing"
 )
 
