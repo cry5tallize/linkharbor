@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 var unsafeFilename = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -29,7 +29,7 @@ func newRecorder(output string) (*recorder, error) {
 	return &recorder{directory: dir, caseName: "bootstrap"}, nil
 }
 func (r *recorder) setCase(name string) { r.mu.Lock(); defer r.mu.Unlock(); r.caseName = name }
-func (r *recorder) capture(response *xhsapi.Response) error {
+func (r *recorder) capture(response *xhssdk.Response) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sequence++

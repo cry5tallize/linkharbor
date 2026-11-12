@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
 // Expander follows Kuaishou share links without any account.
@@ -19,7 +19,7 @@ import (
 type Expander struct {
 	mu           sync.Mutex
 	settings     Settings
-	client       *kuaishou.Client
+	client       *kssdk.Client
 	close        func()
 	closed       bool
 	newTransport func() (http.RoundTripper, error)
@@ -28,7 +28,7 @@ type Expander struct {
 // NewExpander creates the expander. It opens no connection until first use.
 func NewExpander(settings Settings) *Expander {
 	return &Expander{settings: settings.normalized(),
-		newTransport: func() (http.RoundTripper, error) { return kuaishou.ChromeTransport("") }}
+		newTransport: func() (http.RoundTripper, error) { return kssdk.ChromeTransport("") }}
 }
 
 // Expand returns the canonical work page for input.
@@ -42,7 +42,7 @@ func NewExpander(settings Settings) *Expander {
 // a bare /short-video/<photoId> one would lose the only input an image set can be
 // fetched with.
 func (e *Expander) Expand(ctx context.Context, input string) (string, error) {
-	ref, err := kuaishou.ParseWorkInput(strings.TrimSpace(input))
+	ref, err := kssdk.ParseWorkInput(strings.TrimSpace(input))
 	if err != nil {
 		return "", &linkError{message: "链接里没有快手作品 ID"}
 	}
@@ -72,7 +72,7 @@ type linkError struct{ message string }
 
 func (e *linkError) Error() string { return e.message }
 
-func (e *Expander) clientFor() (*kuaishou.Client, error) {
+func (e *Expander) clientFor() (*kssdk.Client, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
@@ -85,7 +85,7 @@ func (e *Expander) clientFor() (*kuaishou.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := kuaishou.NewClient(kuaishou.Config{
+	client, err := kssdk.NewClient(kssdk.Config{
 		Transport:         transport,
 		Timeout:           e.settings.Timeout,
 		RequestsPerSecond: e.settings.RequestsPerSecond,

@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func TestMissingNoteLinksAreSkipped(t *testing.T) {
 	app := &testApp{}
-	err := app.noteCases(context.Background(), func(xhsapi.NoteRef, string) error { t.Fatal("empty link should not run"); return nil })
+	err := app.noteCases(context.Background(), func(xhssdk.NoteRef, string) error { t.Fatal("empty link should not run"); return nil })
 	if !errors.Is(err, errSkipped) {
 		t.Fatal("missing links were counted as successful tests")
 	}
@@ -28,7 +28,7 @@ func TestRecorderPreservesRawResponseAndOmitsCookie(t *testing.T) {
 	}
 	r.setCase("note")
 	raw := []byte(" {\n  \"success\": false, \"code\": -1\n}\n")
-	if e = r.capture(&xhsapi.Response{Raw: raw, StatusCode: 406, Method: "POST", Path: "/api/sns/web/v1/feed", Endpoint: xhsapi.API, Headers: http.Header{"Set-Cookie": []string{"web_session=private-cookie"}}}); e != nil {
+	if e = r.capture(&xhssdk.Response{Raw: raw, StatusCode: 406, Method: "POST", Path: "/api/sns/web/v1/feed", Endpoint: xhssdk.API, Headers: http.Header{"Set-Cookie": []string{"web_session=private-cookie"}}}); e != nil {
 		t.Fatal(e)
 	}
 	files, e := os.ReadDir(r.directory)
@@ -59,7 +59,7 @@ func TestRecorderSavesNonJSONErrorBody(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = r.capture(&xhsapi.Response{Raw: []byte("<html>error</html>"), StatusCode: 403, Path: "/api/test"}); e != nil {
+	if e = r.capture(&xhssdk.Response{Raw: []byte("<html>error</html>"), StatusCode: 403, Path: "/api/test"}); e != nil {
 		t.Fatal(e)
 	}
 	files, _ := os.ReadDir(r.directory)

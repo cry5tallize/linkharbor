@@ -6,7 +6,7 @@
 import * as settings$0 from "../../modules/settings/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as paths$0 from "../../platform/paths/models.js";
+import * as paths$0 from "../../system/paths/models.js";
 
 export interface Bootstrap {
     "name": string;

@@ -13,7 +13,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 // These commands never send an HTTP request. Use a named directory so imports

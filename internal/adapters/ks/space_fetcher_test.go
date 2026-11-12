@@ -9,7 +9,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func newTestSpaceFetcher(t *testing.T, r *route) SpaceFetcher {
@@ -51,7 +51,7 @@ func TestSpaceProfileKeepsTheIdForAnEmptyAuthor(t *testing.T) {
 func TestSpaceFetchMapsWorksToCards(t *testing.T) {
 	r := &route{reply: func(*http.Request) (int, string) { return 200, profileFeed }}
 	fetcher := newTestSpaceFetcher(t, r)
-	page, err := fetcher.Fetch(context.Background(), site.Kuaishou, "account", 1, xhsapi.UserRef{ID: "3xau222"}, userspace.Posted, "")
+	page, err := fetcher.Fetch(context.Background(), site.Kuaishou, "account", 1, xhssdk.UserRef{ID: "3xau222"}, userspace.Posted, "")
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestSpaceFetchRejectsTheCollectedTab(t *testing.T) {
 		return 500, ""
 	}}
 	fetcher := newTestSpaceFetcher(t, r)
-	_, err := fetcher.Fetch(context.Background(), site.Kuaishou, "account", 1, xhsapi.UserRef{ID: "3xau222"}, userspace.Collected, "")
+	_, err := fetcher.Fetch(context.Background(), site.Kuaishou, "account", 1, xhssdk.UserRef{ID: "3xau222"}, userspace.Collected, "")
 	var failure *notes.Failure
 	if !errors.As(err, &failure) || failure.Kind != notes.ErrorResponse {
 		t.Fatalf("want a typed refusal, got %v", err)

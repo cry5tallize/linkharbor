@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 // profileFeed is the shape /rest/v/profile/feed answers for a creator's works.
@@ -82,7 +82,7 @@ func TestExpandKeepsTheAuthorEID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expand: %v", err)
 	}
-	ref, err := kuaishou.ParseWorkInput(expanded)
+	ref, err := kssdk.ParseWorkInput(expanded)
 	if err != nil || !ref.Resolved() {
 		t.Fatalf("the expanded link must parse again: %q", expanded)
 	}
@@ -110,7 +110,7 @@ func TestUserFetcherPagesWorksByAuthor(t *testing.T) {
 		return 200, profileFeed
 	}}
 	fetcher := UserFetcher{Sessions: newTestSessions(t, r)}
-	page, err := fetcher.FetchUserPage(context.Background(), "account", site.Kuaishou, xhsapi.UserRef{ID: "3xau222"}, "")
+	page, err := fetcher.FetchUserPage(context.Background(), "account", site.Kuaishou, xhssdk.UserRef{ID: "3xau222"}, "")
 	if err != nil {
 		t.Fatalf("fetch page: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestUserFetcherReportsAMissingWWWSession(t *testing.T) {
 		return 200, `{"result":109,"error_msg":"need login"}`
 	}}
 	fetcher := UserFetcher{Sessions: newTestSessions(t, r)}
-	_, err := fetcher.FetchUserPage(context.Background(), "account", site.Kuaishou, xhsapi.UserRef{ID: "3xau222"}, "")
+	_, err := fetcher.FetchUserPage(context.Background(), "account", site.Kuaishou, xhssdk.UserRef{ID: "3xau222"}, "")
 	var failure *notes.Failure
 	if !errors.As(err, &failure) {
 		t.Fatalf("want a typed failure, got %v", err)

@@ -5,7 +5,6 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/cachex"
 	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type Input struct {
@@ -16,6 +15,24 @@ type Input struct {
 	Kind      int    `json:"kind"`
 	Time      int    `json:"time"`
 	Range     int    `json:"range"`
+}
+
+// Sort values retain the existing search request contract.
+const (
+	SortGeneral     = "general"
+	SortLatest      = "time_descending"
+	SortLikes       = "popularity_descending"
+	SortComments    = "comment_descending"
+	SortCollections = "collect_descending"
+)
+
+// FetchOptions describes the page the search module needs. Adapters translate
+// these values into their platform's request types.
+type FetchOptions struct {
+	SearchID          string
+	Page, PageSize    int
+	Sort              string
+	Kind, Time, Range int
 }
 type Page struct {
 	SessionID   string               `json:"session_id"`
@@ -59,5 +76,5 @@ type AccountSource interface {
 }
 type Fetcher interface {
 	SearchID(context.Context, string, int64) (string, error)
-	Fetch(context.Context, string, int64, string, xhsapi.SearchNotesOptions) (content.SearchNotesPage, error)
+	Fetch(context.Context, string, int64, string, FetchOptions) (content.SearchNotesPage, error)
 }

@@ -7,15 +7,15 @@ import (
 	"testing"
 
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func TestImagePlanUsesWebPForRealCDNResponses(t *testing.T) {
-	raw, err := os.ReadFile("../../xhsapi/testdata/note_response.json")
+	raw, err := os.ReadFile("../../platform/xhs/testdata/note_response.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := xhsapi.ParseNoteItems(raw)
+	parsed, err := xhssdk.ParseNoteItems(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,9 +55,9 @@ func TestImagePlanExtensionWithMissingFormatAndCustomNaming(t *testing.T) {
 		{"url extension", "", "https://cdn.invalid/image.PNG?signature=1", ".png"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			detail := notes.Detail{Snapshot: notes.Snapshot{ID: "snapshot"}, Note: xhsapi.Note{
-				ID: "note", Type: "normal", Title: "图片", User: xhsapi.NoteUser{ID: "author", Nickname: "作者"},
-				Images: []xhsapi.NoteImageInfo{{Variants: []xhsapi.ImageVariant{{Scene: "WebDft", Format: test.format, URL: test.url}}}},
+			detail := notes.Detail{Snapshot: notes.Snapshot{ID: "snapshot"}, Note: xhssdk.Note{
+				ID: "note", Type: "normal", Title: "图片", User: xhssdk.NoteUser{ID: "author", Nickname: "作者"},
+				Images: []xhssdk.NoteImageInfo{{Variants: []xhssdk.ImageVariant{{Scene: "WebDft", Format: test.format, URL: test.url}}}},
 			}}
 			for _, template := range []string{"", "{media_kind}_{image_index}_{variant_key}"} {
 				c := Defaults(t.TempDir())

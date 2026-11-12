@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
 // CookieSource is the account port. *accounts.Service already satisfies it.
@@ -42,7 +42,7 @@ func (s Settings) normalized() Settings {
 }
 
 type session struct {
-	client  *kuaishou.Client
+	client  *kssdk.Client
 	close   func()
 	version int64
 	ctx     context.Context
@@ -69,12 +69,12 @@ type Sessions struct {
 // NewSessions creates the manager. It starts no goroutines and makes no request.
 func NewSessions(ctx context.Context, source CookieSource, settings Settings) *Sessions {
 	return &Sessions{ctx: ctx, source: source, settings: settings.normalized(), entries: map[string]*session{},
-		newTransport: func() (http.RoundTripper, error) { return kuaishou.ChromeTransport("") }}
+		newTransport: func() (http.RoundTripper, error) { return kssdk.ChromeTransport("") }}
 }
 
 // Lease is one borrowed client. Release must be called exactly once.
 type Lease struct {
-	Client  *kuaishou.Client
+	Client  *kssdk.Client
 	Context context.Context
 	Version int64
 	release func()
@@ -87,12 +87,12 @@ func (l *Lease) Release() { l.once.Do(l.release) }
 // CookieHealth reports whether the credential behind the account still carries
 // usable tickets. The live and www sites hold separate tickets, so a work parse
 // can work while the image-set path is already unusable.
-func (s *Sessions) CookieHealth(account string) (kuaishou.CookieHealth, bool) {
+func (s *Sessions) CookieHealth(account string) (kssdk.CookieHealth, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry := s.entries[account]
 	if entry == nil {
-		return kuaishou.CookieHealth{}, false
+		return kssdk.CookieHealth{}, false
 	}
 	return entry.client.CookieHealth(), true
 }
@@ -179,12 +179,12 @@ func (s *Sessions) Acquire(caller context.Context, id string) (*Lease, error) {
 //
 // The transport is built here rather than by the library so this package owns
 // the idle-connection lifetime: the Kuaishou client exposes no Close.
-func (s *Sessions) newClient(cookie string) (*kuaishou.Client, func(), error) {
+func (s *Sessions) newClient(cookie string) (*kssdk.Client, func(), error) {
 	transport, err := s.newTransport()
 	if err != nil {
 		return nil, nil, err
 	}
-	client, err := kuaishou.NewClient(kuaishou.Config{
+	client, err := kssdk.NewClient(kssdk.Config{
 		Cookie:            cookie,
 		Transport:         transport,
 		Timeout:           s.settings.Timeout,

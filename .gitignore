@@ -22,7 +22,7 @@ frontend/dist/
 /build/windows/nsis/webview2bootstrapper.exe
 
 # Local Douyin probe captures.
-/internal/douyin/probe_out/
+/internal/platform/douyin/probe_out/
 
 # Local editor and agent configuration.
 .idea/

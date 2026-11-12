@@ -4,7 +4,7 @@
 
 | ID | 任务 | 状态 | 证据 / 待办 |
 | --- | --- | --- | --- |
-| CORE-00 | Go 项目初始化 | done | go.mod；internal/xhs/doc.go；模块检查与编译通过 |
+| CORE-00 | Go 项目初始化 | done | go.mod；internal/platform/xhs/core/doc.go；模块检查与编译通过 |
 | CORE-01 | 参考样本 | done | Node 生成固定样本与 36 个源文件 hash；Go 测试读取已冻结样本 |
 | CORE-02 | b1 与基础编码 | done | b1.go/json.go；5 组 Node 对照通过 |
 | CORE-03 | 三档 MNS | done | mns.go；12 组 pack/签名对照通过 |
@@ -67,11 +67,11 @@
 - 2026-10-03：补充动态全量解析要求：编码分组、组内流、备用地址、图片及 Scene 均不限样本数量；同 Scene 多地址与未知编码保留；跨来源仅一对一合并确认重复的流。新增对应变体验收要求，尚未实现。
 - 2026-10-03：NOTE-01～04 完成。新增 note_types.go、note_fields.go、note_decode.go、note_pretty.go：DecodeNotes/ParseNoteItems、动态编码与流列表、media_v2 对象/字符串、跨来源一对一合并、图片所有场景/别名、LivePhoto 动态流、独立质量排序及筛选方法；可选值和时长单位明确，未知/不兼容字段及原始记录可追溯。
 - 2026-10-03：NOTE-05 完成。cmd/xhsapitest 新增 -note-file，支持本地数组/data/完整响应，启动在 Cookie/客户端初始化之前；保存 notes.raw.json、notes.pretty.json，部分错误额外保存 notes.errors.txt。在线 feed 同时保存 .notes.pretty.json，原始响应字节保持不变。
-- 2026-10-03：冻结 internal/xhsapi/testdata/note_response.json，SHA256 与用户样本一致；Go 测试覆盖三类样本、25 路动态流（多 EF4/EF7/未知编码）、13 张图片及同 Scene 多候选、完整备用地址、8 张 LivePhoto、跨来源一对一匹配、大 ID、显式 0、空字段、部分错误及原始响应保存。`go test ./internal/xhsapi ./cmd/xhsapitest`、`go vet ./internal/xhsapi ./cmd/xhsapitest`、`git diff --check` 通过；未发起小红书请求。
+- 2026-10-03：冻结 internal/platform/xhs/testdata/note_response.json，SHA256 与用户样本一致；Go 测试覆盖三类样本、25 路动态流（多 EF4/EF7/未知编码）、13 张图片及同 Scene 多候选、完整备用地址、8 张 LivePhoto、跨来源一对一匹配、大 ID、显式 0、空字段、部分错误及原始响应保存。`go test ./internal/platform/xhs ./cmd/xhsapitest`、`go vet ./internal/platform/xhs ./cmd/xhsapitest`、`git diff --check` 通过；未发起小红书请求。
 - 2026-10-03：NOTE-06 完成。每张图片按完整非空 URL 去重，优先 WB_DFT/WebDft，所有场景与元数据并入 Sources，Scene 筛选兼容合并来源；样本每张图从 5 个含别名/空值记录整理为 2 个不同地址。每条视频流的主/兼容/备用 URL 去重，签名参数不同的地址仍保留；Raw 仅保留于内存和独立原文文件，Pretty 不嵌入重复链接。
 - 2026-10-03：性能优化预计算排序字段，改用小索引列表排序；流合并按编码分组和主 URL 建索引，一对一匹配并移除已匹配项；热点元数据匹配/补齐使用静态类型，减少重复 JSON 解码、Raw 拷贝和缺失字段记账。新增 note_pretty_test.go、note_benchmark_test.go，覆盖别名合并、WebDft 冲突优先、所有元数据字段冲突/补齐、同 URL 不同规格、一对一顺序、输入不可变及排序分配上限；Go 测试、vet 和 diff 检查通过，无小红书请求。
 
-性能记录：Windows amd64 / Ryzen 7 8745HS；同机 `go test ./internal/xhsapi -run '^$' -bench 'BenchmarkNote' -benchmem -benchtime=200ms -count=3`，各项取 3 次中位数。样本耗时变化较小，主要收益为分配减少；1000 路合成数据用于验证列表处理性能。
+性能记录：Windows amd64 / Ryzen 7 8745HS；同机 `go test ./internal/platform/xhs -run '^$' -bench 'BenchmarkNote' -benchmem -benchtime=200ms -count=3`，各项取 3 次中位数。样本耗时变化较小，主要收益为分配减少；1000 路合成数据用于验证列表处理性能。
 
 | 基准 | 耗时前 → 后 | B/op 前 → 后 | allocs/op 前 → 后 |
 | --- | --- | --- | --- |
@@ -79,4 +79,4 @@
 | 1000 路流排序 | 24.63 ms → 0.46 ms | 26,507,423 → 425,993 | 162,210 → 2 |
 | 两来源各 1000 路流合并 | 2.44 ms → 1.39 ms | 2,489,690 → 1,955,612 | 9,002 → 5,007 |
 
-- 2026-10-03：提交前整理：删除与测试夹具 SHA256 相同的根目录 note_response.json 和旧 out 构建产物；release 加入忽略，保留本地登录数据；迁移文档路径对齐 internal/xhsapi，离线命令改用唯一测试夹具。包含用户设置的 Chrome_152_PSK 及旧视频补充链路删除；完整模块 `go test ./...`、`go vet ./...` 与 diff 检查通过。
+- 2026-10-03：提交前整理：删除与测试夹具 SHA256 相同的根目录 note_response.json 和旧 out 构建产物；release 加入忽略，保留本地登录数据；迁移文档路径对齐 internal/platform/xhs，离线命令改用唯一测试夹具。包含用户设置的 Chrome_152_PSK 及旧视频补充链路删除；完整模块 `go test ./...`、`go vet ./...` 与 diff 检查通过。

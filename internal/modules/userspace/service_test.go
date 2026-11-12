@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,13 +32,25 @@ type fakeFetcher struct {
 	amount   int
 }
 
-func (f *fakeFetcher) Profile(_ context.Context, _ site.Platform, _ string, _ int64, id string) (xhsapi.UserProfile, error) {
+func (f *fakeFetcher) ResolveUser(input string) (site.Platform, xhssdk.UserRef, error) {
+	platform, id, ok := site.AuthorRef(input)
+	if !ok {
+		return site.Unknown, xhssdk.UserRef{}, errors.New("invalid author")
+	}
+	if platform == site.Kuaishou {
+		return platform, xhssdk.UserRef{ID: id}, nil
+	}
+	ref, err := xhssdk.ParseUserURL(input)
+	return platform, ref, err
+}
+
+func (f *fakeFetcher) Profile(_ context.Context, _ site.Platform, _ string, _ int64, id string) (xhssdk.UserProfile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.profiles++
-	return xhsapi.UserProfile{ID: id, Nickname: "Author"}, nil
+	return xhssdk.UserProfile{ID: id, Nickname: "Author"}, nil
 }
-func (f *fakeFetcher) Fetch(ctx context.Context, _ site.Platform, _ string, _ int64, _ xhsapi.UserRef, kind Kind, cursor string) (xhsapi.UserNotesPage, error) {
+func (f *fakeFetcher) Fetch(ctx context.Context, _ site.Platform, _ string, _ int64, _ xhssdk.UserRef, kind Kind, cursor string) (xhssdk.UserNotesPage, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, kind.String()+":"+cursor)
 	fail := f.fail
@@ -56,11 +68,11 @@ func (f *fakeFetcher) Fetch(ctx context.Context, _ site.Platform, _ string, _ in
 		select {
 		case <-block:
 		case <-ctx.Done():
-			return xhsapi.UserNotesPage{}, ctx.Err()
+			return xhssdk.UserNotesPage{}, ctx.Err()
 		}
 	}
 	if fail {
-		return xhsapi.UserNotesPage{}, errors.New("temporary network failure")
+		return xhssdk.UserNotesPage{}, errors.New("temporary network failure")
 	}
 	next := "c1"
 	id := "aaaaaaaaaaaaaaaaaaaaaaaa"
@@ -71,15 +83,15 @@ func (f *fakeFetcher) Fetch(ctx context.Context, _ site.Platform, _ string, _ in
 	if repeat {
 		next = cursor
 	}
-	items := []xhsapi.SearchEntry{{Card: xhsapi.SearchCard{ID: id, Title: kind.String()}, Ref: xhsapi.NoteRef{ID: id, Token: "private-token", Source: "pc_user"}}}
+	items := []xhssdk.SearchEntry{{Card: xhssdk.SearchCard{ID: id, Title: kind.String()}, Ref: xhssdk.NoteRef{ID: id, Token: "private-token", Source: "pc_user"}}}
 	if f.amount > 0 {
 		items = nil
 		for n := 0; n < f.amount; n++ {
 			id := fmt.Sprintf("%024x", n+1)
-			items = append(items, xhsapi.SearchEntry{Card: xhsapi.SearchCard{ID: id}, Ref: xhsapi.NoteRef{ID: id}})
+			items = append(items, xhssdk.SearchEntry{Card: xhssdk.SearchCard{ID: id}, Ref: xhssdk.NoteRef{ID: id}})
 		}
 	}
-	return xhsapi.UserNotesPage{Items: items, HasMore: true, Cursor: next}, nil
+	return xhssdk.UserNotesPage{Items: items, HasMore: true, Cursor: next}, nil
 }
 func TestResponseSizeIsIndependentOfRequestedSize(t *testing.T) {
 	for _, count := range []int{1, 29, 30, 31, 60, 200, 201} {
@@ -268,7 +280,7 @@ func TestUserFIFOFixedDeadlineAndProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(31 * time.Minute)
-	if _, err = s.Next(ctx, PageInput{SessionID: listKey(next, site.XHS, xhsapi.UserRef{ID: next.UserURL, Source: "pc_search"}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
+	if _, err = s.Next(ctx, PageInput{SessionID: listKey(next, site.XHS, xhssdk.UserRef{ID: next.UserURL, Source: "pc_search"}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type NoteFetcher struct{ Sessions *Sessions }
@@ -35,7 +35,7 @@ func (f NoteFetcher) FetchNote(ctx context.Context, account string, platform sit
 			return notes.Payload{}, &notes.Failure{Kind: notes.ErrorAccount, Message: "账号配置已变更，请重新解析", Retryable: true}
 		}
 		failure := &notes.Failure{Kind: notes.ErrorNetwork, Message: "请求失败，请检查网络后重试", Retryable: true}
-		var apiErr *xhsapi.APIError
+		var apiErr *xhssdk.APIError
 		if errors.As(err, &apiErr) {
 			failure.HTTPStatus, failure.UpstreamCode = apiErr.StatusCode, apiErr.Code
 			failure.Kind = notes.ErrorResponse
@@ -70,7 +70,7 @@ func requestFailure(ctx context.Context, err error) *notes.Failure {
 		return &notes.Failure{Kind: notes.ErrorAccount, Message: "账号配置已变更，请创建新的解析作业"}
 	}
 	f := &notes.Failure{Kind: notes.ErrorNetwork, Message: "请求失败，请检查网络后重试", Retryable: true}
-	var apiErr *xhsapi.APIError
+	var apiErr *xhssdk.APIError
 	if errors.As(err, &apiErr) {
 		f.HTTPStatus = apiErr.StatusCode
 		f.UpstreamCode = apiErr.Code
@@ -121,9 +121,9 @@ func DecodeFixture(raw json.RawMessage) ([]notes.Payload, error) {
 	var decoded []content.Note
 	var err error
 	if len(raw) > 0 && json.Unmarshal(raw, &data) == nil && len(data.Data) > 0 {
-		decoded, err = (&xhsapi.Response{Data: data.Data}).DecodeNotes()
+		decoded, err = (&xhssdk.Response{Data: data.Data}).DecodeNotes()
 	} else {
-		decoded, err = xhsapi.ParseNoteItems(raw)
+		decoded, err = xhssdk.ParseNoteItems(raw)
 	}
 	out := make([]notes.Payload, 0, len(decoded))
 	for _, n := range decoded {

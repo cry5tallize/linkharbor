@@ -8,13 +8,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
-func decodeNoteFile(raw []byte) ([]xhsapi.Note, error) {
+func decodeNoteFile(raw []byte) ([]xhssdk.Note, error) {
 	value := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf}))
 	if len(value) > 0 && value[0] == '[' {
-		return xhsapi.ParseNoteItems(value)
+		return xhssdk.ParseNoteItems(value)
 	}
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(value, &envelope); err != nil {
@@ -24,10 +24,10 @@ func decodeNoteFile(raw []byte) ([]xhsapi.Note, error) {
 	if payload, ok := envelope["data"]; ok {
 		data = payload
 	}
-	return (&xhsapi.Response{Data: data}).DecodeNotes()
+	return (&xhssdk.Response{Data: data}).DecodeNotes()
 }
 
-func writePrettyNotes(filename string, notes []xhsapi.Note) error {
+func writePrettyNotes(filename string, notes []xhssdk.Note) error {
 	data, err := json.MarshalIndent(notes, "", "  ")
 	if err != nil {
 		return err

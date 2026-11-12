@@ -11,7 +11,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 const UserID = "bbbbbbbbbbbbbbbbbbbbbbbb"
@@ -81,13 +81,13 @@ func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform si
 
 // ResolveNote parses 小红书 links offline, which is what the fixtures feed it.
 func (f *Fixture) ResolveNote(input string) (site.Platform, content.NoteRef, error) {
-	ref, err := xhsapi.ParseNoteURL(input)
+	ref, err := xhssdk.ParseNoteURL(input)
 	return site.XHS, ref, err
 }
 
 // ResolveUser parses 小红书 author pages offline.
 func (f *Fixture) ResolveUser(input string) (site.Platform, content.UserRef, error) {
-	ref, err := xhsapi.ParseUserURL(input)
+	ref, err := xhssdk.ParseUserURL(input)
 	return site.XHS, ref, err
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/cachex"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 	"log/slog"
 	"slices"
 	"strings"
@@ -101,11 +100,8 @@ func pageKey(id string, page int) string {
 	return fmt.Sprintf("%s:page:%02d:size:%d", id, page, pageSize)
 }
 
-// parseUser reports the platform and the author reference for a pasted link.
-//
-// 小红书 links carry access parameters that have to be preserved, so that side
-// keeps its own parser; Kuaishou only needs the author id out of the path.
-func parseUser(input string) (site.Platform, content.UserRef, error) {
+// parseUser validates application limits; protocol parsing belongs to the adapter.
+func (s *Service) parseUser(input string) (site.Platform, content.UserRef, error) {
 	input = strings.TrimSpace(input)
 	if len(input) > 8192 {
 		return site.Unknown, content.UserRef{}, errors.New("用户主页链接过长")
@@ -114,18 +110,20 @@ func parseUser(input string) (site.Platform, content.UserRef, error) {
 	if !ok {
 		return site.Unknown, content.UserRef{}, errors.New("请输入小红书或快手的用户主页链接，或用户 ID")
 	}
-	if platform == site.Kuaishou {
-		if len(id) > 128 {
-			return site.Unknown, content.UserRef{}, errors.New("快手作者 ID 无效")
-		}
-		return site.Kuaishou, content.UserRef{ID: id}, nil
+	if platform == site.Kuaishou && len(id) > 128 {
+		return site.Unknown, content.UserRef{}, errors.New("快手作者 ID 无效")
 	}
-	ref, err := xhsapi.ParseUserURL(input)
-	if err != nil || len(ref.Token) > 4096 || len(ref.Source) > 128 {
+	resolvedPlatform, ref, err := s.fetcher.ResolveUser(input)
+	if err != nil || resolvedPlatform != platform || len(ref.Token) > 4096 || len(ref.Source) > 128 {
 		return site.Unknown, content.UserRef{}, errors.New("请输入有效的用户主页链接或24位用户 ID")
 	}
-	ref.ID = strings.ToLower(ref.ID)
-	return site.XHS, ref, nil
+	if platform == site.XHS {
+		ref.ID = strings.ToLower(ref.ID)
+	}
+	if ref.ID != id {
+		return site.Unknown, content.UserRef{}, errors.New("用户主页与解析的作者 ID 不一致")
+	}
+	return platform, ref, nil
 }
 func (s *Service) account(ctx context.Context, id string, version int64, platform site.Platform) (int64, error) {
 	a, err := s.accounts.SessionAccount(ctx, id)
@@ -167,7 +165,7 @@ func (s *Service) tracked(kind string, call func() error) error {
 	return err
 }
 func (s *Service) Profile(ctx context.Context, input ProfileInput) (Profile, error) {
-	platform, ref, err := parseUser(input.UserURL)
+	platform, ref, err := s.parseUser(input.UserURL)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -245,7 +243,7 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 	if input.RequestID == "" || len(input.RequestID) > 128 || input.AccountID == "" || (input.Kind != Posted && input.Kind != Collected) {
 		return Page{}, errors.New("用户列表请求参数无效")
 	}
-	platform, ref, err := parseUser(input.UserURL)
+	platform, ref, err := s.parseUser(input.UserURL)
 	if err != nil {
 		return Page{}, err
 	}

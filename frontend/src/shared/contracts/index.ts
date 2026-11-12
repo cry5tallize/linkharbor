@@ -3,7 +3,7 @@ export type {
   General,
   UpdateGeneral,
 } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/modules/settings/models';
-export { Profile } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/platform/paths/models';
+export { Profile } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/system/paths/models';
 export { Platform } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/modules/site/models';
 export type { Bootstrap } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/bridge/dto/models';
 export { Status as AccountStatus } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/modules/accounts/models';

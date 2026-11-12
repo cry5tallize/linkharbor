@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type CookieSource interface {
@@ -14,7 +14,7 @@ type CookieSource interface {
 	ReadCookie(context.Context, string) (string, int64, error)
 }
 type sessionEntry struct {
-	client      *xhsapi.Client
+	client      *xhssdk.Client
 	version     int64
 	ctx         context.Context
 	cancel      context.CancelCauseFunc
@@ -34,11 +34,11 @@ type Sessions struct {
 	closed    bool
 	closeErr  error
 	closeOnce sync.Once
-	newClient func(string) (*xhsapi.Client, error)
+	newClient func(string) (*xhssdk.Client, error)
 	requests  chan struct{}
 }
 type Lease struct {
-	Client      *xhsapi.Client
+	Client      *xhssdk.Client
 	Context     context.Context
 	Version     int64
 	release     func()
@@ -49,7 +49,7 @@ type Lease struct {
 
 func (l *Lease) Release() { l.once.Do(l.release) }
 func NewSessions(ctx context.Context, source CookieSource) *Sessions {
-	return &Sessions{ctx: ctx, source: source, entries: make(map[string]*sessionEntry), requests: make(chan struct{}, 2), newClient: func(cookie string) (*xhsapi.Client, error) { return xhsapi.NewClient(cookie, xhsapi.Options{}) }}
+	return &Sessions{ctx: ctx, source: source, entries: make(map[string]*sessionEntry), requests: make(chan struct{}, 2), newClient: func(cookie string) (*xhssdk.Client, error) { return xhssdk.NewClient(cookie, xhssdk.Options{}) }}
 }
 func (s *Sessions) retire(e *sessionEntry, cause error) {
 	if e.retired {

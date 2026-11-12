@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"github.com/gen2brain/webp"
 	"image"
 	"image/png"
@@ -33,7 +33,7 @@ func TestFirstCoverFallsBackAndCompressesWebP(t *testing.T) {
 	}))
 	defer server.Close()
 	s := &Service{ctx: context.Background(), client: server.Client()}
-	d := notes.Detail{Note: xhsapi.Note{Images: []xhsapi.NoteImageInfo{{Variants: []xhsapi.ImageVariant{{Scene: "WB_PRV", URL: server.URL + "/pre"}, {Scene: "WB_DFT", URL: server.URL + "/dft"}}}, {Variants: []xhsapi.ImageVariant{{Scene: "DFT", URL: server.URL + "/other"}}}}}}
+	d := notes.Detail{Note: xhssdk.Note{Images: []xhssdk.NoteImageInfo{{Variants: []xhssdk.ImageVariant{{Scene: "WB_PRV", URL: server.URL + "/pre"}, {Scene: "WB_DFT", URL: server.URL + "/dft"}}}, {Variants: []xhssdk.ImageVariant{{Scene: "DFT", URL: server.URL + "/other"}}}}}}
 	body, err := s.fetchCover(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)

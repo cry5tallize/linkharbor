@@ -15,11 +15,11 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
 	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
 	"github.com/cry5tallize/linkharbor/internal/content"
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 // Router implements the note and parsing module ports.
@@ -48,13 +48,13 @@ func (r Router) Resolve(input string) (site.Platform, content.NoteRef, error) {
 	input = strings.TrimSpace(input)
 	switch platform := site.Detect(input); platform {
 	case site.Kuaishou:
-		ref, err := kuaishou.ParseWorkInput(input)
+		ref, err := kssdk.ParseWorkInput(input)
 		if err != nil || !ref.Resolved() {
 			return site.Kuaishou, content.NoteRef{}, errors.New("快手分享短链需要先展开")
 		}
 		return site.Kuaishou, content.NoteRef{ID: ref.ID, EID: ref.EID}, nil
 	case site.XHS:
-		ref, err := xhsapi.ParseNoteURL(input)
+		ref, err := xhssdk.ParseNoteURL(input)
 		if err != nil {
 			return site.XHS, content.NoteRef{}, err
 		}
@@ -80,7 +80,7 @@ func (r Router) ResolveUser(input string) (site.Platform, content.UserRef, error
 		}
 		return site.Kuaishou, content.UserRef{ID: id}, nil
 	case site.XHS:
-		ref, err := xhsapi.ParseUserURL(input)
+		ref, err := xhssdk.ParseUserURL(input)
 		if err != nil {
 			return site.XHS, content.UserRef{}, err
 		}

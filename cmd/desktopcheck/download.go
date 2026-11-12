@@ -15,7 +15,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 	"github.com/cry5tallize/linkharbor/internal/testkit/mediafixture"
 )
 
@@ -25,7 +25,7 @@ func runDownload(args []string) (err error) {
 	all := flags.Bool("all", false, "download all codecs/streams/image scenes from the local fixture")
 	directory := flags.String("data-dir", "", "isolated application data directory (required)")
 	output := flags.String("output", "", "download root; default <data-dir>/downloads")
-	noteFile := flags.String("note-file", "internal/xhsapi/testdata/note_response.json", "raw local note response")
+	noteFile := flags.String("note-file", "internal/platform/xhs/testdata/note_response.json", "raw local note response")
 	if err = flags.Parse(args); err != nil {
 		return err
 	}

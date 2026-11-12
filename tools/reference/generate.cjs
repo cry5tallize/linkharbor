@@ -4,8 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cp = require('child_process');
-const root = path.resolve(__dirname, '../../..');
-const desktop = path.join(root, 'desktop');
+const desktop = path.resolve(__dirname, '../..');
+// Reference implementations live outside this Go repository.
+const root = path.resolve(process.env.XHS_REFERENCE_ROOT || path.join(desktop, '..'));
 const core = path.join(root, 'xhs_utils/xhs_core/js');
 const pc = path.join(root, 'xhs_utils/xhs_pc/js');
 const b1 = require(path.join(core, 'b1.js'));
@@ -90,9 +91,9 @@ for(const nonce of ['0123','01234','012345']) for(const api of ['/api/sns/web/v1
   fixtures.rap.push({input:{...input,fingerprintHex:fingerprint.toString('hex'),padHex:padBytes.toString('hex')},
     expected:out.rap,plaintextHex:out.plaintext.toString('hex'),encRHex:out.encR.toString('hex'),bodyHex:out.body.toString('hex'),envelopeHex:out.envelope.toString('hex')});
 }
-const dataDir=path.join(desktop,'internal/xhs/testdata');fs.mkdirSync(dataDir,{recursive:true});
+const dataDir=path.join(desktop,'internal/platform/xhs/core/testdata');fs.mkdirSync(dataDir,{recursive:true});
 fs.writeFileSync(path.join(dataDir,'reference.json'),JSON.stringify(fixtures,null,2)+'\n');
-const resourceDir=path.join(desktop,'internal/xhs/resources');fs.mkdirSync(resourceDir,{recursive:true});
+const resourceDir=path.join(desktop,'internal/platform/xhs/core/resources');fs.mkdirSync(resourceDir,{recursive:true});
 for(const [dir,name] of [[core,'mns_keystreams.json'],[core,'mns_0101_keystream.json'],[pc,'reference_profile.json'],[pc,'rap_fingerprint_template.json']])
   fs.copyFileSync(path.join(dir,name),path.join(resourceDir,name));
 console.log(JSON.stringify({b1:fixtures.b1.length,mns:fixtures.mns.length,signs:fixtures.signs.length,rap:fixtures.rap.length,sourceFiles:Object.keys(sourceHashes).length}));

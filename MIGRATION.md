@@ -19,7 +19,7 @@ Python 的 runtime 子进程调用改为 Go 函数调用；PC JS 中转发到 co
 
 ## 迁移顺序
 
-目标代码集中在 `internal/xhs/`，按任务需要拆文件。
+目标代码集中在 `internal/platform/xhs/core/`，按任务需要拆文件。
 
 | ID | 源码范围 | Go 交付物 | 验收 |
 | --- | --- | --- | --- |

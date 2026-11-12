@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
 // AccountProbe validates a Kuaishou credential for the accounts module.
@@ -79,13 +79,13 @@ func (p AccountProbe) CheckAccount(ctx context.Context, id string, platform site
 			return accounts.Identity{}, accounts.Error, lease.Version, accounts.ErrChanged
 		}
 		switch {
-		case errors.Is(err, kuaishou.ErrLoginRequired):
+		case errors.Is(err, kssdk.ErrLoginRequired):
 			return accounts.Identity{}, accounts.Expired, lease.Version,
 				errors.New("快手会话已失效：直播站和 www 都没有接受这份 Cookie，请重新登录后复制")
-		case kuaishou.IsRiskControl(err):
+		case kssdk.IsRiskControl(err):
 			return accounts.Identity{}, accounts.Restricted, lease.Version,
 				errors.New("快手要求先完成人机验证，请在浏览器里处理后再校验")
-		case kuaishou.IsRateLimited(err):
+		case kssdk.IsRateLimited(err):
 			return accounts.Identity{}, accounts.Error, lease.Version,
 				errors.New("请求过快，请稍后再校验")
 		}

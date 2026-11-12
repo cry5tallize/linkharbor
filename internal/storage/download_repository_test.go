@@ -18,8 +18,8 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/adapters/mediahttp"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"github.com/cry5tallize/linkharbor/internal/testkit/mediafixture"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type trackedDownload struct {
@@ -202,9 +202,9 @@ func TestImageDownloadDoesNotReuseLegacyBinFilename(t *testing.T) {
 		_, _ = w.Write(body)
 	}))
 	defer server.Close()
-	detail := saveDownloadNote(t, store, notes.Payload{Raw: []byte(`{}`), Note: xhsapi.Note{
-		ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Type: "normal", Title: "图片", User: xhsapi.NoteUser{ID: "author", Nickname: "作者"},
-		Images: []xhsapi.NoteImageInfo{{Variants: []xhsapi.ImageVariant{{Scene: "WebDft", URL: server.URL + "/image!nd_dft_wlteh_webp_3"}}}},
+	detail := saveDownloadNote(t, store, notes.Payload{Raw: []byte(`{}`), Note: xhssdk.Note{
+		ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Type: "normal", Title: "图片", User: xhssdk.NoteUser{ID: "author", Nickname: "作者"},
+		Images: []xhssdk.NoteImageInfo{{Variants: []xhssdk.ImageVariant{{Scene: "WebDft", URL: server.URL + "/image!nd_dft_wlteh_webp_3"}}}},
 	}})
 	config := downloads.Defaults(t.TempDir())
 	config.Media.Pretty, config.Media.Manifest = false, false
@@ -273,8 +273,8 @@ func TestDownloadPauseResumeAndCancelCleanIO(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	stream := xhsapi.VideoStream{StreamMetadata: xhsapi.StreamMetadata{Format: "mp4"}, URL: server.URL, CodecGroup: "EF7"}
-	p := notes.Payload{Note: xhsapi.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Type: "video", Video: &xhsapi.NoteVideoInfo{Streams: []xhsapi.VideoStream{stream}}}, Raw: json.RawMessage(`{}`)}
+	stream := xhssdk.VideoStream{StreamMetadata: xhssdk.StreamMetadata{Format: "mp4"}, URL: server.URL, CodecGroup: "EF7"}
+	p := notes.Payload{Note: xhssdk.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Type: "video", Video: &xhssdk.NoteVideoInfo{Streams: []xhssdk.VideoStream{stream}}}, Raw: json.RawMessage(`{}`)}
 	d := saveDownloadNote(t, store, p)
 	s, err := downloads.NewService(context.Background(), store, mediahttp.New(), 1, nil)
 	if err != nil {

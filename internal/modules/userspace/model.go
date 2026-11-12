@@ -92,6 +92,8 @@ type AccountSource interface {
 	SessionAccount(context.Context, string) (accounts.Account, error)
 }
 type Fetcher interface {
+	// ResolveUser parses an author reference without making network requests.
+	ResolveUser(string) (site.Platform, content.UserRef, error)
 	Profile(context.Context, site.Platform, string, int64, string) (content.UserProfile, error)
 	Fetch(context.Context, site.Platform, string, int64, content.UserRef, Kind, string) (content.UserNotesPage, error)
 }

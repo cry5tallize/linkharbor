@@ -12,7 +12,7 @@ import (
 func TestOfflineImportAndInspectAfterRestart(t *testing.T) {
 	directory := t.TempDir()
 	output := filepath.Join(directory, "pretty.json")
-	if err := run([]string{"parse", "-data-dir", directory, "-note-file", "../../internal/xhsapi/testdata/note_response.json", "-out", output}); err != nil {
+	if err := run([]string{"parse", "-data-dir", directory, "-note-file", "../../internal/platform/xhs/testdata/note_response.json", "-out", output}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(output)

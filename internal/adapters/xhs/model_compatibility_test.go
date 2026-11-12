@@ -16,7 +16,7 @@ import (
 // These digests pin the existing JSON and candidate IDs before ownership of
 // the normalized model moves out of the protocol package.
 func TestSharedModelKeepsSnapshotJSONAndCandidateIdentity(t *testing.T) {
-	raw, err := os.ReadFile("../../xhsapi/testdata/note_response.json")
+	raw, err := os.ReadFile("../../platform/xhs/testdata/note_response.json")
 	if err != nil {
 		t.Fatal(err)
 	}

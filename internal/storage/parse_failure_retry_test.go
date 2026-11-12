@@ -11,9 +11,9 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/platform/secrets"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	"github.com/cry5tallize/linkharbor/internal/system/secrets"
 	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 // failingFetch injects the two failures the parse workspace turns into the same
@@ -25,7 +25,7 @@ type failingFetch struct {
 	plain, fatal     atomic.Int32
 }
 
-func (f *failingFetch) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f *failingFetch) FetchNote(ctx context.Context, account string, platform site.Platform, ref xhssdk.NoteRef) (notes.Payload, error) {
 	if ref.ID == f.plainID && f.plain.Add(1) == 1 {
 		return notes.Payload{}, errors.New("sqlite: database is locked")
 	}

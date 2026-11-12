@@ -72,19 +72,19 @@ LinkHarbor 从 [Spider_XHS](https://github.com/cv-cat/Spider_XHS) 的 PC 调用�
 
 在这套内核之上，项目加入 **Wails 3 桌面容器、React 交互界面、SQLite 本地存储和独立下载系统**，形成「配置账号 → 发现内容 → 解析预览 → 选择媒体 → 下载归档」的完整工作流。
 
-快手能力由收录自 `streamget-go` 的原生 Go 库 `internal/ks` 提供，经 `internal/adapters/ks` 和平台路由接入已有业务。两种平台的内容转换为统一笔记与媒体模型，复用同一套快照、笔记库与下载系统。库来源和使用范围见 [快手 Go 工具说明](internal/ks/README.md)。
+快手能力由收录自 `streamget-go` 的原生 Go 库 `internal/platform/ks` 提供，经 `internal/adapters/ks` 和平台路由接入已有业务。两种平台的内容转换为统一笔记与媒体模型，复用同一套快照、笔记库与下载系统。库来源和使用范围见 [快手 Go 工具说明](internal/platform/ks/SOURCES.md)。
 
 | 层次 | 职责 | 实现位置 |
 | --- | --- | --- |
-| Go 原生内核 | 签名、Cookie 会话、请求与传输 | `internal/xhs` |
-| PC API 与媒体解析 | 笔记、用户、搜索接口与媒体候选整理 | `internal/xhsapi` |
-| 快手内核与平台接入 | 快手签名、作品解析、作者列表与统一模型适配 | `internal/ks`、`internal/adapters/ks`、`internal/adapters/router` |
+| Go 原生内核 | 签名、Cookie 会话、请求与传输 | `internal/platform/xhs/core` |
+| PC API 与媒体解析 | 笔记、用户、搜索接口与媒体候选整理 | `internal/platform/xhs` |
+| 快手内核与平台接入 | 快手签名、作品解析、作者列表与统一模型适配 | `internal/platform/ks`、`internal/adapters/ks`、`internal/adapters/router` |
 | 应用业务与存储 | 账号、解析作业、笔记库、下载调度与持久化 | `internal/modules`、`internal/storage` |
 | 桌面交互 | 搜索、预览、选择、配置与任务工作台 | `frontend`、Wails 服务 |
 
 核心算法在运行时直接调用 Go 实现，**不依赖 Python、Node 或 JS 引擎**。从源码构建前端仍需要 Node.js 与 pnpm。
 
-迁移范围与对照记录见 [核心迁移说明](MIGRATION.md)、[核心迁移进度](PROGRESS.md) 和 [PC API 文档](internal/xhsapi/README.md)。
+迁移范围与对照记录见 [核心迁移说明](MIGRATION.md)、[核心迁移进度](PROGRESS.md) 和 [PC API 文档](internal/platform/xhs/README.md)。
 
 ## 从一条笔记，到本地文件
 
@@ -153,11 +153,12 @@ bin/
 | 入口 | 内容 |
 | --- | --- |
 | [开发文档索引](docs/README.md) | 架构、存储、业务流程与前后端契约 |
+| [平台 SDK](internal/platform/README.md) | 小红书、抖音、快手 SDK 的入口、依赖方向与验证方式 |
 | [进度台账](docs/07-roadmap-and-progress.md) | 实施阶段与验证状态 |
 | [下载系统](docs/04-download-system.md) | 媒体选择、命名、并发与任务恢复 |
 | [搜索工作区](docs/11-search-workspace.md) | 搜索分页、跨页选择与下载流程 |
 | [用户空间与缓存](docs/12-user-space-and-cache-settings.md) | 发布、收藏、缓存与设置 |
-| [快手 Go 库](internal/ks/README.md) | 库的来源、作品能力与凭据说明；库接口与桌面功能的范围不同 |
+| [快手 Go 库](internal/platform/ks/SOURCES.md) | 库的来源、作品能力与凭据说明；库接口与桌面功能的范围不同 |
 | [本地检查工具](cmd/desktopcheck/README.md) | 离线解析、样本下载与持久化验证 |
 | [界面展示图与提示词](docs/assets/readme/imagegen-prompts.md) | 四张双平台界面展示图的布局依据与完整生成提示词 |
 

@@ -12,7 +12,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func userPageFetchers(t *testing.T, data string) (UserFetcher, *CollectionFetcher) {
@@ -20,8 +20,8 @@ func userPageFetchers(t *testing.T, data string) (UserFetcher, *CollectionFetche
 	s := NewSessions(context.Background(), &testCookies{version: 1, enabled: true})
 	t.Cleanup(func() { s.Close() })
 	transport := &userTransport{data: data}
-	s.newClient = func(cookie string) (*xhsapi.Client, error) {
-		return xhsapi.NewClient(cookie, xhsapi.Options{Transport: transport, DSL: "1790999998000", Clock: func() time.Time { return time.UnixMilli(1791000000000) }})
+	s.newClient = func(cookie string) (*xhssdk.Client, error) {
+		return xhssdk.NewClient(cookie, xhssdk.Options{Transport: transport, DSL: "1790999998000", Clock: func() time.Time { return time.UnixMilli(1791000000000) }})
 	}
 	collection := NewCollectionFetcher(s)
 	t.Cleanup(func() { collection.Close() })
@@ -33,7 +33,7 @@ func TestUserPageFetchersShareNormalizedEntries(t *testing.T) {
 		`{"id":"bbbbbbbbbbbbbbbbbbbbbbbb","title":"Second","type":"video","time":null}],"has_more":true,"cursor":123,"total":"unknown"}`
 	browser, batch := userPageFetchers(t, data)
 	ctx := context.Background()
-	ref := xhsapi.UserRef{ID: strings.Repeat("c", 24), Token: "author-token"}
+	ref := xhssdk.UserRef{ID: strings.Repeat("c", 24), Token: "author-token"}
 	shown, err := browser.Fetch(ctx, site.XHS, "account", 1, ref, userspace.Posted, "")
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestUserPageFetchersKeepDifferentInvalidEntryPolicies(t *testing.T) {
 			data := fmt.Sprintf(`{"notes":[%s,%s],"has_more":false}`, valid, tc.bad)
 			browser, batch := userPageFetchers(t, data)
 			ctx := context.Background()
-			ref := xhsapi.UserRef{ID: strings.Repeat("c", 24)}
+			ref := xhssdk.UserRef{ID: strings.Repeat("c", 24)}
 			shown, err := browser.Fetch(ctx, site.XHS, "account", 1, ref, userspace.Posted, "")
 			if err != nil {
 				t.Fatal(err)
@@ -112,7 +112,7 @@ func TestUserPageFetchersRejectInvalidPages(t *testing.T) {
 	} {
 		browser, batch := userPageFetchers(t, data)
 		ctx := context.Background()
-		ref := xhsapi.UserRef{ID: strings.Repeat("c", 24)}
+		ref := xhssdk.UserRef{ID: strings.Repeat("c", 24)}
 		_, browseErr := browser.Fetch(ctx, site.XHS, "account", 1, ref, userspace.Posted, "")
 		_, parseErr := batch.FetchUserPage(ctx, "account", site.XHS, ref, "")
 		var failure *notes.Failure

@@ -6,8 +6,8 @@ import (
 
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	core "github.com/cry5tallize/linkharbor/internal/xhs"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	xhscore "github.com/cry5tallize/linkharbor/internal/platform/xhs/core"
 )
 
 type AccountProbe struct{ Sessions *Sessions }
@@ -16,7 +16,7 @@ func (AccountProbe) CheckCookie(platform site.Platform, raw string) error {
 	if platform != site.XHS {
 		return errors.New("这份 Cookie 属于其他平台")
 	}
-	if _, err := core.NewSession(raw, core.SessionOptions{}); err != nil {
+	if _, err := xhscore.NewSession(raw, xhscore.SessionOptions{}); err != nil {
 		return errors.New("Cookie 格式错误，需要有效的 a1 和 web_session")
 	}
 	return nil
@@ -41,7 +41,7 @@ func (p AccountProbe) CheckAccount(ctx context.Context, id string, platform site
 		if errors.Is(context.Cause(lease.Context), accounts.ErrChanged) {
 			return accounts.Identity{}, accounts.Error, lease.Version, accounts.ErrChanged
 		}
-		var apiErr *xhsapi.APIError
+		var apiErr *xhssdk.APIError
 		if errors.As(err, &apiErr) {
 			if apiErr.StatusCode == 401 {
 				return accounts.Identity{}, accounts.Expired, lease.Version, errors.New("Cookie 已失效，请更新")

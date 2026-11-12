@@ -33,7 +33,7 @@
 - 窗口、工作空间与下载布局：`frontend/src/app/shell`、`frontend/src/app/welcome`、`frontend/src/features/downloads`。
 - 主题样式：`frontend/src/app/theme/ThemeProvider.tsx` 和 `frontend/src/shared/styles`。
 
-快手库来源及库接口范围见 [快手 Go 库说明](../../../internal/ks/README.md)。快手图集需要直播站会话凭据；快手媒体不映射为 LivePhoto。
+快手库来源及库接口范围见 [快手 Go 库说明](../../../internal/platform/ks/SOURCES.md)。快手图集需要直播站会话凭据；快手媒体不映射为 LivePhoto。
 
 ## 生成参数与参考图
 

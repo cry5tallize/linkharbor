@@ -12,8 +12,8 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/bridge"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 func TestDownloadHistoryOpensPersistedNoteDirectory(t *testing.T) {
@@ -29,8 +29,8 @@ func TestDownloadHistoryOpensPersistedNoteDirectory(t *testing.T) {
 	var detail notes.Detail
 	err = runtime.WithNotes(ctx, func(ctx context.Context, service *notes.Service) error {
 		var err error
-		detail, err = service.ImportPayload(ctx, notes.Payload{Raw: []byte(`{}`), Note: xhsapi.Note{
-			ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "笔记 #100%", User: xhsapi.NoteUser{ID: "author", Nickname: "作者 昵称"},
+		detail, err = service.ImportPayload(ctx, notes.Payload{Raw: []byte(`{}`), Note: xhssdk.Note{
+			ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "笔记 #100%", User: xhssdk.NoteUser{ID: "author", Nickname: "作者 昵称"},
 		}})
 		return err
 	})

@@ -2,7 +2,7 @@ package dto
 
 import (
 	"github.com/cry5tallize/linkharbor/internal/modules/settings"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 type RuntimeState int8

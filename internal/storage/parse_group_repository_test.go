@@ -11,9 +11,9 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/platform/secrets"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	"github.com/cry5tallize/linkharbor/internal/system/secrets"
 	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type groupAccounts struct{ store *Store }
@@ -25,10 +25,10 @@ func TestSearchSelectionBecomesPersistentEncryptedParseJob(t *testing.T) {
 	_, fixture, service := groupSetup(t)
 	id := fixture.Payloads[0].Note.ID
 	ctx := context.Background()
-	if _, err := service.StartRefs(ctx, site.XHS, "test", 2, "wrong-version", []xhsapi.NoteRef{{ID: id, Token: "secret"}}); err == nil {
+	if _, err := service.StartRefs(ctx, site.XHS, "test", 2, "wrong-version", []xhssdk.NoteRef{{ID: id, Token: "secret"}}); err == nil {
 		t.Fatal("changed credential accepted")
 	}
-	job, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	job, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhssdk.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestSearchSelectionBecomesPersistentEncryptedParseJob(t *testing.T) {
 	if strings.Contains(string(sources[0].InputBlob), "private-search-token") {
 		t.Fatal("search token stored in plaintext")
 	}
-	again, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhsapi.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
+	again, err := service.StartRefs(ctx, site.XHS, "test", 1, "search-selection", []xhssdk.NoteRef{{ID: id, Token: "private-search-token", Source: "pc_search"}})
 	if err != nil || again.ID != job.ID {
 		t.Fatal("duplicate parse job", err)
 	}

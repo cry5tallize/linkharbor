@@ -13,7 +13,7 @@ go run ./cmd/xhsapitest -apis me,search -query "关键词"
 go run ./cmd/xhsapitest -apis me,posted -user "用户主页完整链接"
 go run ./cmd/xhsapitest -apis search-pages -query "关键词" -limit 40 -pages 3
 go run ./cmd/xhsapitest -list
-go run ./cmd/xhsapitest -note-file ./internal/xhsapi/testdata/note_response.json
+go run ./cmd/xhsapitest -note-file ./internal/platform/xhs/testdata/note_response.json
 ```
 
 默认仅执行 me、note；空笔记列表会跳过，等待你填写。`-apis all` 执行列出的查询用例，建议先按需选择。CLI 不调用历史同步、指标上报等写接口。

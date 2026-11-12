@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"github.com/joho/godotenv"
 )
 
 type testApp struct {
-	client                           *xhsapi.Client
+	client                           *xhssdk.Client
 	notes                            []string
 	userURL, query, category, cursor string
 	limit, pages                     int
@@ -25,13 +25,13 @@ type testApp struct {
 
 var errSkipped = errors.New("skipped")
 
-func (a *testApp) noteCases(ctx context.Context, action func(xhsapi.NoteRef, string) error) error {
+func (a *testApp) noteCases(ctx context.Context, action func(xhssdk.NoteRef, string) error) error {
 	if len(a.notes) == 0 {
 		return fmt.Errorf("%w: fill noteURL1/noteURL2 in cmd/xhsapitest/cases.go", errSkipped)
 	}
 	var errs []error
 	for i, input := range a.notes {
-		ref, e := xhsapi.ParseNoteURL(input)
+		ref, e := xhssdk.ParseNoteURL(input)
 		if e == nil {
 			e = action(ref, input)
 		}
@@ -44,18 +44,18 @@ func (a *testApp) noteCases(ctx context.Context, action func(xhsapi.NoteRef, str
 	}
 	return errors.Join(errs...)
 }
-func (a *testApp) userRef() (xhsapi.UserRef, error) {
+func (a *testApp) userRef() (xhssdk.UserRef, error) {
 	if a.userURL != "" {
-		return xhsapi.ParseUserURL(a.userURL)
+		return xhssdk.ParseUserURL(a.userURL)
 	}
 	id := a.client.UserID()
 	if id == "" {
-		return xhsapi.UserRef{}, fmt.Errorf("run me first or supply -user")
+		return xhssdk.UserRef{}, fmt.Errorf("run me first or supply -user")
 	}
-	return xhsapi.UserRef{ID: id, Source: "pc_search"}, nil
+	return xhssdk.UserRef{ID: id, Source: "pc_search"}, nil
 }
 func (a *testApp) registry() map[string]func(context.Context) error {
-	one := func(call func(context.Context) (*xhsapi.Response, error)) func(context.Context) error {
+	one := func(call func(context.Context) (*xhssdk.Response, error)) func(context.Context) error {
 		return func(ctx context.Context) error { _, e := call(ctx); return e }
 	}
 	userNotes := func(kind string) func(context.Context) error {
@@ -64,7 +64,7 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 			if e != nil {
 				return e
 			}
-			o := xhsapi.UserNotesOptions{Cursor: a.cursor, Token: ref.Token, Source: ref.Source}
+			o := xhssdk.UserNotesOptions{Cursor: a.cursor, Token: ref.Token, Source: ref.Source}
 			var err error
 			switch kind {
 			case "posted":
@@ -80,11 +80,11 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 	registry := map[string]func(context.Context) error{
 		"me": one(a.client.GetMe), "channels": one(a.client.GetHomefeedChannels), "unread": one(a.client.GetUnread), "web-config": one(a.client.GetWebConfig), "system-config": one(a.client.GetSystemConfig), "global-config": one(a.client.GetGlobalConfig), "display-period": one(a.client.GetWorldcupDisplayPeriod),
 		"homefeed": func(ctx context.Context) error {
-			_, e := a.client.GetHomefeed(ctx, xhsapi.RecommendOptions{Category: a.category})
+			_, e := a.client.GetHomefeed(ctx, xhssdk.RecommendOptions{Category: a.category})
 			return e
 		},
 		"trending": func(ctx context.Context) error {
-			_, e := a.client.GetTrendingQueries(ctx, xhsapi.TrendingOptions{})
+			_, e := a.client.GetTrendingQueries(ctx, xhssdk.TrendingOptions{})
 			return e
 		},
 		"dqa": func(ctx context.Context) error { _, e := a.client.GetDQARecommend(ctx, ""); return e },
@@ -112,21 +112,21 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 			if a.query == "" {
 				return fmt.Errorf("%w: supply -query or testSearchKeyword", errSkipped)
 			}
-			_, e := a.client.SearchNotes(ctx, a.query, xhsapi.SearchNotesOptions{})
+			_, e := a.client.SearchNotes(ctx, a.query, xhssdk.SearchNotesOptions{})
 			return e
 		},
 		"search-users": func(ctx context.Context) error {
 			if a.query == "" {
 				return fmt.Errorf("%w: supply -query or testSearchKeyword", errSkipped)
 			}
-			_, e := a.client.SearchUsers(ctx, a.query, xhsapi.SearchUsersOptions{})
+			_, e := a.client.SearchUsers(ctx, a.query, xhssdk.SearchUsersOptions{})
 			return e
 		},
 		"search-pages": func(ctx context.Context) error {
 			if a.query == "" {
 				return fmt.Errorf("%w: supply -query", errSkipped)
 			}
-			result, e := a.client.CollectSearchNotes(ctx, a.query, xhsapi.SearchNotesOptions{}, xhsapi.CollectOptions{Limit: a.limit, MaxPages: a.pages})
+			result, e := a.client.CollectSearchNotes(ctx, a.query, xhssdk.SearchNotesOptions{}, xhssdk.CollectOptions{Limit: a.limit, MaxPages: a.pages})
 			fmt.Printf("  items: %d\n", len(result.Items))
 			return e
 		},
@@ -134,7 +134,7 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 			if a.query == "" {
 				return fmt.Errorf("%w: supply -query", errSkipped)
 			}
-			_, e := a.client.SearchOnebox(ctx, a.query, xhsapi.OneboxOptions{})
+			_, e := a.client.SearchOnebox(ctx, a.query, xhssdk.OneboxOptions{})
 			return e
 		},
 		"keywords": func(ctx context.Context) error {
@@ -152,7 +152,7 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 			if e != nil {
 				return e
 			}
-			if _, e = a.client.SearchNotes(ctx, a.query, xhsapi.SearchNotesOptions{SearchID: id}); e != nil {
+			if _, e = a.client.SearchNotes(ctx, a.query, xhssdk.SearchNotesOptions{SearchID: id}); e != nil {
 				return e
 			}
 			_, e = a.client.GetSearchFilters(ctx, a.query, id)
@@ -162,7 +162,7 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 			if a.imageURL == "" {
 				return fmt.Errorf("%w: supply -image-url", errSkipped)
 			}
-			address, e := xhsapi.ImageURL(a.imageURL)
+			address, e := xhssdk.ImageURL(a.imageURL)
 			if e == nil {
 				fmt.Println(" ", address)
 			}
@@ -172,7 +172,7 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 	for _, name := range []string{"note", "comments", "all-comments", "widgets", "share-code", "seo", "video"} {
 		kind := name
 		registry[kind] = func(ctx context.Context) error {
-			return a.noteCases(ctx, func(ref xhsapi.NoteRef, input string) error {
+			return a.noteCases(ctx, func(ref xhssdk.NoteRef, input string) error {
 				var e error
 				switch kind {
 				case "note":
@@ -180,11 +180,11 @@ func (a *testApp) registry() map[string]func(context.Context) error {
 				case "comments":
 					_, e = a.client.GetComments(ctx, ref, a.cursor)
 				case "all-comments":
-					result, err := a.client.GetAllComments(ctx, input, xhsapi.CollectOptions{Limit: a.limit, MaxPages: a.pages})
+					result, err := a.client.GetAllComments(ctx, input, xhssdk.CollectOptions{Limit: a.limit, MaxPages: a.pages})
 					fmt.Printf("  root comments: %d\n", len(result.Comments))
 					e = err
 				case "widgets":
-					_, e = a.client.GetWidgets(ctx, ref.ID, xhsapi.WidgetsOptions{})
+					_, e = a.client.GetWidgets(ctx, ref.ID, xhssdk.WidgetsOptions{})
 				case "share-code":
 					_, e = a.client.ShareCode(ctx, ref.ID)
 				case "seo":
@@ -268,7 +268,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	client, e := xhsapi.NewClient(cookie, xhsapi.Options{ProxyURL: proxy, OnResponse: recorder.capture})
+	client, e := xhssdk.NewClient(cookie, xhssdk.Options{ProxyURL: proxy, OnResponse: recorder.capture})
 	if e != nil {
 		return e
 	}

@@ -8,8 +8,8 @@ import (
 
 	"github.com/cry5tallize/linkharbor/internal/bridge"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
-	"github.com/cry5tallize/linkharbor/internal/platform/filemanager"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/filemanager"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

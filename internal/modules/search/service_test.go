@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type fakeAccounts struct {
@@ -24,7 +24,7 @@ func (a *fakeAccounts) SessionAccount(context.Context, string) (accounts.Account
 }
 
 type fakeFetcher struct {
-	calls  []xhsapi.SearchNotesOptions
+	calls  []FetchOptions
 	fail   bool
 	cancel bool
 }
@@ -32,25 +32,25 @@ type fakeFetcher struct {
 func (f *fakeFetcher) SearchID(context.Context, string, int64) (string, error) {
 	return "remote-search", nil
 }
-func (f *fakeFetcher) Fetch(ctx context.Context, _ string, _ int64, _ string, o xhsapi.SearchNotesOptions) (xhsapi.SearchNotesPage, error) {
+func (f *fakeFetcher) Fetch(ctx context.Context, _ string, _ int64, _ string, o FetchOptions) (content.SearchNotesPage, error) {
 	f.calls = append(f.calls, o)
 	if f.fail {
 		f.fail = false
-		return xhsapi.SearchNotesPage{}, errors.New("temporary failure")
+		return content.SearchNotesPage{}, errors.New("temporary failure")
 	}
 	if f.cancel {
-		return xhsapi.SearchNotesPage{}, context.Canceled
+		return content.SearchNotesPage{}, context.Canceled
 	}
-	cards := []xhsapi.SearchEntry{}
+	cards := []content.SearchEntry{}
 	if o.Page > 1 {
-		cards = append(cards, xhsapi.SearchEntry{Card: xhsapi.SearchCard{ID: "aaaaaaaaaaaaaaaaaaaaaaaa"}, Ref: xhsapi.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "stronger-token"}})
+		cards = append(cards, content.SearchEntry{Card: content.SearchCard{ID: "aaaaaaaaaaaaaaaaaaaaaaaa"}, Ref: content.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "stronger-token"}})
 	}
 	id := fmt.Sprintf("%024x", o.Page)
 	if o.Page == 1 {
 		id = "aaaaaaaaaaaaaaaaaaaaaaaa"
 	}
-	cards = append(cards, xhsapi.SearchEntry{Card: xhsapi.SearchCard{ID: id, Title: "search summary"}, Ref: xhsapi.NoteRef{ID: id, Token: "secret-token", Source: "pc_search"}})
-	return xhsapi.SearchNotesPage{Items: cards, HasMore: true}, ctx.Err()
+	cards = append(cards, content.SearchEntry{Card: content.SearchCard{ID: id, Title: "search summary"}, Ref: content.NoteRef{ID: id, Token: "secret-token", Source: "pc_search"}})
+	return content.SearchNotesPage{Items: cards, HasMore: true}, ctx.Err()
 }
 func setup(t *testing.T) (*Service, *fakeAccounts, *fakeFetcher) {
 	a := &fakeAccounts{version: 1}
@@ -60,7 +60,7 @@ func setup(t *testing.T) (*Service, *fakeAccounts, *fakeFetcher) {
 	return s, a, f
 }
 func input() Input {
-	return Input{RequestID: "session", AccountID: "account", Keyword: " test ", Sort: string(xhsapi.SortLatest), Kind: 1, Time: 2}
+	return Input{RequestID: "session", AccountID: "account", Keyword: " test ", Sort: SortLatest, Kind: 1, Time: 2}
 }
 func TestSearchSessionIdentityDedupAndSelection(t *testing.T) {
 	s, _, f := setup(t)
@@ -77,7 +77,7 @@ func TestSearchSessionIdentityDedupAndSelection(t *testing.T) {
 	if err != nil || len(second.Items) != 1 {
 		t.Fatal(second, err)
 	}
-	if f.calls[0].SearchID != f.calls[1].SearchID || f.calls[1].Page != 2 || f.calls[1].Sort != xhsapi.SortLatest || f.calls[1].NoteType != xhsapi.NoteVideo || f.calls[1].NoteTime != 2 {
+	if f.calls[0].SearchID != f.calls[1].SearchID || f.calls[1].Page != 2 || f.calls[1].Sort != SortLatest || f.calls[1].Kind != 1 || f.calls[1].Time != 2 {
 		t.Fatal(f.calls)
 	}
 	account, version, refs, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{first.Items[0].ID, first.Items[0].ID}, RequestID: "parse"})
@@ -173,7 +173,7 @@ func TestCanceledPageDoesNotAdvanceAndSessionCacheIsBounded(t *testing.T) {
 	if s.sessions.Len() != 8 {
 		t.Fatal("session cache exceeded limit", s.sessions.Len())
 	}
-	if _, err = s.Next(ctx, PageInput{SessionID: sessionKey(Input{RequestID: "session", AccountID: "account", Keyword: "test", Sort: string(xhsapi.SortLatest), Kind: 1, Time: 2}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
+	if _, err = s.Next(ctx, PageInput{SessionID: sessionKey(Input{RequestID: "session", AccountID: "account", Keyword: "test", Sort: SortLatest, Kind: 1, Time: 2}, 1), Page: 1}); !errors.Is(err, ErrExpired) {
 		t.Fatal("old session was not evicted", err)
 	}
 }

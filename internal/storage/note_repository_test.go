@@ -13,7 +13,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type testAccounts struct{ store *Store }
@@ -23,12 +23,12 @@ func (a testAccounts) List(ctx context.Context) ([]accounts.Account, error) {
 }
 
 type testFetch struct {
-	start   chan xhsapi.NoteRef
+	start   chan xhssdk.NoteRef
 	allow   chan struct{}
 	payload notes.Payload
 }
 
-func (f testFetch) FetchNote(ctx context.Context, _ string, _ site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f testFetch) FetchNote(ctx context.Context, _ string, _ site.Platform, ref xhssdk.NoteRef) (notes.Payload, error) {
 	f.start <- ref
 	select {
 	case <-ctx.Done():
@@ -43,13 +43,13 @@ func (f testFetch) FetchNote(ctx context.Context, _ string, _ site.Platform, ref
 // assert on survive.
 type testResolve struct{}
 
-func (testResolve) Resolve(input string) (site.Platform, xhsapi.NoteRef, error) {
-	ref, err := xhsapi.ParseNoteURL(input)
+func (testResolve) Resolve(input string) (site.Platform, xhssdk.NoteRef, error) {
+	ref, err := xhssdk.ParseNoteURL(input)
 	return site.XHS, ref, err
 }
 func notePayloads(t *testing.T) []notes.Payload {
 	t.Helper()
-	raw, err := os.ReadFile("../xhsapi/testdata/note_response.json")
+	raw, err := os.ReadFile("../platform/xhs/testdata/note_response.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestCanceledParseCannotCommitLateSnapshot(t *testing.T) {
 	p := notePayloads(t)[0]
 	p.AccountID = "test"
 	p.CredentialVersion = 1
-	fetch := testFetch{start: make(chan xhsapi.NoteRef, 1), allow: make(chan struct{}), payload: p}
+	fetch := testFetch{start: make(chan xhssdk.NoteRef, 1), allow: make(chan struct{}), payload: p}
 	service, err := notes.NewService(ctx, s, testAccounts{s}, testResolve{}, fetch)
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +230,7 @@ func TestSuccessfulParseCommitsJobAndSnapshotTogether(t *testing.T) {
 	p := notePayloads(t)[0]
 	p.AccountID = "test"
 	p.CredentialVersion = 1
-	fetch := testFetch{start: make(chan xhsapi.NoteRef, 1), allow: make(chan struct{}), payload: p}
+	fetch := testFetch{start: make(chan xhssdk.NoteRef, 1), allow: make(chan struct{}), payload: p}
 	close(fetch.allow)
 	service, err := notes.NewService(ctx, s, testAccounts{s}, testResolve{}, fetch)
 	if err != nil {

@@ -14,7 +14,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
 )
 
@@ -23,7 +23,7 @@ func runCollect(args []string) (err error) {
 	fixture := flags.Bool("fixture", false, "offline fixture only (required)")
 	directory := flags.String("data-dir", "", "isolated data directory (required)")
 	mode := flags.String("mode", "users", "notes or users")
-	file := flags.String("note-file", "internal/xhsapi/testdata/note_response.json", "local raw note fixture")
+	file := flags.String("note-file", "internal/platform/xhs/testdata/note_response.json", "local raw note fixture")
 	output := flags.String("out", "", "optional result JSON file")
 	if err = flags.Parse(args); err != nil {
 		return err

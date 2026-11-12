@@ -15,7 +15,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/bridge/dto"
 	"github.com/cry5tallize/linkharbor/internal/modules/settings"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 func main() {

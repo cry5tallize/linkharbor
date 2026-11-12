@@ -39,7 +39,7 @@
 | [batch.go:20](../internal/modules/downloads/batch.go#L20)、[preview.go:37](../internal/modules/downloads/preview.go#L37) | 批量snapshot_ids共用Config；自定义候选被拒绝 | 逐笔记配置不能仅靠前端Modal实现 |
 | [runtime.go:239](../internal/app/runtime.go#L239) | 下载默认配置来自Defaults和设置中的输出目录 | 当前没有完整的可持久编辑“解析页下载默认配置” |
 | [userspace/service.go:322](../internal/modules/userspace/service.go#L322) | 返回Items超过30条触发所报错误 | 不是“数量不足30”的判断，不能据此断言真实根因 |
-| [user_fetcher.go:43](../internal/adapters/xhs/user_fetcher.go#L43)、[user_decode.go:65](../internal/xhsapi/user_decode.go#L65) | 请求num=30，但解码允许原始单页最多200条、16MiB | 模块层将请求期望数量误当响应硬上限 |
+| [user_fetcher.go:43](../internal/adapters/xhs/user_fetcher.go#L43)、[user_decode.go:65](../internal/platform/xhs/user_decode.go#L65) | 请求num=30，但解码允许原始单页最多200条、16MiB | 模块层将请求期望数量误当响应硬上限 |
 | [window-chrome.ts:1](../frontend/src/app/shell/window-chrome.ts#L1)、[ThemeProvider.tsx:58](../frontend/src/app/theme/ThemeProvider.tsx#L58) | 56px、TitleBar层级popupBase+2000；Modal/Drawer/Image已预留顶端 | Tooltip默认向上，Popover/Select等仍可能落入TitleBar范围 |
 
 ## 3. 通用视觉与布局基线

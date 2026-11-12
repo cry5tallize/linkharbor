@@ -59,16 +59,25 @@ desktop/
 │   │           ├── history/
 │   │           └── settings/
 │   ├── adapters/
-│   │   ├── xhs/                 # 复用 xhsapi、DTO 映射、分页轻量条目适配
+│   │   ├── xhs/                 # 调用 platform/xhs、DTO 映射、分页轻量条目适配
+│   │   ├── ks/                  # 调用 platform/ks、作品/作者与会话适配
+│   │   ├── router/              # 按平台解析输入、分发作品与用户空间请求
 │   │   ├── mediahttp/           # 流式 CDN 请求、Range、备用地址；不同于 API transport
 │   │   └── filesystem/          # 安全命名、临时文件、覆盖替换、文件校验
-│   ├── platform/
+│   ├── system/
 │   │   ├── paths/              # 系统数据/日志/缓存目录
 │   │   ├── secrets/            # Cookie 保护，首发 Windows DPAPI 适配
-│   │   └── logging/            # slog、脱敏、轮转与关闭
-│   ├── jobs/                   # 小型公共契约：JobID、进度 envelope、状态；不含所有业务
-│   ├── xhs/                    # 既有算法与 API HTTP 核心，保持边界
-│   └── xhsapi/                 # 既有 API 和媒体 Pretty，保持无应用依赖
+│   │   ├── datalock/           # 数据目录实例锁
+│   │   └── filemanager/        # 系统文件管理器调用
+│   ├── platform/               # 内部平台 SDK，入口与依赖约定见本目录 README
+│   │   ├── xhs/                # 原 xhsapi：接口、解码、媒体 Pretty
+│   │   │   └── core/           # 原 xhs：签名、Cookie/Session、DS/RAP、传输
+│   │   ├── douyin/             # 抖音 SDK，探测 CLI 与示例随包维护
+│   │   └── ks/                 # 原 ks/kuaishou：快手 SDK 入口
+│   │       └── sign/           # 快手签名
+│   ├── proxy/
+│   │   └── juliangip/          # 独立代理供应商 SDK
+│   └── jobs/                   # 后续按实际需要建立的小型公共契约
 ├── frontend/                   # 见下方结构
 └── docs/                       # 本计划与后续决策记录
 ```
@@ -77,26 +86,27 @@ desktop/
 
 ## 依赖方向
 
-P2c 的实际实现：`modules/downloads/{model,planner,service,events}.go`、`adapters/mediahttp` streaming executor、`storage/download_repository.go` 及集中 SQL、`platform/datalock`。基础历史查询/覆盖策略随 downloads 用例交付，前端 history 路由复用 TaskList；未创建空 history 模块。更丰富历史查询和文件能力在 P3/P4 按实际职责拆分窄接口。`internal/testkit/mediafixture` 只供离线 CLI/检查，不由应用装配引用。
+P2c 的实际实现：`modules/downloads/{model,planner,service,events}.go`、`adapters/mediahttp` streaming executor、`storage/download_repository.go` 及集中 SQL、`system/datalock`。基础历史查询/覆盖策略随 downloads 用例交付，前端 history 路由复用 TaskList；未创建空 history 模块。更丰富历史查询和文件能力在 P3/P4 按实际职责拆分窄接口。`internal/testkit/mediafixture` 只供离线 CLI/检查，不由应用装配引用。
 
 ```mermaid
 flowchart TD
   APP[app 装配/生命周期] --> BR[bridge Wails 入口]
   APP --> MOD[modules 业务用例/窄接口]
   APP --> ST[storage 实现]
-  APP --> AD[adapters / platform]
+  APP --> AD[adapters / system]
   BR --> MOD
   ST --> MOD
   AD --> MOD
-  AD --> API[xhsapi]
-  API --> CORE[xhs]
+  AD --> API[platform/xhs · douyin · ks]
+  API --> CORE[平台自己的签名与传输实现]
   MOD --> CONTENT[content 共享作品/媒体/引用]
   API --> CONTENT
   AD --> CONTENT
 ```
 
 - 业务模块声明所需窄接口，由存储/网络/文件适配实现；不引用 `application`、`database/sql` 或生成 bindings。
-- `internal/content` 是仅依赖标准库的共享模型叶子包，拥有作品、媒体候选、访问引用和列表摘要；平台客户端与业务都可引用它。`xhsapi` 保留原公开类型名的兼容别名，继续负责 XHS 协议解码、规范化与排序；KS Adapter 直接产出 `content` 模型。模型迁移保留原 JSON 字段与顺序，避免改变已存快照、加密引用、候选 ID 和下载计划；前端绑定由生成器随实际类型归属更新。
+- `internal/content` 是仅依赖标准库的共享模型叶子包，拥有作品、媒体候选、访问引用和列表摘要；平台客户端与业务都可引用它。`platform/xhs` 保留原公开类型名的兼容别名，继续负责 XHS 协议解码、规范化与排序；KS Adapter 直接产出 `content` 模型。模型迁移保留原 JSON 字段与顺序，避免改变已存快照、加密引用、候选 ID 和下载计划；前端绑定由生成器随实际类型归属更新。
+- `internal/platform` 专门放内容平台 SDK。SDK 仅依赖自身平台实现、第三方库和 `content`；业务模块通过消费方声明的接口调用 Adapter，不直接引用 SDK。搜索页参数由 `search.FetchOptions` 定义并在 XHS Adapter 中转换；用户主页协议解析通过 `userspace.Fetcher.ResolveUser` 交给 Router。依赖方向由 `internal/architecture` 测试约束。
 - `downloads` 可读取 `notes` 的快照模型，`history` 可读取下载结果模型，反向依赖禁止。账号访问通过 `accounts` 的 lease 契约，不把 Cookie 复制进任务。
 - `history` 向下载器提供 `DuplicateChecker` 窄接口；接口和判断结果定义在消费方 `downloads/ports.go`，通过 app 注入实现，避免 downloads ↔ history 环。
 - 下载模型为 `DownloadTask（单笔记）→ DownloadItem（有序下载项）`。批量来源是可选 DownloadBatch 分组；它不占并发槽、不拥有独立执行队列。下载项可以映射实际文件，但没有独立对外的下载任务身份。

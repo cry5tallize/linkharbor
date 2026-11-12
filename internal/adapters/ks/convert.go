@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	"github.com/cry5tallize/linkharbor/internal/content"
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
 // ErrNoMedia reports a parsed work that carries nothing downloadable.
@@ -36,7 +36,7 @@ var imageContainers = map[string]bool{"jpg": true, "jpeg": true, "png": true, "w
 // scenes, no LivePhoto and no codec group, so those stay zero instead of being
 // invented. Everything the planner needs — media URLs, dimensions, bitrates,
 // codecs and quality labels — is carried over unchanged.
-func Note(work *kuaishou.Work) (content.Note, []string, error) {
+func Note(work *kssdk.Work) (content.Note, []string, error) {
 	if work == nil {
 		return content.Note{}, nil, errors.New("ks: 作品数据为空")
 	}
@@ -152,7 +152,7 @@ func Note(work *kuaishou.Work) (content.Note, []string, error) {
 // Renditions are ordered best first. The download planner's "best" video mode
 // takes the first matching candidate, so this order is what makes the choice
 // mean anything; Kuaishou's own list order follows its manifest, not quality.
-func videoInfo(work *kuaishou.Work) *content.NoteVideoInfo {
+func videoInfo(work *kssdk.Work) *content.NoteVideoInfo {
 	type rendition struct {
 		stream  content.VideoStream
 		tier    int

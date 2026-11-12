@@ -4,7 +4,7 @@
 
 ## 样本确认
 
-依据 `internal/xhsapi/testdata/note_response.json`（用户提供样本的唯一保留副本），顶层为 3 个 `note_card` 包装项的数组，真实接口对应 `data.items`：
+依据 `internal/platform/xhs/testdata/note_response.json`（用户提供样本的唯一保留副本），顶层为 3 个 `note_card` 包装项的数组，真实接口对应 `data.items`：
 
 - 视频：EF4 有 1 路 720×1280，EF5 有 4 路（720×1280、1080×1920、1440×2560、2160×3840）；均为 MP4 / 60 FPS，各有主 URL 和 1 个备用 URL。所有流的 `quality_type` 都为 HD，不能仅按此字段判断清晰度。
 - LivePhoto：笔记类型为 `normal`，包含 8 张图片；每张 `live_photo=true`，动态流位于图片自身的 `stream.EF4`。样本未提供动态流的宽高、时长、FPS，不能用静态图片尺寸代填。
@@ -16,7 +16,7 @@
 
 ## 类型与入口
 
-在 `internal/xhsapi` 中新增独立的笔记类型、解析和整理文件；原始结构使用内部 DTO，业务层得到统一的结果类型：
+在 `internal/platform/xhs` 中新增独立的笔记类型、解析和整理文件；原始结构使用内部 DTO，业务层得到统一的结果类型：
 
 | 类型 | 内容 |
 | --- | --- |

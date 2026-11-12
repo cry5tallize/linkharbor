@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
 // fakeAccounts is a single usable credential, enough for the session manager.
@@ -162,7 +162,7 @@ func TestFetchWorkSendsTheAuthorEID(t *testing.T) {
 	}}
 	fetcher := NoteFetcher{Sessions: newTestSessions(t, r)}
 
-	ref, err := kuaishou.ParseWorkInput("https://live.kuaishou.com/u/" + eid + "/3xabc123")
+	ref, err := kssdk.ParseWorkInput("https://live.kuaishou.com/u/" + eid + "/3xabc123")
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -342,9 +342,9 @@ func TestProbeCheckCookie(t *testing.T) {
 }
 
 // parseRef resolves a bare photo ID without touching the network.
-func parseRef(t *testing.T, id string) kuaishou.WorkRef {
+func parseRef(t *testing.T, id string) kssdk.WorkRef {
 	t.Helper()
-	parsed, err := kuaishou.ParseWorkInput(id)
+	parsed, err := kssdk.ParseWorkInput(id)
 	if err != nil {
 		t.Fatalf("parse %q: %v", id, err)
 	}

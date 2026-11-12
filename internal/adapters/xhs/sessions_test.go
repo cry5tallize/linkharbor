@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type testCookies struct {
@@ -29,8 +29,8 @@ func (c *testCookies) ReadCookie(context.Context, string) (string, int64, error)
 type idleTransport struct{ closes atomic.Int32 }
 
 func (t *idleTransport) Close() error { t.closes.Add(1); return nil }
-func (t *idleTransport) Do(context.Context, xhsapi.HTTPRequest) (xhsapi.HTTPResponse, error) {
-	return xhsapi.HTTPResponse{}, errors.New("unexpected HTTP request")
+func (t *idleTransport) Do(context.Context, xhssdk.HTTPRequest) (xhssdk.HTTPResponse, error) {
+	return xhssdk.HTTPResponse{}, errors.New("unexpected HTTP request")
 }
 
 func TestSessionReuseRotationCancellationAndDrain(t *testing.T) {
@@ -39,10 +39,10 @@ func TestSessionReuseRotationCancellationAndDrain(t *testing.T) {
 	s := NewSessions(ctx, source)
 	defer s.Close()
 	transports := []*idleTransport{}
-	s.newClient = func(cookie string) (*xhsapi.Client, error) {
+	s.newClient = func(cookie string) (*xhssdk.Client, error) {
 		tr := &idleTransport{}
 		transports = append(transports, tr)
-		return xhsapi.NewClient(cookie, xhsapi.Options{Transport: tr})
+		return xhssdk.NewClient(cookie, xhssdk.Options{Transport: tr})
 	}
 	first, err := s.Acquire(ctx, "account")
 	if err != nil {

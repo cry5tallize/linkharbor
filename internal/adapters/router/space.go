@@ -20,6 +20,10 @@ type Space struct {
 	KS  ks.SpaceFetcher
 }
 
+func (s Space) ResolveUser(input string) (site.Platform, content.UserRef, error) {
+	return (Router{}).ResolveUser(input)
+}
+
 func (s Space) Profile(ctx context.Context, platform site.Platform, account string, version int64, id string) (content.UserProfile, error) {
 	switch platform {
 	case site.XHS:

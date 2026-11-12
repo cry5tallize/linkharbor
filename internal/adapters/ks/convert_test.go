@@ -5,19 +5,19 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
 )
 
-func videoWork() *kuaishou.Work {
-	return &kuaishou.Work{
+func videoWork() *kssdk.Work {
+	return &kssdk.Work{
 		ID:      "3x5sis96ki85stk",
 		Kind:    "video",
 		Caption: "  一条测试文案  ",
-		Author:  kuaishou.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0", Avatar: "https://cdn.test/a.webp"},
-		Tags:    []kuaishou.Tag{{Type: "1", Name: "日常"}, {Type: "1", Name: " "}},
-		Streams: []kuaishou.StreamVariant{
+		Author:  kssdk.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0", Avatar: "https://cdn.test/a.webp"},
+		Tags:    []kssdk.Tag{{Type: "1", Name: "日常"}, {Type: "1", Name: " "}},
+		Streams: []kssdk.StreamVariant{
 			// Deliberately out of order: the manifest order is not quality order.
 			{URL: "https://cdn.test/v/high.mp4", Codec: "h264", QualityType: "HIGH", Width: 720, Height: 1280, AvgBitrate: 1200},
 			{URL: "https://cdn.test/v/4k.mp4", Codec: "h265", QualityType: "UHD_4K", Width: 2160, Height: 3840, AvgBitrate: 6000, BackupURL: "https://cdn.test/v/4k-backup.mp4"},
@@ -107,11 +107,11 @@ func TestNoteMapsVideoWork(t *testing.T) {
 }
 
 func TestNoteMapsImageSet(t *testing.T) {
-	work := &kuaishou.Work{
+	work := &kssdk.Work{
 		ID:     "3x5sis96ki85stk",
 		Kind:   "images",
-		Author: kuaishou.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0"},
-		Images: []kuaishou.Image{
+		Author: kssdk.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0"},
+		Images: []kssdk.Image{
 			{URL: "https://cdn.test/i/0.webp", Width: 1080, Height: 1920},
 			{URL: "https://cdn.test/i/1.jpg", Width: 1080, Height: 1440},
 			{URL: "", Width: 1080, Height: 1440},
@@ -151,8 +151,8 @@ func TestNoteMapsImageSet(t *testing.T) {
 }
 
 func TestNoteRejectsWorkWithoutMedia(t *testing.T) {
-	for name, work := range map[string]*kuaishou.Work{
-		"unknown kind": {ID: "3xabc", Author: kuaishou.Author{ID: "eid"}},
+	for name, work := range map[string]*kssdk.Work{
+		"unknown kind": {ID: "3xabc", Author: kssdk.Author{ID: "eid"}},
 		"no payload":   {Kind: "video", ID: "3xabc"},
 	} {
 		if _, _, err := Note(work); !errors.Is(err, ErrNoMedia) {
@@ -162,17 +162,17 @@ func TestNoteRejectsWorkWithoutMedia(t *testing.T) {
 	if _, _, err := Note(nil); err == nil {
 		t.Fatal("a nil work must be rejected")
 	}
-	if _, _, err := Note(&kuaishou.Work{Kind: "video"}); err == nil {
+	if _, _, err := Note(&kssdk.Work{Kind: "video"}); err == nil {
 		t.Fatal("a work without an ID must be rejected")
 	}
 }
 
 func TestNoteDoesNotDuplicateThePlayableAddress(t *testing.T) {
-	work := &kuaishou.Work{
+	work := &kssdk.Work{
 		ID:       "3xabc",
 		Kind:     "video",
 		VideoURL: "https://cdn.test/v/same.mp4",
-		Streams:  []kuaishou.StreamVariant{{URL: "https://cdn.test/v/same.mp4", QualityType: "HIGH"}},
+		Streams:  []kssdk.StreamVariant{{URL: "https://cdn.test/v/same.mp4", QualityType: "HIGH"}},
 	}
 	note, _, err := Note(work)
 	if err != nil {
@@ -211,11 +211,11 @@ func TestConvertedNoteDrivesThePlanner(t *testing.T) {
 		t.Fatalf("best-video mode should plan exactly one download: %d", videos)
 	}
 
-	images := &kuaishou.Work{
+	images := &kssdk.Work{
 		ID:     "3ximages",
 		Kind:   "images",
-		Author: kuaishou.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0"},
-		Images: []kuaishou.Image{
+		Author: kssdk.Author{ID: "3xgqbnzwbmekmqm", Name: "憨憨2.0"},
+		Images: []kssdk.Image{
 			{URL: "https://cdn.test/i/0.webp", Width: 1080, Height: 1920},
 			{URL: "https://cdn.test/i/1.jpg", Width: 1080, Height: 1440},
 		},

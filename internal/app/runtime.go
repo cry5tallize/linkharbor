@@ -21,10 +21,10 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
 	"github.com/cry5tallize/linkharbor/internal/modules/workspace"
-	"github.com/cry5tallize/linkharbor/internal/platform/datalock"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
-	"github.com/cry5tallize/linkharbor/internal/platform/secrets"
 	"github.com/cry5tallize/linkharbor/internal/storage"
+	"github.com/cry5tallize/linkharbor/internal/system/datalock"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/secrets"
 	"sync"
 	"time"
 )

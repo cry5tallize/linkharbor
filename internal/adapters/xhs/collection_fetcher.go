@@ -13,7 +13,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type CollectionFetcher struct {
@@ -116,13 +116,13 @@ func (f *CollectionFetcher) FetchUserPage(ctx context.Context, account string, p
 		return parsing.UserPage{}, requestFailure(l.Context, err)
 	}
 	defer done()
-	r, err := l.Client.GetUserNotes(l.Context, ref.ID, xhsapi.UserNotesOptions{Num: 30, Cursor: cursor, Token: ref.Token, Source: ref.Source})
+	r, err := l.Client.GetUserNotes(l.Context, ref.ID, xhssdk.UserNotesOptions{Num: 30, Cursor: cursor, Token: ref.Token, Source: ref.Source})
 	if err != nil {
 		return parsing.UserPage{}, requestFailure(l.Context, err)
 	}
 	return decodeUserPage(r, l.Version)
 }
-func decodeUserPage(r *xhsapi.Response, version int64) (parsing.UserPage, error) {
+func decodeUserPage(r *xhssdk.Response, version int64) (parsing.UserPage, error) {
 	p, err := r.DecodeUserNotesStrict()
 	if err != nil {
 		return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: err.Error()}

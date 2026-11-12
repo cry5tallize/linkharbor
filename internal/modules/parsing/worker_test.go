@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/ks/kuaishou"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	kssdk "github.com/cry5tallize/linkharbor/internal/platform/ks"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 // plainSecrets keeps the ref blob readable, so a test can assert what the item
@@ -26,7 +26,7 @@ func discoverFor(t *testing.T, platform site.Platform, id string) (DiscoveredIte
 	t.Helper()
 	s := &Service{secrets: plainSecrets{}}
 	source := Source{ID: "source", Platform: platform, AccountID: "account", CredentialVersion: 1}
-	return s.discover(Job{ID: "job"}, source, UserNote{Ref: xhsapi.NoteRef{ID: id}})
+	return s.discover(Job{ID: "job"}, source, UserNote{Ref: xhssdk.NoteRef{ID: id}})
 }
 
 // TestDiscoverAcceptsKuaishouIDs pins the bug that made a Kuaishou work link fail
@@ -98,10 +98,10 @@ func (f *recordingFetcher) ExpandURL(_ context.Context, platform site.Platform, 
 func (f *recordingFetcher) FetchUser(context.Context, string, site.Platform, string) (User, error) {
 	return User{}, errors.New("not used")
 }
-func (f *recordingFetcher) FetchUserPage(context.Context, string, site.Platform, xhsapi.UserRef, string) (UserPage, error) {
+func (f *recordingFetcher) FetchUserPage(context.Context, string, site.Platform, xhssdk.UserRef, string) (UserPage, error) {
 	return UserPage{}, errors.New("not used")
 }
-func (f *recordingFetcher) FetchNote(context.Context, string, site.Platform, xhsapi.NoteRef) (notes.Payload, error) {
+func (f *recordingFetcher) FetchNote(context.Context, string, site.Platform, xhssdk.NoteRef) (notes.Payload, error) {
 	return notes.Payload{}, errors.New("not used")
 }
 
@@ -109,12 +109,12 @@ func (f *recordingFetcher) FetchNote(context.Context, string, site.Platform, xhs
 // the adapter layer into a module test.
 type plainResolver struct{}
 
-func (plainResolver) ResolveNote(input string) (site.Platform, xhsapi.NoteRef, error) {
-	ref, err := kuaishou.ParseWorkInput(input)
-	return site.Kuaishou, xhsapi.NoteRef{ID: ref.ID, EID: ref.EID}, err
+func (plainResolver) ResolveNote(input string) (site.Platform, xhssdk.NoteRef, error) {
+	ref, err := kssdk.ParseWorkInput(input)
+	return site.Kuaishou, xhssdk.NoteRef{ID: ref.ID, EID: ref.EID}, err
 }
-func (plainResolver) ResolveUser(string) (site.Platform, xhsapi.UserRef, error) {
-	return site.Kuaishou, xhsapi.UserRef{}, errors.New("not used")
+func (plainResolver) ResolveUser(string) (site.Platform, xhssdk.UserRef, error) {
+	return site.Kuaishou, xhssdk.UserRef{}, errors.New("not used")
 }
 
 type recordingRepo struct {
@@ -152,7 +152,7 @@ func TestNoteSourceAcceptsAKuaishouWorkLink(t *testing.T) {
 	// The item stores the reference it will be fetched with, so the author eid the
 	// link named has to be in there: an image set cannot be fetched without it,
 	// and the reparse path reuses exactly this blob.
-	var ref xhsapi.NoteRef
+	var ref xhssdk.NoteRef
 	if err := json.Unmarshal(repo.saved[0].RefBlob, &ref); err != nil {
 		t.Fatalf("the item reference must be readable: %v", err)
 	}
@@ -167,10 +167,10 @@ func TestNoteSourceAcceptsAKuaishouWorkLink(t *testing.T) {
 func TestResolvedNoteSourceBypassesLinkResolution(t *testing.T) {
 	for _, tc := range []struct {
 		platform site.Platform
-		ref      xhsapi.NoteRef
+		ref      xhssdk.NoteRef
 	}{
-		{site.Kuaishou, xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xgqbnzwbmekmqm"}},
-		{site.XHS, xhsapi.NoteRef{ID: "5F44C5840000000001008BAA", Token: "a+b&c=中文", Source: "pc_search"}},
+		{site.Kuaishou, xhssdk.NoteRef{ID: "3xAbC123def", EID: "3xgqbnzwbmekmqm"}},
+		{site.XHS, xhssdk.NoteRef{ID: "5F44C5840000000001008BAA", Token: "a+b&c=中文", Source: "pc_search"}},
 	} {
 		t.Run(tc.platform.String(), func(t *testing.T) {
 			repo := &recordingRepo{}
@@ -187,7 +187,7 @@ func TestResolvedNoteSourceBypassesLinkResolution(t *testing.T) {
 			if fetcher.expanded != 0 || len(repo.saved) != 1 {
 				t.Fatal("resolved reference went through link expansion")
 			}
-			var got xhsapi.NoteRef
+			var got xhssdk.NoteRef
 			if err := json.Unmarshal(repo.saved[0].RefBlob, &got); err != nil {
 				t.Fatal(err)
 			}

@@ -8,12 +8,12 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 type UserFetcher struct{ Sessions *Sessions }
 
-func (f UserFetcher) response(ctx context.Context, account string, version int64, call func(context.Context, *xhsapi.Client) (*xhsapi.Response, error)) (*xhsapi.Response, error) {
+func (f UserFetcher) response(ctx context.Context, account string, version int64, call func(context.Context, *xhssdk.Client) (*xhssdk.Response, error)) (*xhssdk.Response, error) {
 	l, err := f.Sessions.Acquire(ctx, account)
 	if err != nil {
 		return nil, errors.New("访问账号不可用")
@@ -37,7 +37,7 @@ func (f UserFetcher) Profile(ctx context.Context, platform site.Platform, accoun
 	if platform != site.XHS {
 		return content.UserProfile{}, errors.New("这个账号不属于小红书")
 	}
-	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhsapi.Client) (*xhsapi.Response, error) { return c.GetUserInfo(ctx, id) })
+	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhssdk.Client) (*xhssdk.Response, error) { return c.GetUserInfo(ctx, id) })
 	if err != nil {
 		return content.UserProfile{}, err
 	}
@@ -47,8 +47,8 @@ func (f UserFetcher) Fetch(ctx context.Context, platform site.Platform, account 
 	if platform != site.XHS {
 		return content.UserNotesPage{}, errors.New("这个账号不属于小红书")
 	}
-	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhsapi.Client) (*xhsapi.Response, error) {
-		options := xhsapi.UserNotesOptions{Num: 30, Cursor: cursor, Token: ref.Token, Source: ref.Source}
+	r, err := f.response(ctx, account, version, func(ctx context.Context, c *xhssdk.Client) (*xhssdk.Response, error) {
+		options := xhssdk.UserNotesOptions{Num: 30, Cursor: cursor, Token: ref.Token, Source: ref.Source}
 		if kind == userspace.Collected {
 			return c.GetUserCollectedNotes(ctx, ref.ID, options)
 		}

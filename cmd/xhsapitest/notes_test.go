@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func TestNoteFileAcceptsItemsDataAndResponse(t *testing.T) {
@@ -58,7 +58,7 @@ func TestRecorderSavesFeedPrettyAndOriginalBody(t *testing.T) {
 	data := []byte(`{"items":[{"id":"note","note_card":{"video":{"media":{"stream":{"EF7":[{"master_url":"first","width":100,"height":200},{"master_url":"best","width":200,"height":400}]}}}}}]}`)
 	raw := append([]byte(`{"success":true,"data":`), data...)
 	raw = append(raw, '}')
-	if err := r.capture(&xhsapi.Response{Raw: raw, Data: data, Path: "/api/sns/web/v1/feed", StatusCode: 200, Headers: http.Header{}}); err != nil {
+	if err := r.capture(&xhssdk.Response{Raw: raw, Data: data, Path: "/api/sns/web/v1/feed", StatusCode: 200, Headers: http.Header{}}); err != nil {
 		t.Fatal(err)
 	}
 	files, err := os.ReadDir(r.directory)
@@ -71,7 +71,7 @@ func TestRecorderSavesFeedPrettyAndOriginalBody(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.HasSuffix(file.Name(), ".notes.pretty.json") {
-			var notes []xhsapi.Note
+			var notes []xhssdk.Note
 			if err := json.Unmarshal(body, &notes); err != nil || notes[0].Video.Streams[0].MasterURL != "best" || len(notes[0].Video.Streams) != 2 {
 				t.Fatal("feed pretty result incomplete", err)
 			}

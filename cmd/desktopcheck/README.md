@@ -11,7 +11,7 @@ go run ./cmd/desktopcheck db -data-dir ./.task/local-check -theme 3 -notes 2
 go run ./cmd/desktopcheck db -data-dir ./.task/local-check
 
 # 将三类笔记样本导入实际 SQLite，导出完整 Pretty 结果
-go run ./cmd/desktopcheck parse -note-file ./internal/xhsapi/testdata/note_response.json -data-dir ./.task/local-check -out ./.task/notes-pretty.json
+go run ./cmd/desktopcheck parse -note-file ./internal/platform/xhs/testdata/note_response.json -data-dir ./.task/local-check -out ./.task/notes-pretty.json
 
 # 重启后查询笔记库；加 -note <ID> 查询全部媒体候选和快照详情
 go run ./cmd/desktopcheck inspect -data-dir ./.task/local-check

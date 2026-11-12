@@ -6,7 +6,7 @@ import (
 
 	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func TestResolvePicksThePlatform(t *testing.T) {
@@ -131,7 +131,7 @@ func TestExpandURLPassesAuthorPagesThrough(t *testing.T) {
 }
 
 func TestResolveRejectsUnknownPlatformFetch(t *testing.T) {
-	_, err := (Router{}).FetchNote(t.Context(), "account", site.Unknown, xhsapi.NoteRef{ID: "x"})
+	_, err := (Router{}).FetchNote(t.Context(), "account", site.Unknown, xhssdk.NoteRef{ID: "x"})
 	if err == nil {
 		t.Fatal("an unknown platform must fail instead of calling an adapter")
 	}

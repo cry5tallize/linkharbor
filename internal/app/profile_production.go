@@ -2,6 +2,6 @@
 
 package app
 
-import "github.com/cry5tallize/linkharbor/internal/platform/paths"
+import "github.com/cry5tallize/linkharbor/internal/system/paths"
 
 const buildProfile = paths.Production

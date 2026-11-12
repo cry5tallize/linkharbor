@@ -6,12 +6,12 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/settings"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 func TestRuntimeDefaultDownloadDirectoryAndReset(t *testing.T) {
@@ -52,7 +52,7 @@ func TestRuntimeDefaultDownloadDirectoryAndReset(t *testing.T) {
 	var detail notes.Detail
 	err = r.WithNotes(ctx, func(ctx context.Context, n *notes.Service) error {
 		var e error
-		detail, e = n.ImportPayload(ctx, notes.Payload{Note: xhsapi.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "offline"}, Raw: []byte(`{}`)})
+		detail, e = n.ImportPayload(ctx, notes.Payload{Note: xhssdk.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "offline"}, Raw: []byte(`{}`)})
 		return e
 	})
 	if err != nil {

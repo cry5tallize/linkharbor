@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/cry5tallize/linkharbor/internal/xhs"
+	xhscore "github.com/cry5tallize/linkharbor/internal/platform/xhs/core"
 	"github.com/joho/godotenv"
 )
 
@@ -20,15 +20,15 @@ func run() error {
 	if cookie == "" {
 		return fmt.Errorf("set XHS_COOKIE to a complete authenticated PC request Cookie")
 	}
-	session, e := xhs.NewSession(cookie, xhs.SessionOptions{})
+	session, e := xhscore.NewSession(cookie, xhscore.SessionOptions{})
 	if e != nil {
 		return e
 	}
-	transport, e := xhs.NewChromeTransport(xhs.TransportOptions{ProxyURL: os.Getenv("XHS_PROXY")})
+	transport, e := xhscore.NewChromeTransport(xhscore.TransportOptions{ProxyURL: os.Getenv("XHS_PROXY")})
 	if e != nil {
 		return e
 	}
-	client := xhs.NewClient(session, transport)
+	client := xhscore.NewClient(session, transport)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +12,7 @@ import (
 
 func intRef(v int64) *int64 { return &v }
 func syntheticMedia() notes.Detail {
-	d := notes.Detail{Snapshot: notes.Snapshot{ID: "snapshot", NoteID: "note"}, Note: xhsapi.Note{ID: "note", Title: "same title", User: xhsapi.NoteUser{ID: "user", Nickname: "author"}, Type: "video", Video: &xhsapi.NoteVideoInfo{Streams: []xhsapi.VideoStream{}}}}
+	d := notes.Detail{Snapshot: notes.Snapshot{ID: "snapshot", NoteID: "note"}, Note: xhssdk.Note{ID: "note", Title: "same title", User: xhssdk.NoteUser{ID: "user", Nickname: "author"}, Type: "video", Video: &xhssdk.NoteVideoInfo{Streams: []xhssdk.VideoStream{}}}}
 	for i := 0; i < 8; i++ {
 		group := "EF7"
 		if i < 2 {
@@ -21,19 +21,19 @@ func syntheticMedia() notes.Detail {
 		if i == 7 {
 			group = "NEXT_CODEC"
 		}
-		d.Note.Video.Streams = append(d.Note.Video.Streams, xhsapi.VideoStream{StreamMetadata: xhsapi.StreamMetadata{Format: "mp4", Width: intRef(2160), Height: intRef(3840), AverageBitrate: intRef(int64(2000 + i))}, CodecGroup: group, URL: fmt.Sprintf("https://cdn.invalid/video/%d", i), BackupURLs: []string{fmt.Sprintf("https://backup.invalid/video/%d", i)}})
+		d.Note.Video.Streams = append(d.Note.Video.Streams, xhssdk.VideoStream{StreamMetadata: xhssdk.StreamMetadata{Format: "mp4", Width: intRef(2160), Height: intRef(3840), AverageBitrate: intRef(int64(2000 + i))}, CodecGroup: group, URL: fmt.Sprintf("https://cdn.invalid/video/%d", i), BackupURLs: []string{fmt.Sprintf("https://backup.invalid/video/%d", i)}})
 	}
 	for index := 0; index < 2; index++ {
-		image := xhsapi.NoteImageInfo{Index: index, FileID: fmt.Sprintf("file%d", index), Variants: []xhsapi.ImageVariant{}, MotionStreams: []xhsapi.VideoStream{}}
+		image := xhssdk.NoteImageInfo{Index: index, FileID: fmt.Sprintf("file%d", index), Variants: []xhssdk.ImageVariant{}, MotionStreams: []xhssdk.VideoStream{}}
 		for variant := 0; variant < 6; variant++ {
 			scene := fmt.Sprintf("SCENE_%d", variant)
 			if variant == 0 {
 				scene = "WebDft"
 			}
-			image.Variants = append(image.Variants, xhsapi.ImageVariant{Scene: scene, Format: "webp", URL: fmt.Sprintf("https://cdn.invalid/image/%d/%d", index, variant)})
+			image.Variants = append(image.Variants, xhssdk.ImageVariant{Scene: scene, Format: "webp", URL: fmt.Sprintf("https://cdn.invalid/image/%d/%d", index, variant)})
 		}
 		for stream := 0; stream < 3; stream++ {
-			image.MotionStreams = append(image.MotionStreams, xhsapi.VideoStream{CodecGroup: "EF7", URL: fmt.Sprintf("https://cdn.invalid/motion/%d/%d", index, stream), StreamMetadata: xhsapi.StreamMetadata{Format: "mp4"}})
+			image.MotionStreams = append(image.MotionStreams, xhssdk.VideoStream{CodecGroup: "EF7", URL: fmt.Sprintf("https://cdn.invalid/motion/%d/%d", index, stream), StreamMetadata: xhssdk.StreamMetadata{Format: "mp4"}})
 		}
 		d.Note.Images = append(d.Note.Images, image)
 	}
@@ -171,7 +171,7 @@ func TestExcludeLivePhotoKeepsOrdinaryImagesAndIndependentStaticSelection(t *tes
 	d := syntheticMedia()
 	d.Note.Type = "normal"
 	d.Note.Video = nil
-	d.Note.Images = append(d.Note.Images, xhsapi.NoteImageInfo{Index: 2, Variants: []xhsapi.ImageVariant{{Scene: "WebDft", URL: "https://cdn.invalid/ordinary.jpg"}}})
+	d.Note.Images = append(d.Note.Images, xhssdk.NoteImageInfo{Index: 2, Variants: []xhssdk.ImageVariant{{Scene: "WebDft", URL: "https://cdn.invalid/ordinary.jpg"}}})
 	c := Defaults(t.TempDir())
 	c.Media.Pretty, c.Media.Manifest = false, false
 	c.Selection.LivePhoto = LiveExclude

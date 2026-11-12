@@ -17,15 +17,15 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/platform/secrets"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	"github.com/cry5tallize/linkharbor/internal/system/secrets"
 	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 type referenceFetch struct {
 	*parsefixture.Fixture
 	mu         sync.Mutex
-	refs       []xhsapi.NoteRef
+	refs       []xhssdk.NoteRef
 	expansions int
 	allowURLs  bool
 }
@@ -40,7 +40,7 @@ func (f *referenceFetch) ExpandURL(_ context.Context, _ site.Platform, input str
 	return input, nil
 }
 
-func (f *referenceFetch) FetchNote(_ context.Context, account string, platform site.Platform, ref xhsapi.NoteRef) (notes.Payload, error) {
+func (f *referenceFetch) FetchNote(_ context.Context, account string, platform site.Platform, ref xhssdk.NoteRef) (notes.Payload, error) {
 	f.mu.Lock()
 	f.refs = append(f.refs, ref)
 	f.mu.Unlock()
@@ -50,10 +50,10 @@ func (f *referenceFetch) FetchNote(_ context.Context, account string, platform s
 	return p, nil
 }
 
-func (f *referenceFetch) requests() ([]xhsapi.NoteRef, int) {
+func (f *referenceFetch) requests() ([]xhssdk.NoteRef, int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]xhsapi.NoteRef(nil), f.refs...), f.expansions
+	return append([]xhssdk.NoteRef(nil), f.refs...), f.expansions
 }
 
 func referenceStore(t *testing.T) *Store {
@@ -89,16 +89,16 @@ func TestResolvedSelectionsPreserveReferencesAndOrigins(t *testing.T) {
 	for _, tc := range []struct {
 		platform site.Platform
 		account  string
-		ref      xhsapi.NoteRef
+		ref      xhssdk.NoteRef
 	}{
-		{site.XHS, "test", xhsapi.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "a+b&c=中文", Source: "pc_search"}},
-		{site.Kuaishou, "ks", xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
+		{site.XHS, "test", xhssdk.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "a+b&c=中文", Source: "pc_search"}},
+		{site.Kuaishou, "ks", xhssdk.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
 	} {
 		t.Run(tc.platform.String(), func(t *testing.T) {
 			store := referenceStore(t)
 			s, f := referenceService(t, store, false)
 			ctx := context.Background()
-			refs := []xhsapi.NoteRef{{ID: tc.ref.ID}, tc.ref}
+			refs := []xhssdk.NoteRef{{ID: tc.ref.ID}, tc.ref}
 			job, err := s.StartRefs(ctx, tc.platform, tc.account, 1, "selection", refs)
 			if err != nil {
 				t.Fatal(err)
@@ -140,7 +140,7 @@ func TestResolvedSelectionsPreserveReferencesAndOrigins(t *testing.T) {
 			if err != nil || again.ID != job.ID {
 				t.Fatal("duplicate request did not reuse the job", err)
 			}
-			changed := append([]xhsapi.NoteRef(nil), refs...)
+			changed := append([]xhssdk.NoteRef(nil), refs...)
 			if tc.platform == site.XHS {
 				changed[1].Token += "changed"
 			} else {
@@ -161,10 +161,10 @@ func TestReferenceSourceFormatsRecoverAcrossRestart(t *testing.T) {
 		for _, tc := range []struct {
 			name, account, url string
 			platform           site.Platform
-			ref                xhsapi.NoteRef
+			ref                xhssdk.NoteRef
 		}{
-			{"xhs", "test", "https://www.xiaohongshu.com/explore/aaaaaaaaaaaaaaaaaaaaaaaa?xsec_source=pc_search&xsec_token=legacy-token", site.XHS, xhsapi.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "legacy-token", Source: "pc_search"}},
-			{"ks", "ks", "https://live.kuaishou.com/u/3xAuthor_123/3xAbC123def", site.Kuaishou, xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
+			{"xhs", "test", "https://www.xiaohongshu.com/explore/aaaaaaaaaaaaaaaaaaaaaaaa?xsec_source=pc_search&xsec_token=legacy-token", site.XHS, xhssdk.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "legacy-token", Source: "pc_search"}},
+			{"ks", "ks", "https://live.kuaishou.com/u/3xAuthor_123/3xAbC123def", site.Kuaishou, xhssdk.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
 		} {
 			name := tc.name + "/resolved"
 			if legacy {
@@ -194,7 +194,7 @@ func TestReferenceSourceFormatsRecoverAcrossRestart(t *testing.T) {
 				}
 				s, f := referenceService(t, store, legacy)
 				if legacy {
-					again, err := s.StartRefs(ctx, tc.platform, tc.account, 1, input.RequestID, []xhsapi.NoteRef{tc.ref})
+					again, err := s.StartRefs(ctx, tc.platform, tc.account, 1, input.RequestID, []xhssdk.NoteRef{tc.ref})
 					if err != nil || again.ID != job.ID || again.State != parsing.Interrupted {
 						t.Fatal("legacy request retry did not reuse its interrupted job", err)
 					}
@@ -203,7 +203,7 @@ func TestReferenceSourceFormatsRecoverAcrossRestart(t *testing.T) {
 					if tc.platform == site.Kuaishou {
 						changed.ID = "3xOther123"
 					}
-					if _, err := s.StartRefs(ctx, tc.platform, tc.account, 1, input.RequestID, []xhsapi.NoteRef{changed}); !errors.Is(err, parsing.ErrConflict) {
+					if _, err := s.StartRefs(ctx, tc.platform, tc.account, 1, input.RequestID, []xhssdk.NoteRef{changed}); !errors.Is(err, parsing.ErrConflict) {
 						t.Fatalf("legacy request accepted changed content: %v", err)
 					}
 				}
@@ -228,17 +228,17 @@ func TestReparseReusesEncryptedReferences(t *testing.T) {
 	for _, tc := range []struct {
 		platform site.Platform
 		account  string
-		ref      xhsapi.NoteRef
+		ref      xhssdk.NoteRef
 	}{
-		{site.XHS, "test", xhsapi.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "a+b&c=中文", Source: "pc_user"}},
-		{site.Kuaishou, "ks", xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
+		{site.XHS, "test", xhssdk.NoteRef{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Token: "a+b&c=中文", Source: "pc_user"}},
+		{site.Kuaishou, "ks", xhssdk.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}},
 	} {
 		t.Run(tc.platform.String(), func(t *testing.T) {
 			store := referenceStore(t)
 			s, f := referenceService(t, store, false)
 			ctx := context.Background()
 			ref := tc.ref
-			job, err := s.StartRefs(ctx, tc.platform, tc.account, 1, "initial", []xhsapi.NoteRef{ref})
+			job, err := s.StartRefs(ctx, tc.platform, tc.account, 1, "initial", []xhssdk.NoteRef{ref})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -278,13 +278,13 @@ func TestReparsePrefersAuthorBearingReferenceOverANewerBareID(t *testing.T) {
 	store := referenceStore(t)
 	s, _ := referenceService(t, store, false)
 	ctx := context.Background()
-	ref := xhsapi.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}
-	strong, err := s.StartRefs(ctx, site.Kuaishou, "ks", 1, "with-author", []xhsapi.NoteRef{ref})
+	ref := xhssdk.NoteRef{ID: "3xAbC123def", EID: "3xAuthor_123"}
+	strong, err := s.StartRefs(ctx, site.Kuaishou, "ks", 1, "with-author", []xhssdk.NoteRef{ref})
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitCollection(t, s, strong.ID, parsing.Succeeded)
-	bare, err := s.StartRefs(ctx, site.Kuaishou, "ks", 1, "bare-id", []xhsapi.NoteRef{{ID: ref.ID}})
+	bare, err := s.StartRefs(ctx, site.Kuaishou, "ks", 1, "bare-id", []xhssdk.NoteRef{{ID: ref.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}

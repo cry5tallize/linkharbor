@@ -18,8 +18,8 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/bridge"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
-	"github.com/cry5tallize/linkharbor/internal/platform/paths"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
+	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
 
 func TestSavedMediaPreviewRangeThumbnailAndMissingFile(t *testing.T) {
@@ -50,7 +50,7 @@ func TestSavedMediaPreviewRangeThumbnailAndMissingFile(t *testing.T) {
 	var detail notes.Detail
 	err = runtime.WithNotes(ctx, func(ctx context.Context, s *notes.Service) error {
 		var err error
-		detail, err = s.ImportPayload(ctx, notes.Payload{Raw: []byte(`{}`), Note: xhsapi.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "local preview", User: xhsapi.NoteUser{ID: "author", Nickname: "preview author"}, Images: []xhsapi.NoteImageInfo{{Index: 0, Variants: []xhsapi.ImageVariant{{URL: origin.URL + "/picture.jpg", Format: "jpg", Scene: "WebDft"}}}}}})
+		detail, err = s.ImportPayload(ctx, notes.Payload{Raw: []byte(`{}`), Note: xhssdk.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Title: "local preview", User: xhssdk.NoteUser{ID: "author", Nickname: "preview author"}, Images: []xhssdk.NoteImageInfo{{Index: 0, Variants: []xhssdk.ImageVariant{{URL: origin.URL + "/picture.jpg", Format: "jpg", Scene: "WebDft"}}}}}})
 		return err
 	})
 	if err != nil {

@@ -8,7 +8,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
+	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 )
 
 func TestFindFreshParseSnapshotPreservesDetail(t *testing.T) {
@@ -52,7 +52,7 @@ func TestSearchSelectionReusesCachedSnapshot(t *testing.T) {
 	if err := store.SaveNoteSnapshot(ctx, "", want, p); err != nil {
 		t.Fatal(err)
 	}
-	job, err := service.StartRefs(ctx, site.XHS, "test", 1, "cached-search-selection", []xhsapi.NoteRef{{ID: p.Note.ID, Token: "search-token", Source: "pc_search"}})
+	job, err := service.StartRefs(ctx, site.XHS, "test", 1, "cached-search-selection", []xhssdk.NoteRef{{ID: p.Note.ID, Token: "search-token", Source: "pc_search"}})
 	if err != nil {
 		t.Fatal(err)
 	}

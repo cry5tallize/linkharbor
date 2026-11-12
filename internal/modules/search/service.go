@@ -18,7 +18,6 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/cachex"
 	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
-	"github.com/cry5tallize/linkharbor/internal/xhsapi"
 )
 
 const maxPages = 50
@@ -121,7 +120,7 @@ func (s *Service) Stats() CacheMetrics {
 func validate(input *Input) error {
 	input.Keyword = strings.TrimSpace(input.Keyword)
 	if input.Sort == "" {
-		input.Sort = string(xhsapi.SortGeneral)
+		input.Sort = SortGeneral
 	}
 	if input.RequestID == "" || len(input.RequestID) > 128 || input.AccountID == "" || input.Keyword == "" || utf8.RuneCountInString(input.Keyword) > 100 {
 		return errors.New("请填写关键词并选择搜索账号")
@@ -129,8 +128,8 @@ func validate(input *Input) error {
 	if input.Kind < 0 || input.Kind > 2 || input.Time < 0 || input.Time > 3 || input.Range < 0 || input.Range > 3 {
 		return errors.New("搜索筛选参数无效")
 	}
-	switch xhsapi.Sort(input.Sort) {
-	case xhsapi.SortGeneral, xhsapi.SortLatest, xhsapi.SortLikes, xhsapi.SortComments, xhsapi.SortCollections:
+	switch input.Sort {
+	case SortGeneral, SortLatest, SortLikes, SortComments, SortCollections:
 	default:
 		return errors.New("搜索排序无效")
 	}
@@ -233,7 +232,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 	}
 	started := time.Now()
 	s.remoteRequests.Add(1)
-	result, err := s.fetcher.Fetch(request, v.input.AccountID, v.version, v.input.Keyword, xhsapi.SearchNotesOptions{SearchID: v.searchID, Page: page, PageSize: 20, Sort: xhsapi.Sort(v.input.Sort), NoteType: xhsapi.NoteType(v.input.Kind), NoteTime: v.input.Time, NoteRange: v.input.Range})
+	result, err := s.fetcher.Fetch(request, v.input.AccountID, v.version, v.input.Keyword, FetchOptions{SearchID: v.searchID, Page: page, PageSize: 20, Sort: v.input.Sort, Kind: v.input.Kind, Time: v.input.Time, Range: v.input.Range})
 	duration := time.Since(started).Milliseconds()
 	s.remoteDuration.Add(duration)
 	s.remoteCompleted.Add(1)

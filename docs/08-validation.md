@@ -35,7 +35,7 @@
 2. Cookie 不出现在列表 DTO/事件/log/普通 manifest；SecretStore 失败不静默改存明文。
 3. 多行分享文本、重复/无效链接、短链循环/过多跳转/错误域，错误定位到原输入。
 4. 用户列表不是详情；每条 note 保留自身 token/source；暂停/崩溃后恢复下一页无丢失，has_more/空页/重复 cursor 有可追踪原因。
-5. 沿用 `internal/xhsapi/testdata/note_response.json` 视频、8 张 LivePhoto、普通图文；另外构造未知 codec/EF7、多 EF4、多 scene、任意数量候选、缺规格/partial 错误。
+5. 沿用 `internal/platform/xhs/testdata/note_response.json` 视频、8 张 LivePhoto、普通图文；另外构造未知 codec/EF7、多 EF4、多 scene、任意数量候选、缺规格/partial 错误。
 6. all/custom/best 模式只选择对应候选，不修改原快照；WebDft 第一、URL 精确去重、同规格不同流仍各自保留。
 
 ### 下载和历史

@@ -6,6 +6,8 @@
 
 ## 阅读顺序
 
+当前平台 SDK 统一位于 [`internal/platform`](../internal/platform/README.md)，系统能力位于 `internal/system`；三平台保持独立客户端，共享根 `go.mod`。下方早期基线中的包路径已按当前目录更新。
+
 | 文档 | 负责内容 |
 | --- | --- |
 | [01-architecture.md](01-architecture.md) | 后端/前端目录、依赖方向、工程约定 |
@@ -32,8 +34,8 @@
 | --- | --- | --- |
 | Wails | `go.mod` 已使用 `v3.0.0-beta.27`；根目录是演示入口和 GreetService | 沿用 Wails 3，替换演示代码，校验版本兼容后锁定工具链 |
 | 前端 | React 18、TypeScript、Vite 8、pnpm；尚无 Ant Design/路由/业务页面 | 建立 React Router 与 Ant Design 工程；实施时核对最新稳定版本及 peer dependencies |
-| 核心 | `internal/xhs` 已实现算法、Cookie/session、Chrome_152_PSK 传输 | 保留现有核心；本计划不改 TLS profile |
-| API | `internal/xhsapi` 有账号、用户分页、feed 详情、媒体整理等 | 通过适配层复用，不将数据库/下载/UI 放入 xhsapi |
+| 核心 | `internal/platform/xhs/core` 已实现算法、Cookie/session、Chrome_152_PSK 传输 | 保留现有核心；本计划不改 TLS profile |
+| API | `internal/platform/xhs` 有账号、用户分页、feed 详情、媒体整理等 | 通过适配层复用，不将数据库/下载/UI 放入 xhsapi |
 | 笔记 | 动态视频流、图片候选、备用 URL、LivePhoto、未知字段已支持 | 全部候选向业务开放，选择策略放在下载模块 |
 | 用户列表 | `GetUserNotes` 单页和 `CollectUserNotes` 累积收集已存在 | 用户批量任务使用单页接口逐页持久化，不无限累积全部响应 |
 | 下载 | 当前传输会将响应读入内存，默认限制 32 MiB | 新建流式媒体下载器，禁止直接用现有 API transport 下载大文件 |
