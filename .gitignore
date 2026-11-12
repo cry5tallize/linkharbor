@@ -1,0 +1,35 @@
+# Local configuration and generated files.
+.env
+.env.*
+!.env.example
+.task/
+node_modules/
+frontend/dist/
+/bin/
+/out/
+/data/
+/release/
+/test-output/
+/*.syso
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+
+# Generated platform build files.
+/build/android/
+/build/ios/
+/build/windows/nsis/webview2bootstrapper.exe
+
+# Local Douyin probe captures.
+/internal/douyin/probe_out/
+
+# Local editor and agent configuration.
+.idea/
+.agent/
+.agents/
+.claude/
+.codex/
+AGENTS.md
+CLAUDE.md
+CODEX.md
