@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
 	"github.com/cry5tallize/linkharbor/internal/modules/search"
-	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 type SearchBackend interface {
@@ -36,13 +35,13 @@ func (s *SearchService) Next(ctx context.Context, input search.PageInput) (resul
 }
 func (s *SearchService) Prepare(ctx context.Context, input search.Selection) (result parsing.Job, err error) {
 	err = s.backend.WithSearch(ctx, func(ctx context.Context, service *search.Service) error {
-		account, version, refs, err := service.Resolve(ctx, input)
+		platform, account, version, refs, err := service.Resolve(ctx, input)
 		if err != nil {
 			return err
 		}
 		return s.backend.WithParsing(ctx, func(ctx context.Context, p *parsing.Service) error {
 			var err error
-			result, err = p.StartRefs(ctx, site.XHS, account, version, input.RequestID, refs)
+			result, err = p.StartRefs(ctx, platform, account, version, input.RequestID, refs)
 			return err
 		})
 	})

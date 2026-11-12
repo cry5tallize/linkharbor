@@ -8,6 +8,7 @@ import (
 
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 func nullString(s string) any {
@@ -36,6 +37,9 @@ func (s *Store) SaveNoteSnapshot(ctx context.Context, job string, d notes.Detail
 }
 
 func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes.Payload) error {
+	if d.Snapshot.Platform == site.Unknown {
+		d.Snapshot.Platform = site.XHS
+	}
 	pretty, err := json.Marshal(d.Note)
 	if err != nil {
 		return err
@@ -53,9 +57,12 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 		if err != nil {
 			return err
 		}
-		if !account.Enabled || account.CredentialVersion != d.Snapshot.CredentialVersion {
+		if !account.Enabled || account.Platform != d.Snapshot.Platform || account.CredentialVersion != d.Snapshot.CredentialVersion {
 			return accounts.ErrChanged
 		}
+	}
+	if err := guardPlatform(ctx, tx, d.Snapshot.Platform, d.Note.ID, d.Note.User.ID); err != nil {
+		return err
 	}
 	projection := notes.Project(d)
 	at := d.Snapshot.FetchedAtMS

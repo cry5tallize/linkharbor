@@ -1,7 +1,7 @@
 import { Button, Input, Popover } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { userSpaceTarget } from '@/shared/navigation/user-space-target';
-import { authorID } from '@/shared/lib/platform';
+import { authorID, detectPlatform } from '@/shared/lib/platform';
 import { primeUserEntry } from '@/features/users/state';
 import {
   ArrowLeftOutlined,
@@ -55,13 +55,13 @@ export function TitleBar({
     // a bare author id. The id alone is what the user space needs.
     const id = authorID(value);
     if (!id) {
-      setUserError('请输入小红书或快手的用户主页链接，或用户 ID');
+      setUserError('请输入小红书、快手或抖音主页链接，或小红书/快手用户 ID');
       return;
     }
     primeUserEntry(id, value);
     setUserError('');
     setUserOpen('');
-    void navigate(userSpaceTarget(id));
+    void navigate(userSpaceTarget(id, undefined, detectPlatform(userInput.trim())));
   }
   const { token } = theme.useToken();
   const [maximised, setMaximised] = useState(false);

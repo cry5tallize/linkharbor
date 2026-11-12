@@ -10,16 +10,18 @@ import (
 	"strings"
 	"time"
 
-	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
 	"github.com/cry5tallize/linkharbor/internal/modules/parsing"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/cry5tallize/linkharbor/internal/system/paths"
+	"github.com/cry5tallize/linkharbor/internal/testkit/douyinfixture"
 	"github.com/cry5tallize/linkharbor/internal/testkit/parsefixture"
 )
 
 func runCollect(args []string) (err error) {
 	flags := flag.NewFlagSet("collect", flag.ContinueOnError)
+	platform := flags.String("platform", "xhs", "offline fixture platform: xhs or douyin")
 	fixture := flags.Bool("fixture", false, "offline fixture only (required)")
 	directory := flags.String("data-dir", "", "isolated data directory (required)")
 	mode := flags.String("mode", "users", "notes or users")
@@ -31,19 +33,7 @@ func runCollect(args []string) (err error) {
 	if flags.NArg() != 0 || !*fixture || *directory == "" || (*mode != "notes" && *mode != "users") {
 		return errors.New("usage: desktopcheck collect -fixture -data-dir <directory> [-mode notes|users] [-out file]")
 	}
-	input, err := os.Open(*file)
-	if err != nil {
-		return err
-	}
-	raw, readErr := io.ReadAll(io.LimitReader(input, 32*1024*1024+1))
-	err = errors.Join(readErr, input.Close())
-	if err != nil {
-		return err
-	}
-	if len(raw) > 32*1024*1024 {
-		return errors.New("样本文件过大")
-	}
-	payloads, err := xhsadapter.DecodeFixture(raw)
+	payloads, err := offlinePayloads(*platform, *file)
 	if err != nil {
 		return err
 	}
@@ -51,6 +41,13 @@ func runCollect(args []string) (err error) {
 		return errors.New("本地分页样本需要至少三条笔记")
 	}
 	provider := parsefixture.New(payloads)
+	fixturePlatform := site.XHS
+	fixtureCookie := "a1=" + strings.Repeat("0", 52) + "; web_session=synthetic-offline-only"
+	if *platform == "douyin" {
+		fixturePlatform = site.Douyin
+		provider.Platform = site.Douyin
+		fixtureCookie = "sessionid=synthetic-offline-only; UIFID=synthetic-offline-only"
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	runtime, err := app.NewRuntime(paths.Development, *directory, app.WithParsingFetcher(provider))
@@ -68,22 +65,28 @@ func runCollect(args []string) (err error) {
 			return e
 		}
 		for _, a := range existing {
-			if a.Name == "offline-parse-fixture" && a.Enabled {
+			if a.Name == "offline-parse-fixture" && a.Enabled && a.Platform == fixturePlatform {
 				account = a
 				return nil
 			}
 		}
-		account, e = s.Create(ctx, accounts.Create{Name: "offline-parse-fixture", Cookie: "a1=" + strings.Repeat("0", 52) + "; web_session=synthetic-offline-only"})
+		account, e = s.Create(ctx, accounts.Create{Platform: fixturePlatform, Name: "offline-parse-fixture", Cookie: fixtureCookie})
 		return e
 	})
 	if err != nil {
 		return err
 	}
 	text := "https://www.xiaohongshu.com/user/profile/" + parsefixture.UserID + "?xsec_token=user-only-token&xsec_source=pc_user"
+	if fixturePlatform == site.Douyin {
+		text = site.DouyinUserURL(douyinfixture.UserID)
+	}
 	kind := parsing.ModeUsers
 	if *mode == "notes" {
 		kind = parsing.ModeNotes
 		text = payloads[0].Note.ID + "\n" + payloads[0].Note.ID + "\n" + payloads[1].Note.ID + "\n" + payloads[2].Note.ID
+		if fixturePlatform == site.Douyin {
+			text = site.DouyinWorkURL(payloads[0].Note.ID) + "\n" + site.DouyinWorkURL(payloads[0].Note.ID) + "\n" + site.DouyinWorkURL(payloads[1].Note.ID) + "\n" + site.DouyinWorkURL(payloads[2].Note.ID)
+		}
 	}
 	var job parsing.Job
 	err = runtime.WithParsing(ctx, func(ctx context.Context, s *parsing.Service) error {

@@ -4,10 +4,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"time"
 )
 
 func NewSnapshot(p Payload) Detail {
+	if p.Platform == site.Unknown {
+		p.Platform = site.XHS
+	} // Legacy offline XHS payloads predate platform tagging.
 	warnings := p.Warnings
 	if warnings == nil {
 		warnings = []string{}

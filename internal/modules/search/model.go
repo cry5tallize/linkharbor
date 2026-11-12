@@ -5,6 +5,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/cachex"
 	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 type Input struct {
@@ -29,12 +30,14 @@ const (
 // FetchOptions describes the page the search module needs. Adapters translate
 // these values into their platform's request types.
 type FetchOptions struct {
+	Cursor            string
 	SearchID          string
 	Page, PageSize    int
 	Sort              string
 	Kind, Time, Range int
 }
 type Page struct {
+	Platform    site.Platform        `json:"platform"`
 	SessionID   string               `json:"session_id"`
 	Page        int                  `json:"page"`
 	Items       []content.SearchCard `json:"items"`

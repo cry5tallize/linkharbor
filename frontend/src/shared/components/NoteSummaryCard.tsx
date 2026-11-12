@@ -1,7 +1,7 @@
 import { Button, Checkbox } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { DownloadOutlined, HeartOutlined, PlayCircleOutlined } from '@ant-design/icons';
-import type { SearchCard } from '@/shared/contracts';
+import type { SearchCard, Platform } from '@/shared/contracts';
 import { NoteCover } from './NoteCover';
 import { AuthorLink } from './AuthorLink';
 
@@ -16,6 +16,7 @@ export function NoteSummaryCard({
   onWarmUp,
   prefix = '搜索',
   accountID = '',
+  platform,
 }: {
   item: SearchCard;
   checked: boolean;
@@ -26,6 +27,7 @@ export function NoteSummaryCard({
   onDownload: () => void;
   prefix?: string;
   accountID?: string;
+  platform?: Platform;
   onWarmUp?: () => void;
 }) {
   return (
@@ -68,6 +70,7 @@ export function NoteSummaryCard({
         {item.title || '无标题笔记'}
       </button>
       <AuthorLink
+        platform={platform}
         userID={item.author_id}
         name={item.author_name}
         avatarURL={item.author_avatar}

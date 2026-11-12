@@ -249,8 +249,8 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 	}
 	// Kuaishou has no public "collected" listing in this client, so the tab is
 	// reported instead of silently returning the author's own works.
-	if platform == site.Kuaishou && input.Kind == Collected {
-		return Page{}, errors.New("快手暂不支持查看收藏列表，请切到「发布」")
+	if (platform == site.Kuaishou || platform == site.Douyin) && input.Kind == Collected {
+		return Page{}, errors.New("该平台暂不支持查看收藏列表，请切到「发布」")
 	}
 	version, err := s.account(ctx, input.AccountID, input.CredentialVersion, platform)
 	if err != nil {

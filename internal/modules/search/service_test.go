@@ -12,6 +12,7 @@ import (
 
 	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 type fakeAccounts struct {
@@ -20,7 +21,7 @@ type fakeAccounts struct {
 }
 
 func (a *fakeAccounts) SessionAccount(context.Context, string) (accounts.Account, error) {
-	return accounts.Account{Enabled: !a.disabled, HasCookie: true, CredentialVersion: a.version, Status: accounts.Valid}, nil
+	return accounts.Account{Platform: site.XHS, Enabled: !a.disabled, HasCookie: true, CredentialVersion: a.version, Status: accounts.Valid}, nil
 }
 
 type fakeFetcher struct {
@@ -80,7 +81,7 @@ func TestSearchSessionIdentityDedupAndSelection(t *testing.T) {
 	if f.calls[0].SearchID != f.calls[1].SearchID || f.calls[1].Page != 2 || f.calls[1].Sort != SortLatest || f.calls[1].Kind != 1 || f.calls[1].Time != 2 {
 		t.Fatal(f.calls)
 	}
-	account, version, refs, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{first.Items[0].ID, first.Items[0].ID}, RequestID: "parse"})
+	_, account, version, refs, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{first.Items[0].ID, first.Items[0].ID}, RequestID: "parse"})
 	if err != nil || account != "account" || version != 1 || len(refs) != 1 || refs[0].Token != "secret-token" {
 		t.Fatal(account, version, refs, err)
 	}
@@ -88,7 +89,7 @@ func TestSearchSessionIdentityDedupAndSelection(t *testing.T) {
 	if strings.Contains(string(public), "secret-token") {
 		t.Fatal("reference exposed")
 	}
-	if _, _, _, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{"other"}, RequestID: "parse"}); err == nil {
+	if _, _, _, _, err := s.Resolve(ctx, Selection{SessionID: first.SessionID, NoteIDs: []string{"other"}, RequestID: "parse"}); err == nil {
 		t.Fatal("foreign selection accepted")
 	}
 }
@@ -113,7 +114,7 @@ func TestSearchFailedPagesAndChangedCredentials(t *testing.T) {
 	if _, err := s.Next(ctx, PageInput{SessionID: page.SessionID, Page: 2}); err == nil {
 		t.Fatal("changed credential accepted")
 	}
-	if _, _, _, err := s.Resolve(ctx, Selection{SessionID: page.SessionID, NoteIDs: []string{page.Items[0].ID}, RequestID: "parse"}); err == nil {
+	if _, _, _, _, err := s.Resolve(ctx, Selection{SessionID: page.SessionID, NoteIDs: []string{page.Items[0].ID}, RequestID: "parse"}); err == nil {
 		t.Fatal("changed account selected")
 	}
 }

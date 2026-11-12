@@ -665,6 +665,7 @@ function Results({
                   {item.title || item.note_id}
                 </button>
                 <AuthorLink
+                  platform={item.platform}
                   userID={item.author_id}
                   name={item.author_name}
                   avatarURL={item.author_avatar}

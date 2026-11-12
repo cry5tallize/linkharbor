@@ -3,7 +3,7 @@
 }
 .search-composer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px 156px;
+  grid-template-columns: minmax(0, 1fr) 112px 220px 156px;
   gap: 12px;
   align-items: center;
   margin-bottom: 18px;
@@ -312,7 +312,7 @@
 }
 @media (max-width: 1000px) {
   .search-composer {
-    grid-template-columns: minmax(0, 1fr) 190px 156px;
+    grid-template-columns: minmax(0, 1fr) 108px 180px 156px;
   }
   .search-filters {
     gap: 12px;
@@ -323,9 +323,12 @@
 }
 @media (max-width: 600px) {
   .search-composer {
-    grid-template-columns: minmax(0, 1fr) 156px;
+    grid-template-columns: 108px minmax(0, 1fr);
   }
   .search-composer > .ant-input-affix-wrapper {
+    grid-column: 1 / -1;
+  }
+  .search-composer > .search-command {
     grid-column: 1 / -1;
   }
   .search-filters > .ant-select {

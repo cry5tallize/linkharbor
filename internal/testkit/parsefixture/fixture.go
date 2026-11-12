@@ -17,6 +17,7 @@ import (
 const UserID = "bbbbbbbbbbbbbbbbbbbbbbbb"
 
 type Fixture struct {
+	Platform       site.Platform
 	Payloads       []notes.Payload
 	mu             sync.Mutex
 	Calls          map[string]int
@@ -27,13 +28,13 @@ type Fixture struct {
 }
 
 func New(payloads []notes.Payload) *Fixture {
-	return &Fixture{Payloads: payloads, Calls: map[string]int{}}
+	return &Fixture{Platform: site.XHS, Payloads: payloads, Calls: map[string]int{}}
 }
 func (f *Fixture) ExpandURL(ctx context.Context, platform site.Platform, input string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if platform != site.XHS {
+	if platform != f.Platform {
 		return "", errors.New("offline fixture only expands 小红书 links")
 	}
 	return input, nil
@@ -42,7 +43,7 @@ func (f *Fixture) FetchUser(ctx context.Context, account string, platform site.P
 	if err := ctx.Err(); err != nil {
 		return parsing.User{}, err
 	}
-	if platform != site.XHS {
+	if platform != f.Platform {
 		return parsing.User{}, errors.New("offline fixture only serves 小红书")
 	}
 	return parsing.User{ID: id, Nickname: "本地用户", Raw: []byte(`{"nickname":"offline"}`), CredentialVersion: 1}, nil
@@ -51,7 +52,7 @@ func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform si
 	if err := ctx.Err(); err != nil {
 		return parsing.UserPage{}, err
 	}
-	if platform != site.XHS {
+	if platform != f.Platform {
 		return parsing.UserPage{}, errors.New("offline fixture only serves 小红书")
 	}
 	if cursor == "page-2" && f.PageTwoStarted != nil {
@@ -81,12 +82,23 @@ func (f *Fixture) FetchUserPage(ctx context.Context, account string, platform si
 
 // ResolveNote parses 小红书 links offline, which is what the fixtures feed it.
 func (f *Fixture) ResolveNote(input string) (site.Platform, content.NoteRef, error) {
+	if f.Platform == site.Douyin {
+		id, e := site.DouyinWorkID(input)
+		return site.Douyin, content.NoteRef{ID: id}, e
+	}
 	ref, err := xhssdk.ParseNoteURL(input)
 	return site.XHS, ref, err
 }
 
 // ResolveUser parses 小红书 author pages offline.
 func (f *Fixture) ResolveUser(input string) (site.Platform, content.UserRef, error) {
+	if f.Platform == site.Douyin {
+		id, ok := site.DouyinAuthorID(input)
+		if !ok {
+			return site.Douyin, content.UserRef{}, errors.New("invalid fixture author")
+		}
+		return site.Douyin, content.UserRef{ID: id}, nil
+	}
 	ref, err := xhssdk.ParseUserURL(input)
 	return site.XHS, ref, err
 }
@@ -95,7 +107,7 @@ func (f *Fixture) FetchNote(ctx context.Context, account string, platform site.P
 	if err := ctx.Err(); err != nil {
 		return notes.Payload{}, err
 	}
-	if platform != site.XHS {
+	if platform != f.Platform {
 		return notes.Payload{}, errors.New("offline fixture only serves 小红书")
 	}
 	if ref.Token == "user-only-token" {

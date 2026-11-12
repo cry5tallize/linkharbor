@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as content$0 from "../../content/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as site$0 from "../site/models.js";
 
 export interface ActiveSnapshot {
     "metrics"?: Metrics | null;
@@ -538,6 +541,7 @@ export enum State {
 };
 
 export interface Task {
+    "platform": site$0.Platform;
     "id": string;
     "batch_id": string;
     "live_pairs": LivePair[] | null;

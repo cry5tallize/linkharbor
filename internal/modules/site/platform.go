@@ -16,6 +16,7 @@ const (
 	XHS Platform = 1
 	// Kuaishou is 快手.
 	Kuaishou Platform = 2
+	Douyin   Platform = 3
 )
 
 // ErrUnknown reports a platform value this build does not know, which can only
@@ -23,7 +24,7 @@ const (
 var ErrUnknown = errors.New("未知的平台")
 
 // Valid reports whether the value is one this build can handle.
-func (p Platform) Valid() bool { return p == XHS || p == Kuaishou }
+func (p Platform) Valid() bool { return p == XHS || p == Kuaishou || p == Douyin }
 
 // String names the platform for logs and diagnostics. User-facing labels live
 // in the UI layer, not here.
@@ -33,6 +34,8 @@ func (p Platform) String() string {
 		return "xhs"
 	case Kuaishou:
 		return "kuaishou"
+	case Douyin:
+		return "douyin"
 	default:
 		return "unknown"
 	}

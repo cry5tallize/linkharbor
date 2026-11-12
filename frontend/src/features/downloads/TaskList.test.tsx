@@ -7,6 +7,7 @@ import {
   DownloadState,
   DownloadBatchAction,
   ThemeMode,
+  Platform,
   type DownloadConfig,
   type DownloadTask,
 } from '@/shared/contracts';
@@ -39,6 +40,7 @@ const task = (id: string, state: DownloadState): DownloadTask => ({
   title: id,
   batch_id: '',
   live_pairs: null,
+  platform: Platform.XHS,
   note_id: `note-${id}`,
   snapshot_id: `snapshot-${id}`,
   author_id: 'author',

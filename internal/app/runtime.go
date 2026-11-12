@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	dyadapter "github.com/cry5tallize/linkharbor/internal/adapters/douyin"
 	ksadapter "github.com/cry5tallize/linkharbor/internal/adapters/ks"
 	"github.com/cry5tallize/linkharbor/internal/adapters/mediahttp"
 	"github.com/cry5tallize/linkharbor/internal/adapters/router"
@@ -48,6 +49,8 @@ type Runtime struct {
 	notes         *notes.Service
 	sessions      *xhsadapter.Sessions
 	ksSessions    *ksadapter.Sessions
+	dySessions    *dyadapter.Sessions
+	dyExpander    *dyadapter.Expander
 	ksExpander    *ksadapter.Expander
 	router        router.Router
 	downloads     *downloads.Service
@@ -123,33 +126,42 @@ func (r *Runtime) Start(parent context.Context) error {
 	}
 	probe := &xhsadapter.AccountProbe{}
 	ksProbe := &ksadapter.AccountProbe{}
+	dyProbe := &dyadapter.AccountProbe{}
 	protector := secrets.New()
 	r.accounts = accounts.NewService(store, protector, map[site.Platform]accounts.Probe{
 		site.XHS:      probe,
 		site.Kuaishou: ksProbe,
+		site.Douyin:   dyProbe,
 	})
 	r.sessions = xhsadapter.NewSessions(ctx, r.accounts)
 	probe.Sessions = r.sessions
 	r.ksSessions = ksadapter.NewSessions(ctx, r.accounts, ksadapter.Settings{})
 	ksProbe.Sessions = r.ksSessions
+	r.dySessions = dyadapter.NewSessions(ctx, r.accounts)
+	dyProbe.Sessions = r.dySessions
 	// One account id belongs to one platform, so invalidating both managers is
 	// harmless: each only drops ids it owns.
 	r.accounts.SetInvalidator(func(id string) {
 		r.sessions.Invalidate(id)
 		r.ksSessions.Invalidate(id)
+		r.dySessions.Invalidate(id)
 	})
 	r.router = router.New(xhsadapter.NoteFetcher{Sessions: r.sessions}, ksadapter.NoteFetcher{Sessions: r.ksSessions})
+	r.router.Douyin = dyadapter.NoteFetcher{Sessions: r.dySessions}
+	r.router.DYAuthor = dyadapter.UserFetcher{Sessions: r.dySessions}
+	r.dyExpander = dyadapter.NewExpander()
+	r.router.DYExpander = r.dyExpander
 	r.notes, err = notes.NewService(ctx, store, r.accounts, r.router, r.router)
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
-		return errors.Join(fmt.Errorf("initialize note parsing: %w", err), r.sessions.Close(), store.Close())
+		return errors.Join(fmt.Errorf("initialize note parsing: %w", err), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
 	general, err := service.Get(ctx)
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
-		return errors.Join(err, r.notes.Close(), r.sessions.Close(), store.Close())
+		return errors.Join(err, r.notes.Close(), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
 	r.collection = xhsadapter.NewCollectionFetcher(r.sessions)
 	r.ksExpander = ksadapter.NewExpander(ksadapter.Settings{})
@@ -170,20 +182,21 @@ func (r *Runtime) Start(parent context.Context) error {
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
-		return errors.Join(err, r.ksExpander.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
+		return errors.Join(err, r.ksExpander.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
-	executor := mediahttp.New()
+	executor := mediahttp.New(dyadapter.MediaPolicy())
 	r.downloads, err = downloads.NewService(ctx, store, executor, general.MaxConcurrentNotes, r.emitDownloads)
 	if err != nil {
 		cancel()
 		r.state = dto.StateFailed
-		return errors.Join(err, executor.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
+		return errors.Join(err, executor.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
 	r.downloads.SetOutputDirectoryResolver(r.resolveOutputDirectory)
-	r.search = search.NewService(r.accounts, xhsadapter.SearchFetcher{Sessions: r.sessions})
+	r.search = search.NewService(r.accounts, router.Search{Accounts: r.accounts, XHS: xhsadapter.SearchFetcher{Sessions: r.sessions}, DY: dyadapter.SearchFetcher{Sessions: r.dySessions}})
 	r.users = userspace.NewService(r.accounts, router.Space{
 		XHS: xhsadapter.UserFetcher{Sessions: r.sessions},
 		KS:  ksadapter.SpaceFetcher{Sessions: r.ksSessions},
+		DY:  dyadapter.SpaceFetcher{Sessions: r.dySessions},
 	})
 	r.workspace = workspace.NewService(store)
 	r.library = library.NewService(store)
@@ -191,10 +204,10 @@ func (r *Runtime) Start(parent context.Context) error {
 		if r.emitNotes != nil {
 			r.emitNotes(id)
 		}
-	})
+	}, dyadapter.MediaPolicy())
 	if err != nil {
 		cancel()
-		return errors.Join(err, r.users.Close(), r.search.Close(), r.downloads.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), store.Close())
+		return errors.Join(err, r.users.Close(), r.search.Close(), r.downloads.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
 	r.store, r.settings, r.state = store, service, dto.StateReady
 	r.monitoring = monitoring.Start(ctx, func() (monitoring.Business, error) {
@@ -242,6 +255,12 @@ func (r *Runtime) Close() error {
 		if r.sessions != nil {
 			r.closeErr = errors.Join(r.closeErr, r.sessions.Close())
 		}
+		if r.dySessions != nil {
+			r.closeErr = errors.Join(r.closeErr, r.dySessions.Close())
+		}
+		if r.dyExpander != nil {
+			r.closeErr = errors.Join(r.closeErr, r.dyExpander.Close())
+		}
 		if r.ksSessions != nil {
 			r.closeErr = errors.Join(r.closeErr, r.ksSessions.Close())
 		}
@@ -258,6 +277,8 @@ func (r *Runtime) Close() error {
 		r.mu.Lock()
 		r.settings, r.accounts, r.notes, r.sessions, r.state = nil, nil, nil, nil, dto.StateClosed
 		r.ksSessions = nil
+		r.dySessions = nil
+		r.dyExpander = nil
 		r.ksExpander = nil
 		r.downloads = nil
 		r.parsing = nil

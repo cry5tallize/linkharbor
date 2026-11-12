@@ -100,7 +100,7 @@ func (s *Service) StartParse(ctx context.Context, input StartParse) (ParseJob, e
 	}
 	old, err := s.repository.FindParseRequest(ctx, input.RequestID)
 	if err == nil {
-		if old.NoteID != ref.ID || (input.AccountID != "" && old.AccountID != input.AccountID) {
+		if old.Platform != platform || old.NoteID != ref.ID || (input.AccountID != "" && old.AccountID != input.AccountID) {
 			return ParseJob{}, ErrConflict
 		}
 		return old, nil
@@ -214,6 +214,10 @@ func (s *Service) save(ctx context.Context, job string, p Payload) (Detail, erro
 	}
 	d := NewSnapshot(p)
 	if err := s.repository.SaveNoteSnapshot(ctx, job, d, p); err != nil {
+		var failure *Failure
+		if errors.As(err, &failure) {
+			return Detail{}, failure
+		}
 		if errors.Is(err, ErrConflict) {
 			return Detail{}, err
 		}

@@ -6,12 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
 
-	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
 	"github.com/cry5tallize/linkharbor/internal/app"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
@@ -21,6 +19,7 @@ import (
 
 func runDownload(args []string) (err error) {
 	flags := flag.NewFlagSet("download", flag.ContinueOnError)
+	platform := flags.String("platform", "xhs", "offline fixture platform: xhs or douyin")
 	fixture := flags.Bool("fixture-server", false, "use only a local fixture server (required)")
 	all := flags.Bool("all", false, "download all codecs/streams/image scenes from the local fixture")
 	directory := flags.String("data-dir", "", "isolated application data directory (required)")
@@ -39,19 +38,7 @@ func runDownload(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	file, err := os.Open(*noteFile)
-	if err != nil {
-		return err
-	}
-	raw, readErr := io.ReadAll(io.LimitReader(file, 32*1024*1024+1))
-	err = errors.Join(readErr, file.Close())
-	if err != nil {
-		return err
-	}
-	if len(raw) > 32*1024*1024 {
-		return errors.New("响应文件过大")
-	}
-	payloads, err := xhsadapter.DecodeFixture(raw)
+	payloads, err := offlinePayloads(*platform, *noteFile)
 	if err != nil {
 		return err
 	}

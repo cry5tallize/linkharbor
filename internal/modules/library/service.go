@@ -66,5 +66,5 @@ func (s *Service) Author(ctx context.Context, id string) (Author, error) {
 
 // Unknown is a valid filter: it means "all platforms".
 func validPlatform(p site.Platform) bool {
-	return p >= site.Unknown && p <= site.Kuaishou
+	return p == site.Unknown || p.Valid()
 }

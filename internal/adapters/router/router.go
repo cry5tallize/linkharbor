@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 
+	dyadapter "github.com/cry5tallize/linkharbor/internal/adapters/douyin"
 	"github.com/cry5tallize/linkharbor/internal/adapters/ks"
 	xhsadapter "github.com/cry5tallize/linkharbor/internal/adapters/xhs"
 	"github.com/cry5tallize/linkharbor/internal/content"
@@ -24,11 +25,14 @@ import (
 
 // Router implements the note and parsing module ports.
 type Router struct {
-	XHS       xhsadapter.NoteFetcher
-	XHSAuthor *xhsadapter.CollectionFetcher
-	Kuaishou  ks.NoteFetcher
-	KSAuthor  ks.UserFetcher
-	Expander  *ks.Expander
+	Douyin     dyadapter.NoteFetcher
+	DYAuthor   dyadapter.UserFetcher
+	DYExpander *dyadapter.Expander
+	XHS        xhsadapter.NoteFetcher
+	XHSAuthor  *xhsadapter.CollectionFetcher
+	Kuaishou   ks.NoteFetcher
+	KSAuthor   ks.UserFetcher
+	Expander   *ks.Expander
 }
 
 // New wires the adapters. A nil optional dependency is reported when it is used,
@@ -47,6 +51,9 @@ var ErrUnsupported = errors.New("不支持的链接")
 func (r Router) Resolve(input string) (site.Platform, content.NoteRef, error) {
 	input = strings.TrimSpace(input)
 	switch platform := site.Detect(input); platform {
+	case site.Douyin:
+		id, err := site.DouyinWorkID(input)
+		return site.Douyin, content.NoteRef{ID: id}, err
 	case site.Kuaishou:
 		ref, err := kssdk.ParseWorkInput(input)
 		if err != nil || !ref.Resolved() {
@@ -73,6 +80,12 @@ func (r Router) ResolveNote(input string) (site.Platform, content.NoteRef, error
 func (r Router) ResolveUser(input string) (site.Platform, content.UserRef, error) {
 	input = strings.TrimSpace(input)
 	switch site.Detect(input) {
+	case site.Douyin:
+		id, ok := site.DouyinAuthorID(input)
+		if !ok {
+			return site.Douyin, content.UserRef{}, errors.New("请输入完整抖音用户主页链接")
+		}
+		return site.Douyin, content.UserRef{ID: id}, nil
 	case site.Kuaishou:
 		id, ok := kuaishouAuthorID(input)
 		if !ok {
@@ -129,6 +142,11 @@ func kuaishouIDLike(value string) bool {
 // ExpandURL follows a share link for the platform that owns it.
 func (r Router) ExpandURL(ctx context.Context, platform site.Platform, input string) (string, error) {
 	switch platform {
+	case site.Douyin:
+		if r.DYExpander == nil {
+			return "", &notes.Failure{Kind: notes.ErrorResponse, Message: "抖音短链解析暂不可用"}
+		}
+		return r.DYExpander.Expand(ctx, input)
 	case site.XHS:
 		if r.XHSAuthor == nil {
 			return "", &notes.Failure{Kind: notes.ErrorResponse, Message: "短链解析暂不可用"}
@@ -159,6 +177,8 @@ func (r Router) ExpandURL(ctx context.Context, platform site.Platform, input str
 // to the other platform between creation and execution.
 func (r Router) FetchNote(ctx context.Context, account string, platform site.Platform, ref content.NoteRef) (notes.Payload, error) {
 	switch platform {
+	case site.Douyin:
+		return r.Douyin.FetchNote(ctx, account, platform, ref)
 	case site.XHS:
 		return r.XHS.FetchNote(ctx, account, platform, ref)
 	case site.Kuaishou:
@@ -171,6 +191,8 @@ func (r Router) FetchNote(ctx context.Context, account string, platform site.Pla
 // FetchUser reads the author's identity.
 func (r Router) FetchUser(ctx context.Context, account string, platform site.Platform, id string) (parsing.User, error) {
 	switch platform {
+	case site.Douyin:
+		return r.DYAuthor.FetchUser(ctx, account, platform, id)
 	case site.XHS:
 		if r.XHSAuthor == nil {
 			return parsing.User{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "作者解析暂不可用"}
@@ -186,6 +208,8 @@ func (r Router) FetchUser(ctx context.Context, account string, platform site.Pla
 // FetchUserPage reads one page of an author's works.
 func (r Router) FetchUserPage(ctx context.Context, account string, platform site.Platform, ref content.UserRef, cursor string) (parsing.UserPage, error) {
 	switch platform {
+	case site.Douyin:
+		return r.DYAuthor.FetchUserPage(ctx, account, platform, ref, cursor)
 	case site.XHS:
 		if r.XHSAuthor == nil {
 			return parsing.UserPage{}, &notes.Failure{Kind: notes.ErrorResponse, Message: "作者解析暂不可用"}

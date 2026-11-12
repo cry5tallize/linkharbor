@@ -19,9 +19,11 @@ type SearchEntry struct {
 	PublishedAtMS *int64
 }
 type SearchNotesPage struct {
-	Items    []SearchEntry
-	HasMore  bool
-	Warnings []string
+	NextCursor string
+	SearchID   string
+	Items      []SearchEntry
+	HasMore    bool
+	Warnings   []string
 }
 
 type UserProfile struct {

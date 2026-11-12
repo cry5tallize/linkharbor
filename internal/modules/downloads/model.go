@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 type State int8
@@ -358,38 +359,39 @@ type CreateTask struct {
 	Config     Config `json:"config"`
 }
 type Task struct {
-	ID                string       `json:"id"`
-	BatchID           string       `json:"batch_id"`
-	LivePairs         []LivePair   `json:"live_pairs"`
-	NoteID            string       `json:"note_id"`
-	SnapshotID        string       `json:"snapshot_id"`
-	Title             string       `json:"title"`
-	AuthorID          string       `json:"author_id"`
-	AuthorName        string       `json:"author_name"`
-	AccountID         string       `json:"account_id"`
-	State             State        `json:"state"`
-	Config            Config       `json:"config"`
-	RelativeDirectory string       `json:"relative_directory"`
-	PlanHash          string       `json:"plan_hash"`
-	PlannedItems      int          `json:"planned_items"`
-	SuccessfulItems   int          `json:"successful_items"`
-	SkippedItems      int          `json:"skipped_items"`
-	FailedItems       int          `json:"failed_items"`
-	FulfilledItems    int          `json:"fulfilled_items"`
-	CompletedBytes    int64        `json:"completed_bytes"`
-	TransferredBytes  int64        `json:"transferred_bytes"`
-	CurrentItemID     string       `json:"current_item_id"`
-	CurrentSequence   int          `json:"current_sequence"`
-	CurrentBytes      int64        `json:"current_bytes"`
-	CurrentTotal      *int64       `json:"current_total"`
-	Failure           *Failure     `json:"failure"`
-	CreatedAtMS       int64        `json:"created_at_ms"`
-	StartedAtMS       *int64       `json:"started_at_ms"`
-	FinishedAtMS      *int64       `json:"finished_at_ms"`
-	UpdatedAtMS       int64        `json:"updated_at_ms"`
-	Revision          int64        `json:"revision"`
-	Preview           *TaskPreview `json:"preview,omitempty"`
-	HistoryAtMS       int64        `json:"history_at_ms"`
+	Platform          site.Platform `json:"platform"`
+	ID                string        `json:"id"`
+	BatchID           string        `json:"batch_id"`
+	LivePairs         []LivePair    `json:"live_pairs"`
+	NoteID            string        `json:"note_id"`
+	SnapshotID        string        `json:"snapshot_id"`
+	Title             string        `json:"title"`
+	AuthorID          string        `json:"author_id"`
+	AuthorName        string        `json:"author_name"`
+	AccountID         string        `json:"account_id"`
+	State             State         `json:"state"`
+	Config            Config        `json:"config"`
+	RelativeDirectory string        `json:"relative_directory"`
+	PlanHash          string        `json:"plan_hash"`
+	PlannedItems      int           `json:"planned_items"`
+	SuccessfulItems   int           `json:"successful_items"`
+	SkippedItems      int           `json:"skipped_items"`
+	FailedItems       int           `json:"failed_items"`
+	FulfilledItems    int           `json:"fulfilled_items"`
+	CompletedBytes    int64         `json:"completed_bytes"`
+	TransferredBytes  int64         `json:"transferred_bytes"`
+	CurrentItemID     string        `json:"current_item_id"`
+	CurrentSequence   int           `json:"current_sequence"`
+	CurrentBytes      int64         `json:"current_bytes"`
+	CurrentTotal      *int64        `json:"current_total"`
+	Failure           *Failure      `json:"failure"`
+	CreatedAtMS       int64         `json:"created_at_ms"`
+	StartedAtMS       *int64        `json:"started_at_ms"`
+	FinishedAtMS      *int64        `json:"finished_at_ms"`
+	UpdatedAtMS       int64         `json:"updated_at_ms"`
+	Revision          int64         `json:"revision"`
+	Preview           *TaskPreview  `json:"preview,omitempty"`
+	HistoryAtMS       int64         `json:"history_at_ms"`
 }
 type SavedPreviewFile struct {
 	ID   string    `json:"id"`

@@ -75,11 +75,13 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
     available.find((a) => a.is_default) ||
     available[0];
   const platformWord =
-    inspection.platform === Platform.Kuaishou
-      ? '快手'
-      : inspection.platform === Platform.XHS
-        ? '小红书'
-        : '';
+    inspection.platform === Platform.Douyin
+      ? '抖音'
+      : inspection.platform === Platform.Kuaishou
+        ? '快手'
+        : inspection.platform === Platform.XHS
+          ? '小红书'
+          : '';
   const modeWord =
     mode === CollectionMode.ModeUsers
       ? '作者主页'
@@ -125,7 +127,7 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
         onChange={(e) => changeText(e.target.value)}
         autoSize={{ minRows: 3, maxRows: 5 }}
         maxLength={1048576}
-        placeholder="粘贴小红书笔记或快手作品的链接、分享文本或 ID"
+        placeholder="粘贴小红书、快手或抖音作品链接、分享文本；小红书和快手也支持 ID"
         autoComplete="off"
       />
       {inspection.mixed ? (

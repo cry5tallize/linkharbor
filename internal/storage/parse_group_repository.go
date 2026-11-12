@@ -184,6 +184,9 @@ func (s *Store) SaveParseUser(ctx context.Context, j parsing.Job, source parsing
 	if err = guardParseAccount(ctx, tx, source.AccountID, source.CredentialVersion); err != nil {
 		return err
 	}
+	if err = guardPlatform(ctx, tx, source.Platform, "", u.ID); err != nil {
+		return err
+	}
 	at := time.Now().UnixMilli()
 	if _, err = tx.ExecContext(ctx, query("notes/upsert_author"), u.ID, u.Nickname, u.AvatarURL, string(u.Raw), at, at, at, source.Platform); err != nil {
 		return err
@@ -224,6 +227,19 @@ func (s *Store) SaveParsePage(ctx context.Context, j parsing.Job, source parsing
 	}
 	for _, v := range items {
 		i := v.Item
+		if i.Platform != source.Platform {
+			return notes.ErrConflict
+		}
+		if err = guardPlatform(ctx, tx, i.Platform, i.NoteID, ""); err != nil {
+			return err
+		}
+		var platformConflict bool
+		if err = tx.QueryRowContext(ctx, query("parse_groups/platform_conflict"), j.ID, i.NoteID, i.Platform).Scan(&platformConflict); err != nil {
+			return err
+		}
+		if platformConflict {
+			return &notes.Failure{Kind: notes.ErrorResponse, Message: "同批次存在跨平台相同作品 ID，未合并输入"}
+		}
 		if j.Config.MaxNotes > 0 && current.Discovered >= j.Config.MaxNotes {
 			var existing int
 			if err = tx.QueryRowContext(ctx, query("parse_groups/item_exists"), j.ID, i.NoteID).Scan(&existing); err != nil {
@@ -359,7 +375,14 @@ func (s *Store) SetParseItemOutcome(ctx context.Context, j parsing.Job, i parsin
 	return tx.Commit()
 }
 func (s *Store) FindFreshParseSnapshot(ctx context.Context, i parsing.Item, since int64) (notes.Detail, error) {
-	return scanDetail(s.reader.QueryRowContext(ctx, query("parse_groups/fresh"), i.NoteID, i.AccountID, i.CredentialVersion, since))
+	if err := guardPlatform(ctx, s.reader, i.Platform, i.NoteID, ""); err != nil {
+		return notes.Detail{}, err
+	}
+	d, err := scanDetail(s.reader.QueryRowContext(ctx, query("parse_groups/fresh"), i.NoteID, i.AccountID, i.CredentialVersion, since))
+	if err == nil && d.Snapshot.Platform != i.Platform {
+		return notes.Detail{}, &notes.Failure{Kind: notes.ErrorStorage, Message: "缓存快照属于其他平台"}
+	}
+	return d, err
 }
 func (s *Store) FinishParseGroup(ctx context.Context, j parsing.Job) error {
 	tx, err := s.writer.BeginTx(ctx, nil)

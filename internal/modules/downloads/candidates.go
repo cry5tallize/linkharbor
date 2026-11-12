@@ -54,7 +54,7 @@ func Catalog(d notes.Detail) CandidateCatalog {
 					values = append(values, scene)
 				}
 			}
-			add(Candidate{Kind: MediaImage, Representation: Representation{Scene: v.Scene, Format: v.Format, Width: v.Width, Height: v.Height, ImageIndex: &index, MediaID: image.FileID}, URLs: URLs(v.URL), LivePhoto: live, Scenes: values, Image: &v})
+			add(Candidate{Kind: MediaImage, Representation: Representation{Scene: v.Scene, Format: v.Format, Width: v.Width, Height: v.Height, ImageIndex: &index, MediaID: image.FileID}, URLs: URLs(v.URL, v.BackupURLs...), LivePhoto: live, Scenes: values, Image: &v})
 		}
 		for _, s := range image.MotionStreams {
 			stream(MediaMotion, s, &index, true, image.FileID)

@@ -68,6 +68,7 @@ func (f *Fixture) Localize(p notes.Payload) notes.Payload {
 		for j := range img.Variants {
 			img.Variants[j].URL = f.Server.URL + "/image/" + p.Note.ID + "/" + strconv.Itoa(i) + "/" + strconv.Itoa(j)
 			img.Variants[j].Format = "png"
+			img.Variants[j].BackupURLs = nil
 		}
 		streams(img.MotionStreams, p.Note.ID+"/motion/"+strconv.Itoa(i))
 	}

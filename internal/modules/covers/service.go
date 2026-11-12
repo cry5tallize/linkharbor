@@ -24,6 +24,7 @@ import (
 	"golang.org/x/image/draw"
 
 	"github.com/cry5tallize/linkharbor/internal/content"
+	"github.com/cry5tallize/linkharbor/internal/mediarequest"
 )
 
 type State int8
@@ -61,6 +62,7 @@ type Repository interface {
 	CoverStats(context.Context) (Stats, error)
 }
 type Service struct {
+	policy    mediarequest.Policy
 	repo      Repository
 	root      string
 	ctx       context.Context
@@ -77,7 +79,7 @@ type coverWork struct {
 	cancel     context.CancelFunc
 }
 
-func New(parent context.Context, r Repository, root string, notify func(string)) (*Service, error) {
+func New(parent context.Context, r Repository, root string, notify func(string), policies ...mediarequest.Policy) (*Service, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
@@ -94,6 +96,9 @@ func New(parent context.Context, r Repository, root string, notify func(string))
 	t.MaxIdleConnsPerHost = 2
 	t.ResponseHeaderTimeout = 10 * time.Second
 	s := &Service{repo: r, root: root, ctx: ctx, cancel: cancel, transport: t, client: &http.Client{Transport: t, Timeout: 15 * time.Second}}
+	if len(policies) > 0 {
+		s.policy = policies[0]
+	}
 	s.notify = notify
 	s.active = make(map[string]coverWork)
 	for n := 0; n < 2; n++ {
@@ -229,7 +234,8 @@ func (s *Service) fetchCover(ctx context.Context, d notes.Detail) ([]byte, error
 		if err != nil {
 			continue
 		}
-		req.Header.Set("User-Agent", "Mozilla/5.0")
+		req.Header.Set("User-Agent", s.policy.UserAgent(req.URL.Hostname()))
+		req.Header.Set("Referer", mediarequest.Referer(req.URL.Hostname()))
 		response, err := s.client.Do(req)
 		if err != nil {
 			continue

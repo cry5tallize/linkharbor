@@ -1,4 +1,4 @@
-import type { SearchInput, SearchSelection } from '@/shared/contracts';
+import { Platform, type SearchInput, type SearchSelection } from '@/shared/contracts';
 
 export type SearchWork = {
   jobID: string;
@@ -18,6 +18,7 @@ export const defaultDraft: SearchDraft = {
 };
 // Search context is local to this app run; access references remain in Go.
 export const searchWorkspace = {
+  platform: Platform.XHS,
   draft: { ...defaultDraft },
   submitted: null as SearchInput | null,
   previousRequest: '',

@@ -11,7 +11,7 @@ import (
 
 func TestDynamicCookie(t *testing.T) {
 	var seen []string
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Header.Get("Cookie"))
 		if len(seen) == 1 {
 			http.SetCookie(w, &http.Cookie{Name: "c", Value: "3", Path: "/"})

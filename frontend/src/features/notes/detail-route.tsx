@@ -130,6 +130,7 @@ export function Component() {
         </Tag>
         {note.has_live_photo && <Tag color="purple">包含 LivePhoto</Tag>}
         <AuthorLink
+          platform={snapshot.platform}
           userID={note.user.id}
           name={note.user.nickname}
           avatarURL={note.user.avatar_url}

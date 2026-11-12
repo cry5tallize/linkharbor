@@ -36,6 +36,8 @@ func resolvedSource(platform site.Platform, ref content.NoteRef) (sourceSpec, er
 		if ref.Source == "" {
 			ref.Source = "pc_search"
 		}
+	case site.Douyin:
+		ref.Token, ref.Source, ref.EID = "", "", ""
 	case site.Kuaishou:
 		if len(ref.EID) > 128 || strings.IndexFunc(ref.EID, func(r rune) bool {
 			return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '_' || r == '-')

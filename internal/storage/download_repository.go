@@ -40,7 +40,7 @@ func scanTask(row scanner) (downloads.Task, error) {
 	var failure sql.NullString
 	err := row.Scan(&t.ID, &t.NoteID, &t.SnapshotID, &t.Title, &t.AuthorID, &t.AuthorName, &t.AccountID, &t.State, &config, &t.RelativeDirectory, &t.PlanHash, &t.PlannedItems,
 		&t.SuccessfulItems, &t.SkippedItems, &t.FailedItems, &t.FulfilledItems, &t.CompletedBytes, &t.TransferredBytes, &t.CurrentItemID, &t.CurrentSequence, &t.CurrentBytes, &t.CurrentTotal, &failure,
-		&t.CreatedAtMS, &t.StartedAtMS, &t.FinishedAtMS, &t.UpdatedAtMS, &t.Revision, &t.BatchID, &pairs)
+		&t.CreatedAtMS, &t.StartedAtMS, &t.FinishedAtMS, &t.UpdatedAtMS, &t.Revision, &t.BatchID, &pairs, &t.Platform)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, downloads.ErrNotFound
 	}

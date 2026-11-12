@@ -61,6 +61,7 @@ desktop/
 │   ├── adapters/
 │   │   ├── xhs/                 # 调用 platform/xhs、DTO 映射、分页轻量条目适配
 │   │   ├── ks/                  # 调用 platform/ks、作品/作者与会话适配
+│   │   ├── douyin/              # 调用 platform/douyin、账号/作品/作者/搜索适配
 │   │   ├── router/              # 按平台解析输入、分发作品与用户空间请求
 │   │   ├── mediahttp/           # 流式 CDN 请求、Range、备用地址；不同于 API transport
 │   │   └── filesystem/          # 安全命名、临时文件、覆盖替换、文件校验

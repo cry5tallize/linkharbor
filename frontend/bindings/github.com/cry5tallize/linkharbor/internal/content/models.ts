@@ -10,6 +10,7 @@ export interface ImageVariant {
     "source": string;
     "index": number;
     "url": string;
+    "backup_urls"?: string[] | null;
     "format"?: string;
     "width"?: number | null;
     "height"?: number | null;

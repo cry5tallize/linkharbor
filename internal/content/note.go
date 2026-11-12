@@ -171,16 +171,17 @@ type NoteImageInfo struct {
 }
 
 type ImageVariant struct {
-	Scene   string                     `json:"scene,omitempty"`
-	Source  string                     `json:"source"`
-	Index   int                        `json:"index"`
-	URL     string                     `json:"url"`
-	Format  string                     `json:"format,omitempty"`
-	Width   *int64                     `json:"width,omitempty"`
-	Height  *int64                     `json:"height,omitempty"`
-	Sources []ImageVariantSource       `json:"sources"`
-	Extra   map[string]json.RawMessage `json:"extra,omitempty"`
-	Raw     json.RawMessage            `json:"-"`
+	Scene      string                     `json:"scene,omitempty"`
+	Source     string                     `json:"source"`
+	Index      int                        `json:"index"`
+	URL        string                     `json:"url"`
+	BackupURLs []string                   `json:"backup_urls,omitempty"`
+	Format     string                     `json:"format,omitempty"`
+	Width      *int64                     `json:"width,omitempty"`
+	Height     *int64                     `json:"height,omitempty"`
+	Sources    []ImageVariantSource       `json:"sources"`
+	Extra      map[string]json.RawMessage `json:"extra,omitempty"`
+	Raw        json.RawMessage            `json:"-"`
 }
 
 // All entries share their parent variant's URL. Sources keep alternate scenes

@@ -12,7 +12,7 @@ import (
 func TestExchangeMSTokenFromHeader(t *testing.T) {
 	var requestBody []byte
 	var contentType string
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestBody, _ = io.ReadAll(r.Body)
 		contentType = r.Header.Get("Content-Type")
 		w.Header().Set("X-Ms-Token", "HEADER_TOKEN")
@@ -61,7 +61,7 @@ func TestExchangeMSTokenFromHeader(t *testing.T) {
 }
 
 func TestExchangeMSTokenFromSetCookie(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Set-Cookie", "msToken=COOKIE_TOKEN; Path=/; Domain=.bytedance.com")
 		w.WriteHeader(http.StatusOK)
 	}))

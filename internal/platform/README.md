@@ -22,7 +22,7 @@ import (
 
 SDK 负责协议请求与解码，只依赖自身实现、第三方库及共享的 `internal/content` 模型。账号租约、凭据版本、任务调度、应用缓存、存储与 Wails 入口归应用层；`internal/adapters` 把业务模块声明的请求和接口转换为 SDK 调用。SDK 之间不相互依赖，也不依赖应用业务模块。
 
-`internal/system` 提供路径、数据锁、DPAPI 和系统文件管理能力；代理供应商 SDK 位于 `internal/proxy/juliangip`。平台编号、来源识别和作者 ID 形状仍由业务叶子包 `internal/modules/site` 管理。Douyin SDK 的归并不改变当前桌面支持的平台集合。
+`internal/system` 提供路径、数据锁、DPAPI 和系统文件管理能力；代理供应商 SDK 位于 `internal/proxy/juliangip`。平台编号、来源识别和作者 ID 形状仍由业务叶子包 `internal/modules/site` 管理。抖音桌面接入位于 `internal/adapters/douyin`；作品、作者发布列表和综合作品搜索已接入统一流程，真实平台与原生验收状态见 [实施台账](../../docs/16-douyin-integration-plan.md)。
 
 三个 SDK 保留原有配置、签名和传输语义：XHS 的 `Close() error`、Douyin 的 `Close()` 以及 KS 由 Adapter 管理的传输关闭权保持原样。共享模型的 JSON 字段、快照和媒体候选 ID 保持兼容。`resources`、`profiles`、`testdata` 随所属 SDK 存放。
 

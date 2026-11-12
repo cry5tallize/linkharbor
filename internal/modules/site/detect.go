@@ -72,6 +72,11 @@ func Detect(input string) Platform {
 			return Unknown
 		}
 		switch {
+		case strings.EqualFold(parsed.Hostname(), "www.douyin.com"), strings.EqualFold(parsed.Hostname(), "douyin.com"), strings.EqualFold(parsed.Hostname(), "v.douyin.com"):
+			if _, err := douyinURL(input); err == nil {
+				return Douyin
+			}
+			return Unknown
 		case hostMatches(parsed.Host, xhsHosts):
 			return XHS
 		case hostMatches(parsed.Host, kuaishouHosts):
@@ -99,6 +104,8 @@ func ValidNoteID(id string) bool {
 // itself, so an id is only meaningful next to the platform that issued it.
 func ValidNoteIDFor(platform Platform, id string) bool {
 	switch platform {
+	case Douyin:
+		return douyinWorkID.MatchString(id)
 	case XHS:
 		return isXHSID(id)
 	case Kuaishou:
@@ -137,6 +144,9 @@ func AuthorRef(input string) (Platform, string, bool) {
 		return Unknown, "", false
 	}
 	switch platform := Detect(input); platform {
+	case Douyin:
+		id, ok := DouyinAuthorID(input)
+		return Douyin, id, ok
 	case XHS:
 		if isXHSID(input) {
 			// 小红书 ids are lower-case hex; normalising keeps cache keys and

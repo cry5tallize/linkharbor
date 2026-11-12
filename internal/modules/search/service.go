@@ -18,6 +18,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/cachex"
 	"github.com/cry5tallize/linkharbor/internal/content"
 	"github.com/cry5tallize/linkharbor/internal/modules/accounts"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 )
 
 const maxPages = 50
@@ -30,6 +31,9 @@ type session struct {
 	input       Input
 	version     int64
 	searchID    string
+	platform    site.Platform
+	cursor      string
+	cursors     map[string]bool
 	key         string
 	loadedPages int
 	hasMore     bool
@@ -156,6 +160,19 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
+	a, err := s.accounts.SessionAccount(ctx, input.AccountID)
+	if err != nil {
+		return Page{}, err
+	}
+	if a.CredentialVersion != version {
+		return Page{}, accounts.ErrChanged
+	}
+	if a.Platform != site.XHS && a.Platform != site.Douyin {
+		return Page{}, errors.New("该平台暂不支持作品搜索")
+	}
+	if a.Platform == site.Douyin && (input.Sort == SortComments || input.Sort == SortCollections) {
+		return Page{}, errors.New("抖音不支持该搜索排序")
+	}
 	s.mu.Lock()
 	key := sessionKey(input, version)
 	v, ok := s.sessions.Get(key)
@@ -164,7 +181,7 @@ func (s *Service) Start(ctx context.Context, input Input) (Page, error) {
 		ok = false
 	}
 	if !ok {
-		v = &session{input: input, version: version, key: key, refs: make(map[string]content.NoteRef), expires: s.clock().Add(s.ttl)}
+		v = &session{platform: a.Platform, cursors: map[string]bool{}, input: input, version: version, key: key, refs: make(map[string]content.NoteRef), expires: s.clock().Add(s.ttl)}
 		s.sessions.Set(key, v)
 	}
 	s.mu.Unlock()
@@ -232,7 +249,7 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 	}
 	started := time.Now()
 	s.remoteRequests.Add(1)
-	result, err := s.fetcher.Fetch(request, v.input.AccountID, v.version, v.input.Keyword, FetchOptions{SearchID: v.searchID, Page: page, PageSize: 20, Sort: v.input.Sort, Kind: v.input.Kind, Time: v.input.Time, Range: v.input.Range})
+	result, err := s.fetcher.Fetch(request, v.input.AccountID, v.version, v.input.Keyword, FetchOptions{Cursor: v.cursor, SearchID: v.searchID, Page: page, PageSize: 20, Sort: v.input.Sort, Kind: v.input.Kind, Time: v.input.Time, Range: v.input.Range})
 	duration := time.Since(started).Milliseconds()
 	s.remoteDuration.Add(duration)
 	s.remoteCompleted.Add(1)
@@ -256,7 +273,10 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 	if !s.live(id, v) {
 		return Page{}, ErrExpired
 	}
-	out := Page{SessionID: id, Page: page, Items: []content.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: page}
+	if v.platform == site.Douyin && result.HasMore && (result.NextCursor == "" || result.NextCursor == v.cursor || v.cursors[result.NextCursor]) {
+		return Page{}, errors.New("抖音搜索游标缺失或重复，请重新搜索")
+	}
+	out := Page{Platform: v.platform, SessionID: id, Page: page, Items: []content.SearchCard{}, HasMore: result.HasMore, Warnings: result.Warnings, FetchedAtMS: s.clock().UnixMilli(), ExpiresAtMS: v.expires.UnixMilli(), LoadedPages: page}
 	for _, entry := range result.Items {
 		if old, ok := v.refs[entry.Card.ID]; ok {
 			if old.Token == "" && entry.Ref.Token != "" {
@@ -274,6 +294,13 @@ func (s *Service) page(ctx context.Context, id string, v *session, page int) (Pa
 		out.HasMore = false
 		out.LimitReason = "达到本次搜索50页或1000条上限"
 	}
+	v.cursor = result.NextCursor
+	if result.NextCursor != "" {
+		v.cursors[result.NextCursor] = true
+	}
+	if result.SearchID != "" {
+		v.searchID = result.SearchID
+	}
 	v.loadedPages = page
 	v.hasMore = out.HasMore
 	s.pages.SetWithTTL(key, out, v.expires.Sub(s.clock()))
@@ -286,34 +313,34 @@ func copyPage(page Page) Page {
 }
 
 // Resolve returns references only to the trusted parse bridge, never to a webview DTO.
-func (s *Service) Resolve(ctx context.Context, input Selection) (string, int64, []content.NoteRef, error) {
+func (s *Service) Resolve(ctx context.Context, input Selection) (site.Platform, string, int64, []content.NoteRef, error) {
 	v, err := s.get(input.SessionID)
 	if err != nil {
-		return "", 0, nil, err
+		return site.Unknown, "", 0, nil, err
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if len(input.NoteIDs) < 1 || len(input.NoteIDs) > 200 || input.RequestID == "" || len(input.RequestID) > 128 {
-		return "", 0, nil, errors.New("每次请选择1至200条笔记")
+		return site.Unknown, "", 0, nil, errors.New("每次请选择1至200条笔记")
 	}
 	if !s.live(input.SessionID, v) {
-		return "", 0, nil, ErrExpired
+		return site.Unknown, "", 0, nil, ErrExpired
 	}
 	if _, err := s.account(ctx, v.input.AccountID, v.version); err != nil {
 		s.invalidate(input.SessionID, false)
-		return "", 0, nil, err
+		return site.Unknown, "", 0, nil, err
 	}
 	refs := []content.NoteRef{}
 	seen := map[string]bool{}
 	for _, id := range input.NoteIDs {
 		ref, ok := v.refs[id]
 		if !ok {
-			return "", 0, nil, errors.New("笔记不属于本次搜索，请重新选择")
+			return site.Unknown, "", 0, nil, errors.New("笔记不属于本次搜索，请重新选择")
 		}
 		if !seen[id] {
 			refs = append(refs, ref)
 			seen[id] = true
 		}
 	}
-	return v.input.AccountID, v.version, refs, nil
+	return v.platform, v.input.AccountID, v.version, refs, nil
 }

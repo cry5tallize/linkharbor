@@ -18,7 +18,7 @@ import {
   type InfiniteData,
 } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { AccountStatus, type SearchInput, type SearchPage } from '@/shared/contracts';
+import { AccountStatus, Platform, type SearchInput, type SearchPage } from '@/shared/contracts';
 import { WorkspaceEmpty } from '@/shared/components/Workspace';
 import { NoteSummaryCard } from '@/shared/components/NoteSummaryCard';
 import { localCacheMetrics } from '@/shared/cache-observability';
@@ -35,7 +35,7 @@ const SearchWorkContents = lazy(() =>
   loadWorkDrawer().then((module) => ({ default: module.SearchWorkContents })),
 );
 
-const sortOptions = [
+const allSortOptions = [
   { value: 'general', label: '综合' },
   { value: 'time_descending', label: '最新' },
   { value: 'popularity_descending', label: '最多点赞' },
@@ -57,6 +57,8 @@ const rangeOptions = [
 export function Component() {
   const navigate = useNavigate();
   const client = useQueryClient();
+  const [platform, setPlatform] = useState(searchWorkspace.platform);
+  const sortOptions = platform === Platform.Douyin ? allSortOptions.slice(0, 3) : allSortOptions;
   const [draft, setDraft] = useState<SearchDraft>(searchWorkspace.draft);
   const [submitted, setSubmitted] = useState<SearchInput | null>(searchWorkspace.submitted);
   const [selected, setSelected] = useState(() => new Set(searchWorkspace.selected));
@@ -86,6 +88,7 @@ export function Component() {
   });
   const available = (accounts.data || []).filter(
     (account) =>
+      account.platform === platform &&
       account.enabled &&
       account.has_cookie &&
       ![
@@ -136,11 +139,12 @@ export function Component() {
     gcTime: 30 * 60 * 1000,
     retry: false,
   });
-  const displayed =
-    results.data ||
-    (results.isError
-      ? client.getQueryData<InfiniteData<SearchPage>>(['search-results', previousRequest])
-      : undefined);
+  const displayed = !submitted
+    ? undefined
+    : results.data ||
+      (results.isError
+        ? client.getQueryData<InfiniteData<SearchPage>>(['search-results', previousRequest])
+        : undefined);
   useEffect(() => {
     const inactive = client
       .getQueryCache()
@@ -334,11 +338,33 @@ export function Component() {
           size="large"
           prefix={<SearchOutlined />}
           aria-label="搜索关键词"
-          placeholder="搜索笔记"
+          placeholder="搜索作品"
           value={draft.keyword}
           maxLength={100}
           allowClear
           onChange={(event) => setDraft({ ...draft, keyword: event.target.value })}
+        />
+        <Select
+          aria-label="搜索平台"
+          value={platform}
+          disabled={prepare.isFetching}
+          options={[
+            { value: Platform.XHS, label: '小红书' },
+            { value: Platform.Douyin, label: '抖音' },
+          ]}
+          onChange={(value) => {
+            void client.cancelQueries({ queryKey: ['search-results'] });
+            searchWorkspace.platform = value;
+            setPlatform(value);
+            setDraft({ ...draft, account_id: '', sort: 'general' });
+            setSubmitted(null);
+            activeRequest.current = undefined;
+            setPreviousRequest('');
+            setSelected(new Set());
+            setWork(null);
+            setPage(1);
+            searchWorkspace.prepared.clear();
+          }}
         />
         <Select
           aria-label="搜索账号"
@@ -565,6 +591,7 @@ export function Component() {
         <div className={'search-grid' + (updating ? ' is-updating' : '')} aria-busy={updating}>
           {rows.map((item) => (
             <NoteSummaryCard
+              platform={displayedPage?.platform ?? platform}
               accountID={submitted?.account_id}
               onWarmUp={preloadWorkDrawer}
               key={item.id}

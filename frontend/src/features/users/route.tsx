@@ -76,7 +76,10 @@ export function Component() {
         <Skeleton avatar active />
       </div>
     );
-  const available = (accounts.data || []).filter(readyAccount);
+  const entryPlatform = detectPlatform(entryUser);
+  const available = (accounts.data || [])
+    .filter(readyAccount)
+    .filter((a) => entryPlatform === Platform.Unknown || a.platform === entryPlatform);
   const initialAccount = entryAccount
     ? available.find((a) => a.id === entryAccount)
     : available.find((a) => a.is_default) || available[0];
@@ -159,7 +162,10 @@ function UserWorkspace({
   // Switching to a platform that has no collected tab must not leave the page
   // asking for one; deriving the effective kind beats syncing state in an effect.
   const activeKind =
-    platform === Platform.Kuaishou && kind === UserListKind.Collected ? UserListKind.Posted : kind;
+    (platform === Platform.Kuaishou || platform === Platform.Douyin) &&
+    kind === UserListKind.Collected
+      ? UserListKind.Posted
+      : kind;
   useEffect(() => {
     saveUserContext(contextKey, { draft, accountID, request, kind });
   }, [contextKey, draft, accountID, request, kind]);
@@ -212,7 +218,7 @@ function UserWorkspace({
       >
         <Input
           aria-label="用户主页链接或用户ID"
-          placeholder="小红书或快手的用户主页链接 / 用户 ID"
+          placeholder="小红书、快手或抖音主页链接 / 小红书或快手用户 ID"
           prefix={<UserOutlined />}
           value={draft}
           maxLength={8192}
@@ -294,8 +300,8 @@ function UserWorkspace({
                     icon={<ExportOutlined />}
                     aria-label="在浏览器打开用户主页"
                     onClick={() =>
-                      void openAuthorProfile(profile.data.user.id).catch((error: Error) =>
-                        message.error(error.message || '无法打开用户主页'),
+                      void openAuthorProfile(profile.data.user.id, profile.data.platform).catch(
+                        (error: Error) => message.error(error.message || '无法打开用户主页'),
                       )
                     }
                   />
@@ -316,11 +322,11 @@ function UserWorkspace({
             items={[
               {
                 key: String(UserListKind.Posted),
-                label: platform === Platform.Kuaishou ? '作品' : '发布笔记',
+                label: platform !== Platform.XHS ? '作品' : '发布笔记',
               },
               // Kuaishou has no collected listing this client can read, so the
               // tab is not offered instead of failing after it is opened.
-              ...(platform === Platform.Kuaishou
+              ...(platform !== Platform.XHS
                 ? []
                 : [{ key: String(UserListKind.Collected), label: '收藏笔记' }]),
             ]}
@@ -608,6 +614,7 @@ function UserList({
         <div className="search-grid" aria-busy={results.isFetchingNextPage}>
           {rows.map((row) => (
             <NoteSummaryCard
+              platform={currentPage?.platform}
               key={row.id}
               item={row}
               prefix="用户"

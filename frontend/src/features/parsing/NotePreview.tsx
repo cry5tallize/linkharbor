@@ -49,7 +49,9 @@ export function NotePreview({
   const video = note.video?.streams?.find((stream) => stream.url || stream.master_url);
   const cover = images[0]?.variants?.find((variant) => variant.url)?.url;
   const showAuthor = () => {
-    void openAuthorProfile(note.user.id).catch((error) => message.error(error.message));
+    void openAuthorProfile(note.user.id, snapshot.platform).catch((error) =>
+      message.error(error.message),
+    );
   };
   return (
     <article className="parse-note-preview">
@@ -73,6 +75,7 @@ export function NotePreview({
       <div className="parse-author">
         <div>
           <AuthorLink
+            platform={snapshot.platform}
             userID={note.user.id}
             name={note.user.nickname}
             avatarURL={note.user.avatar_url}

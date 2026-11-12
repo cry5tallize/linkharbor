@@ -7,6 +7,9 @@ import * as cachex$0 from "../../cachex/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as content$0 from "../../content/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as site$0 from "../site/models.js";
 
 export interface CacheMetrics {
     "algorithm": string;
@@ -36,6 +39,7 @@ export interface Input {
 }
 
 export interface Page {
+    "platform": site$0.Platform;
     "session_id": string;
     "page": number;
     "items": content$0.SearchCard[] | null;

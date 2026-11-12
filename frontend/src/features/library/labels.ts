@@ -32,6 +32,7 @@ export const libraryPlatformOptions = [
   { value: Platform.Unknown, label: '全部平台' },
   { value: Platform.XHS, label: platformLabels[Platform.XHS] },
   { value: Platform.Kuaishou, label: platformLabels[Platform.Kuaishou] },
+  { value: Platform.Douyin, label: platformLabels[Platform.Douyin] },
 ];
 
 export function workKindLabel(kind: LibraryWorkKind) {

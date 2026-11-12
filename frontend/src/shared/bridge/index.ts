@@ -62,8 +62,8 @@ export const subscribeWindowState = (listener: () => void) => {
   ].map((event) => Events.On(event, listener));
   return () => off.forEach((unsubscribe) => unsubscribe());
 };
-export const openAuthorProfile = (id: string) => {
-  const url = authorProfileURL(detectPlatform(id), id);
+export const openAuthorProfile = (id: string, platform = detectPlatform(id)) => {
+  const url = authorProfileURL(platform, id);
   if (!url) return Promise.reject(new Error('作者主页 ID 无效'));
   return Browser.OpenURL(url);
 };

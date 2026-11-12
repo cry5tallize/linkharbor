@@ -21,4 +21,5 @@ export enum Platform {
      * Kuaishou is 快手.
      */
     Kuaishou = 2,
+    Douyin = 3,
 };

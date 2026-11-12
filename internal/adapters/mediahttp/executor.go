@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cry5tallize/linkharbor/internal/mediarequest"
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 )
 
@@ -30,12 +31,13 @@ func (c idleConn) Read(p []byte) (int, error) {
 }
 
 type Executor struct {
+	policy    mediarequest.Policy
 	client    *http.Client
 	transport *http.Transport
 	buffers   sync.Pool
 }
 
-func New() *Executor {
+func New(policies ...mediarequest.Policy) *Executor {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	t := &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		c, err := dialer.DialContext(ctx, network, address)
@@ -46,6 +48,9 @@ func New() *Executor {
 	},
 		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 90 * time.Second, MaxIdleConns: 128, MaxIdleConnsPerHost: 4, MaxConnsPerHost: 4, DisableCompression: true, ForceAttemptHTTP2: true}
 	e := &Executor{transport: t, buffers: sync.Pool{New: func() any { return make([]byte, 256*1024) }}}
+	if len(policies) > 0 {
+		e.policy = policies[0]
+	}
 	e.client = &http.Client{Transport: t, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
@@ -55,6 +60,10 @@ func New() *Executor {
 		}
 		if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 			return errors.New("insecure redirect")
+		}
+		if mediarequest.IsDouyinCDN(via[0].URL.Hostname()) {
+			req.Header.Set("Referer", "https://www.douyin.com/")
+			req.Header.Set("User-Agent", e.policy.UserAgent(via[0].URL.Hostname()))
 		}
 		return nil
 	}}
@@ -139,15 +148,7 @@ func (e *Executor) Prepare(ctx context.Context, c downloads.Config, item downloa
 // host decides it, because the download plan carries URLs, not a platform: a
 // Kuaishou rendition lives on a Kuaishou CDN even when the plan came from a
 // mixed queue.
-func referer(host string) string {
-	host = strings.ToLower(host)
-	for _, domain := range []string{"kwaicdn.com", "yximgs.com", "kwimgs.com", "kuaishou.com", "chenzhongtech.com"} {
-		if host == domain || strings.HasSuffix(host, "."+domain) {
-			return "https://www.kuaishou.com/"
-		}
-	}
-	return "https://www.xiaohongshu.com/"
-}
+func referer(host string) string { return mediarequest.Referer(host) }
 
 func (e *Executor) request(ctx context.Context, root *os.Root, part, address string, item downloads.Item, progress func(downloads.Progress)) (downloads.Prepared, int, bool, error) {
 	u, err := url.Parse(address)
@@ -159,7 +160,7 @@ func (e *Executor) request(ctx context.Context, root *os.Root, part, address str
 		return downloads.Prepared{}, 0, false, err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", e.policy.UserAgent(u.Hostname()))
 	req.Header.Set("Referer", referer(u.Hostname()))
 	response, err := e.client.Do(req)
 	if err != nil {

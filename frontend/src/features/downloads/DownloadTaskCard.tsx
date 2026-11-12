@@ -128,6 +128,7 @@ export function DownloadTaskCard({
             {task.title || '无标题笔记'}
           </button>
           <AuthorLink
+            platform={task.platform}
             userID={task.author_id}
             name={task.author_name || task.author_id}
             accountID={task.account_id}

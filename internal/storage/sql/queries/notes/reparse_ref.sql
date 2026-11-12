@@ -1,1 +1,1 @@
-SELECT group_id,note_id,account_id,credential_version,ref_blob,secret_provider,platform FROM parse_items WHERE note_id=? AND (ref_priority>0 OR platform=2) ORDER BY ref_priority DESC,ordinal DESC LIMIT 1;
+SELECT group_id,note_id,account_id,credential_version,ref_blob,secret_provider,platform FROM parse_items WHERE note_id=? AND platform=(SELECT platform FROM notes WHERE note_id=parse_items.note_id) ORDER BY ref_priority DESC,ordinal DESC LIMIT 1;

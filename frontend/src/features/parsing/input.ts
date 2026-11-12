@@ -29,11 +29,28 @@ export function inspectInput(text: string, mode: CollectionMode) {
     invalid = 0,
     xhs = 0,
     kuaishou = 0,
+    douyin = 0,
     shortLinks = 0;
   for (const value of values) {
     const platform = detectPlatform(value);
     if (platform === Platform.Unknown) {
       invalid++;
+      continue;
+    }
+    if (platform === Platform.Douyin) {
+      douyin++;
+      const url = new URL(value);
+      if (url.hostname === 'v.douyin.com' && url.pathname.replace(/\//g, '')) {
+        shortLinks++;
+        notes++;
+      } else if (
+        /^\/(video|note|slides)\/[0-9]{6,32}\/?$/.test(url.pathname) ||
+        (/^[0-9]{6,32}$/.test(url.searchParams.get('modal_id') || '') &&
+          (url.pathname === '/' || /^\/user\/MS4w[A-Za-z0-9_-]{2,124}\/?$/.test(url.pathname)))
+      )
+        notes++;
+      else if (/^\/user\/MS4w[A-Za-z0-9_-]{2,124}\/?$/.test(url.pathname)) profiles++;
+      else invalid++;
       continue;
     }
     if (platform === Platform.Kuaishou) {
@@ -99,12 +116,12 @@ export function inspectInput(text: string, mode: CollectionMode) {
   // A mixed batch would need two account pools; the backend assigns one account
   // per source, so a mixed platform batch is still fine, but the account picker
   // cannot narrow to one platform.
-  const platform =
-    xhs > 0 && kuaishou === 0
-      ? Platform.XHS
-      : kuaishou > 0 && xhs === 0
-        ? Platform.Kuaishou
-        : Platform.Unknown;
+  const present = [
+    [Platform.XHS, xhs],
+    [Platform.Kuaishou, kuaishou],
+    [Platform.Douyin, douyin],
+  ].filter(([, count]) => count > 0);
+  const platform = present.length === 1 ? present[0][0] : Platform.Unknown;
   return {
     values,
     count: values.length,

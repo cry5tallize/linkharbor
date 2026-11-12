@@ -411,7 +411,7 @@ export function Component() {
                         {isUserID(account.user_id) && (
                           <Link
                             className="account-user-space-link"
-                            to={userSpaceTarget(account.user_id, account.id)}
+                            to={userSpaceTarget(account.user_id, account.id, account.platform)}
                           >
                             查看我的空间
                           </Link>
@@ -658,9 +658,11 @@ export function Component() {
               <Input.Password
                 autoComplete="new-password"
                 placeholder={
-                  pendingPlatform === Platform.Kuaishou
-                    ? 'kuaishou.server.webday7_st=...; ...'
-                    : 'a1=...; web_session=...'
+                  pendingPlatform === Platform.Douyin
+                    ? 'sessionid=...; UIFID=...; ...'
+                    : pendingPlatform === Platform.Kuaishou
+                      ? 'kuaishou.server.webday7_st=...; ...'
+                      : 'a1=...; web_session=...'
                 }
               />
             </Form.Item>

@@ -333,7 +333,10 @@ export function Component() {
           onBack={closeAuthor}
           onRetry={() => void author.refetch()}
           onOpenProfile={() =>
-            void run(() => openAuthorProfile(authorID), '无法在浏览器打开用户主页')
+            void run(
+              () => openAuthorProfile(authorID, author.data?.platform),
+              '无法在浏览器打开用户主页',
+            )
           }
         />
       )}
@@ -369,6 +372,7 @@ export function Component() {
               { value: 'all', label: '全部平台' },
               { value: 'xhs', label: '小红书' },
               { value: 'ks', label: '快手' },
+              { value: 'dy', label: '抖音' },
             ]}
           />
           {showAuthorView ? (
@@ -742,11 +746,13 @@ function authorSortParamValue(sort: LibraryAuthorSort) {
 function platformFromParam(value: string): Platform {
   if (value === 'xhs') return Platform.XHS;
   if (value === 'ks') return Platform.Kuaishou;
+  if (value === 'dy') return Platform.Douyin;
   return Platform.Unknown;
 }
 
 function platformParamValue(platform: Platform) {
   if (platform === Platform.XHS) return 'xhs';
   if (platform === Platform.Kuaishou) return 'ks';
+  if (platform === Platform.Douyin) return 'dy';
   return 'all';
 }

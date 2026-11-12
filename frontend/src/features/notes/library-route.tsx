@@ -364,7 +364,7 @@ export function Component() {
               icon={<FileImageOutlined />}
               title={hasFilters ? '没有找到匹配的笔记' : '还没有保存的笔记'}
               description={
-                hasFilters ? '换个关键词或分类试试。' : '解析一条小红书链接，笔记就会出现在这里。'
+                hasFilters ? '换个关键词或分类试试。' : '解析作品链接，内容就会出现在这里。'
               }
               action={hasFilters ? '清除筛选' : '解析笔记'}
               onAction={() => (hasFilters ? clearFilters() : void navigate('/parse'))}
@@ -434,6 +434,7 @@ export function Component() {
                         {platformShortLabels[note.platform]}
                       </span>
                       <AuthorLink
+                        platform={note.platform}
                         userID={note.author_id}
                         name={note.author_name}
                         avatarURL={note.author_avatar}

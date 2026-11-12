@@ -112,7 +112,6 @@ func New(cfg Config) (*Client, error) {
 		opts := []tls_client.HttpClientOption{
 			tls_client.WithClientProfile(profile),
 			tls_client.WithTimeoutMilliseconds(int(timeout.Milliseconds())),
-			tls_client.WithInsecureSkipVerify(),
 			tls_client.WithNotFollowRedirects(),
 			tls_client.WithRandomTLSExtensionOrder(),
 		}
@@ -221,6 +220,9 @@ func (c *Client) doGet(ctx context.Context, rawURL string, headers *Headers) (Re
 	if err != nil {
 		return resp, err
 	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return resp, &StatusError{StatusCode: resp.StatusCode}
+	}
 	if risk := checkRisk(resp); risk != nil {
 		return resp, risk
 	}
@@ -270,9 +272,12 @@ func (c *Client) doHTTP(ctx context.Context, method, rawURL string, headers *Hea
 		return Response{}, err
 	}
 	defer rawResp.Body.Close()
-	raw, err := io.ReadAll(rawResp.Body)
+	raw, err := io.ReadAll(io.LimitReader(rawResp.Body, (16<<20)+1))
 	if err != nil {
 		return Response{}, err
+	}
+	if len(raw) > 16<<20 {
+		return Response{}, ErrMetadataLimit
 	}
 	if mergeCookies {
 		c.mergeSetCookies(rawResp)
@@ -459,9 +464,6 @@ func stripQuery(rawURL string) string {
 
 func checkRisk(r Response) error {
 	text := strings.TrimLeft(string(r.Raw), " \t\r\n")
-	if strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[") {
-		return nil
-	}
 
 	if bd := r.HeaderGet("X-Vc-Bdturing-Parameters"); bd != "" {
 		subtype := ""
@@ -507,6 +509,9 @@ func checkRisk(r Response) error {
 		}
 	}
 
+	if strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[") {
+		return nil
+	}
 	if text == "" {
 		return &RiskError{
 			Kind:       "empty",

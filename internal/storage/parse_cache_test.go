@@ -17,6 +17,9 @@ func TestFindFreshParseSnapshotPreservesDetail(t *testing.T) {
 			store := openTestStore(t)
 			createNoteAccount(t, store)
 			ctx := context.Background()
+			if _, err := store.writer.ExecContext(ctx, "UPDATE accounts SET platform=? WHERE id=?", platform, "test"); err != nil {
+				t.Fatal(err)
+			}
 			p := notePayloads(t)[0]
 			p.Platform, p.AccountID, p.CredentialVersion = platform, "test", 1
 			want := notes.NewSnapshot(p)

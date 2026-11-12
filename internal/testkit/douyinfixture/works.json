@@ -1,0 +1,22 @@
+[
+  {
+    "aweme_id":"7433523124836060411","aweme_type":0,"desc":"离线抖音视频","create_time":1794528000,
+    "author":{"uid":"1234567890123456789","sec_uid":"MS4wLjABAAAA_OFFLINE","nickname":"离线作者"},
+    "statistics":{"digg_count":0,"comment_count":2},
+    "video":{"width":1080,"height":1920,"duration":12000,"cover":{"url_list":["https://p.douyinpic.com/cover.jpg"]},
+      "play_addr_h264":{"url_list":["https://v.douyinvod.com/video.mp4","https://backup.douyinvod.com/video.mp4"],"width":1080,"height":1920},
+      "bit_rate":[{"gear_name":"high","bit_rate":2000000,"is_h265":1,"play_addr":{"url_list":["https://v.douyinvod.com/high.mp4"],"width":1080,"height":1920}}]}
+  },
+  {
+    "aweme_id":"7433523124836060412","aweme_type":68,"desc":"离线抖音图文","create_time":"1794528001",
+    "author":{"sec_uid":"MS4wLjABAAAA_OFFLINE","nickname":"离线作者"},
+    "images":[{"uri":"image1","url_list":["https://p.douyinpic.com/1.jpg","https://backup.douyinpic.com/1.jpg"],"download_url_list":["https://p.douyinpic.com/download1.jpg"],"width":800,"height":1200},
+      {"uri":"image2","url_list":["https://p.douyinpic.com/2.jpg"],"width":800,"height":1200}]
+  },
+  {
+    "aweme_id":"7433523124836060413","aweme_type":68,"desc":"离线抖音实况",
+    "author":{"sec_uid":"MS4wLjABAAAA_OFFLINE","nickname":"离线作者"},
+    "images":[{"uri":"live1","url_list":["https://p.douyinpic.com/live.jpg"],"live_photo_type":1,
+      "video":{"duration":3000,"play_addr":{"url_list":["https://v.douyinvod.com/motion.mp4"]}}}]
+  }
+]

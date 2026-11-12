@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import {
   CollectionItemState,
   CollectionState,
   ThemeMode,
+  Platform,
   type SearchPage,
   type SearchCard,
 } from '@/shared/contracts';
@@ -59,6 +60,7 @@ const second = {
   likes: '0',
 };
 const page = (sessionID: string, items: SearchCard[], more = false, number = 1): SearchPage => ({
+  platform: Platform.XHS,
   session_id: sessionID,
   page: number,
   items,
@@ -69,6 +71,32 @@ const page = (sessionID: string, items: SearchCard[], more = false, number = 1):
   fetched_at_ms: Date.now(),
   expires_at_ms: Date.now() + 30 * 60 * 1000,
   loaded_pages: number,
+});
+
+it('restores Douyin search with the matching account and supported sorting', async () => {
+  searchWorkspace.platform = Platform.Douyin;
+  vi.mocked(listAccounts).mockResolvedValue([
+    fixtureAccount,
+    { ...fixtureAccount, id: 'douyin-account', platform: Platform.Douyin, name: '抖音账号' },
+  ]);
+  vi.mocked(startSearch).mockImplementation(async (input) => ({
+    ...page(input.request_id, []),
+    platform: Platform.Douyin,
+  }));
+  renderSearch();
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索关键词' }), {
+    target: { value: '抖音作品' },
+  });
+  const submit = screen.getByRole('button', { name: /搜索$/ });
+  await waitFor(() => expect(submit).not.toBeDisabled());
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(startSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ account_id: 'douyin-account', keyword: '抖音作品' }),
+      expect.anything(),
+    ),
+  );
+  expect(screen.getByRole('combobox', { name: '搜索平台' })).toBeInTheDocument();
 });
 function renderSearch(
   client = new QueryClient({
@@ -99,6 +127,7 @@ async function submit() {
   await screen.findByLabelText('选择搜索笔记：第一条搜索结果');
 }
 beforeEach(() => {
+  searchWorkspace.platform = Platform.XHS;
   searchWorkspace.draft = { ...defaultDraft };
   searchWorkspace.submitted = null;
   searchWorkspace.selected = new Set();
