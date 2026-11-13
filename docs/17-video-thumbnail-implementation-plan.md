@@ -411,3 +411,4 @@ Windows 运行验收还需要：
 | P6 回归补充 | 增加视频失败缓存与取消不缓存回归测试；P6 仍剩 runtime 关闭资源验收，P7 完整样本和 Windows 实机验收未完成 |
 | P7 初步验证 | 使用 hi264/hi265 生成的 H.264/H.265 MP4 样本完成纯 Go路径冒烟；`wails3 build` 通过；真实运动视频 fallback、完整 progressive/fMP4 矩阵和桌面实机交互仍待验收 |
 | Codec 观测 | provider 诊断最近结果增加 H.264/HEVC codec 标签；设置页展示 codec、FFmpeg 版本与平均耗时，前端类型检查通过 |
+| Fallback 安全 | 使用 FFmpeg 生成的 H.264 10-bit 样本验证 hi264 decoder panic 被转换为 fallback，FFmpeg 兜底成功；不支持输入不会崩溃进程 |
