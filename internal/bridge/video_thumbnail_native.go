@@ -23,6 +23,11 @@ import (
 
 var errNativeThumbnailUnsupported = errors.New("native thumbnail unsupported")
 
+const (
+	maxNativeSampleBytes = 64 << 20
+	maxNativePixels      = 50_000_000
+)
+
 type nativeThumbnailProvider struct{}
 
 func (p *nativeThumbnailProvider) name() string {
@@ -161,6 +166,13 @@ func decodeProgressiveNative(ctx context.Context, file *mp4.File, input io.ReadS
 	if err != nil {
 		return nativeYUVFrame{}, fmt.Errorf("get sample %d range: %w", sampleNr, err)
 	}
+	var sampleSize uint64
+	for _, dataRange := range ranges {
+		sampleSize += uint64(dataRange.Size)
+		if sampleSize > maxNativeSampleBytes {
+			return nativeYUVFrame{}, fmt.Errorf("%w: sample exceeds limit", errNativeThumbnailUnsupported)
+		}
+	}
 	var sample bytes.Buffer
 	for _, dataRange := range ranges {
 		data, err := file.Mdat.ReadData(int64(dataRange.Offset), int64(dataRange.Size), input)
@@ -229,6 +241,9 @@ func decodeFragmentedNative(ctx context.Context, file *mp4.File, input io.Reader
 							return nativeYUVFrame{}, err
 						}
 						if sample.IsSync() {
+							if sample.Size > maxNativeSampleBytes {
+								return nativeYUVFrame{}, fmt.Errorf("%w: sample exceeds limit", errNativeThumbnailUnsupported)
+							}
 							data := make([]byte, sample.Size)
 							if _, err := input.ReadAt(data, int64(baseOffset+sampleOffset)); err != nil {
 								return nativeYUVFrame{}, fmt.Errorf("read fragment sample: %w", err)
@@ -286,7 +301,7 @@ func nativeYUVFrameFromHEVC(frame *hi265frame.Frame) nativeYUVFrame {
 }
 
 func encodeNativeJPEG(frame nativeYUVFrame, display nativeDisplayTransform) ([]byte, error) {
-	if frame.width <= 0 || frame.height <= 0 || frame.strideY < frame.width || frame.strideC < (frame.width+1)/2 {
+	if frame.width <= 0 || frame.height <= 0 || int64(frame.width)*int64(frame.height) > maxNativePixels || frame.strideY < frame.width || frame.strideC < (frame.width+1)/2 {
 		return nil, fmt.Errorf("invalid decoded frame dimensions")
 	}
 	if len(frame.y) < frame.strideY*frame.height || len(frame.cb) < frame.strideC*((frame.height+1)/2) || len(frame.cr) < frame.strideC*((frame.height+1)/2) {

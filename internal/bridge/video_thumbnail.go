@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,11 +29,12 @@ type videoThumbnailProvider interface {
 
 // Optional local tools only: never download a binary or send media to a service.
 type videoThumbnailer struct {
-	ffmpeg      string
-	ffprobe     string
-	cacheDir    string
-	providers   []videoThumbnailProvider
-	diagnostics *thumbnailDiagnostics
+	ffmpeg        string
+	ffmpegVersion string
+	ffprobe       string
+	cacheDir      string
+	providers     []videoThumbnailProvider
+	diagnostics   *thumbnailDiagnostics
 }
 
 type ffmpegThumbnailProvider struct {
@@ -54,7 +56,7 @@ func newVideoThumbnailer() *videoThumbnailer {
 	}
 	ffmpeg, _ := exec.LookPath("ffmpeg")
 	ffprobe, _ := exec.LookPath("ffprobe")
-	v := &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache"), diagnostics: &thumbnailDiagnostics{}}
+	v := &videoThumbnailer{ffmpeg: ffmpeg, ffmpegVersion: readFFmpegVersion(ffmpeg), ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache"), diagnostics: &thumbnailDiagnostics{}}
 	v.providers = []videoThumbnailProvider{&nativeThumbnailProvider{}, &ffmpegThumbnailProvider{owner: v}}
 	return v
 }
@@ -68,7 +70,21 @@ func (v *videoThumbnailer) Diagnostics() VideoThumbnailDiagnostics {
 	if v == nil {
 		return VideoThumbnailDiagnostics{}
 	}
-	return v.diagnostics.snapshot(v.ffmpeg != "")
+	return v.diagnostics.snapshot(v.ffmpeg != "", v.ffmpegVersion)
+}
+
+func readFFmpegVersion(executable string) string {
+	if executable == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	stdout, _, err := thumbnailCommand(ctx, executable, 8<<10, "-version")
+	if err != nil {
+		return ""
+	}
+	version, _, _ := strings.Cut(string(stdout), "\n")
+	return strings.TrimSpace(version)
 }
 
 func (v *videoThumbnailer) frame(parent context.Context, path string, info os.FileInfo) ([]byte, error) {
@@ -88,7 +104,7 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	}
 	// Include a version for extraction settings. File replacement invalidates
 	// the cover even when its name and size have not changed.
-	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v1\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
+	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v2\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
 	cachePath := filepath.Join(v.cacheDir, fmt.Sprintf("video-%x.jpg", key))
 	if body, err := readVideoThumbnail(cachePath); err == nil {
 		return body, nil
@@ -112,6 +128,11 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 			trace.ffmpegDurationMS += durationMS
 		}
 		if err == nil {
+			if validationErr := validateVideoThumbnail(body); validationErr != nil {
+				lastErr = validationErr
+				trace.fallbackReason = "output_invalid"
+				continue
+			}
 			trace.finalProvider = name
 			trace.outputBytes = int64(len(body))
 			if name == "pure_go" {
@@ -172,6 +193,20 @@ func (v *videoThumbnailer) ffmpegFrame(ctx context.Context, path string, _ os.Fi
 	return nil, errThumbnailUnavailable
 }
 
+func validateVideoThumbnail(body []byte) error {
+	if len(body) == 0 || len(body) > 2<<20 {
+		return errThumbnailUnavailable
+	}
+	config, err := jpeg.DecodeConfig(bytes.NewReader(body))
+	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 640 || config.Height > 640 {
+		return errThumbnailUnavailable
+	}
+	if _, err := jpeg.Decode(bytes.NewReader(body)); err != nil {
+		return err
+	}
+	return nil
+}
+
 func readVideoThumbnail(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -179,14 +214,10 @@ func readVideoThumbnail(path string) ([]byte, error) {
 	}
 	defer file.Close()
 	body, err := io.ReadAll(io.LimitReader(file, (2<<20)+1))
-	if err != nil || len(body) > 2<<20 {
-		return nil, errThumbnailUnavailable
+	if err != nil {
+		return nil, err
 	}
-	config, err := jpeg.DecodeConfig(bytes.NewReader(body))
-	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 640 || config.Height > 640 {
-		return nil, errThumbnailUnavailable
-	}
-	if _, err := jpeg.Decode(bytes.NewReader(body)); err != nil {
+	if err := validateVideoThumbnail(body); err != nil {
 		return nil, err
 	}
 	return body, nil

@@ -86,7 +86,31 @@ function ThumbnailDiagnosticsContent({ value }: { value: VideoThumbnailDiagnosti
           {
             key: 'ffmpeg',
             label: 'FFmpeg 状态',
-            children: value.ffmpeg_available ? <Tag color="success">可用</Tag> : <Tag>未找到</Tag>,
+            children: value.ffmpeg_available ? (
+              <Space size={6}>
+                <Tag color="success">可用</Tag>
+                {value.ffmpeg_version ? (
+                  <Typography.Text type="secondary">{value.ffmpeg_version}</Typography.Text>
+                ) : null}
+              </Space>
+            ) : (
+              <Tag>未找到</Tag>
+            ),
+          },
+          {
+            key: 'native-average',
+            label: '纯 Go平均耗时',
+            children: duration(value.native_average_duration_ms),
+          },
+          {
+            key: 'ffmpeg-average',
+            label: 'FFmpeg平均耗时',
+            children: duration(value.ffmpeg_average_duration_ms),
+          },
+          {
+            key: 'last-total',
+            label: '最近总耗时',
+            children: duration(value.last_total_duration_ms),
           },
           {
             key: 'native-duration',

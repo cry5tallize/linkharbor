@@ -55,6 +55,9 @@ const thumbnailDiagnostics: VideoThumbnailDiagnostics = {
   fallbacks: 0,
   ffmpeg_attempts: 0,
   ffmpeg_successes: 0,
+  native_average_duration_ms: 0,
+  ffmpeg_average_duration_ms: 0,
+  last_total_duration_ms: 0,
   failures: 0,
   cancellations: 0,
   recent: [],
@@ -267,7 +270,7 @@ describe('settings commands', () => {
     };
     renderSettings({}, '/settings', diagnostics);
     expect(await screen.findByText('视频缩略图诊断')).toBeInTheDocument();
-    expect(screen.getByText('mp4')).toBeInTheDocument();
+    expect(await screen.findByText('mp4')).toBeInTheDocument();
     expect(screen.getAllByText('纯 Go成功').length).toBeGreaterThan(0);
   });
   it('shows a validation message instead of saving an invalid concurrency value', async () => {

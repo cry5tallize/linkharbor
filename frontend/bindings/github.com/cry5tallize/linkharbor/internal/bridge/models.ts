@@ -37,11 +37,15 @@ export interface VideoThumbnailAttempt {
  */
 export interface VideoThumbnailDiagnostics {
     "ffmpeg_available": boolean;
+    "ffmpeg_version"?: string;
     "native_attempts": number;
     "native_successes": number;
+    "native_average_duration_ms": number;
     "fallbacks": number;
     "ffmpeg_attempts": number;
     "ffmpeg_successes": number;
+    "ffmpeg_average_duration_ms": number;
+    "last_total_duration_ms": number;
     "failures": number;
     "cancellations": number;
     "recent": VideoThumbnailAttempt[] | null;
