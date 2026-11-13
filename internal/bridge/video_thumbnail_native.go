@@ -288,7 +288,13 @@ func decodeFragmentedNative(ctx context.Context, file *mp4.File, input io.Reader
 	return nativeYUVFrame{}, fmt.Errorf("%w: no sync sample", errNativeThumbnailUnsupported)
 }
 
-func decodeNativeSample(codec nativeCodec, params [][]byte, sample []byte) (nativeYUVFrame, error) {
+func decodeNativeSample(codec nativeCodec, params [][]byte, sample []byte) (decoded nativeYUVFrame, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			decoded = nativeYUVFrame{}
+			err = fmt.Errorf("%w: decoder panic: %v", errNativeThumbnailUnsupported, recovered)
+		}
+	}()
 	nalus, err := avc.GetNalusFromSample(sample)
 	if err != nil {
 		return nativeYUVFrame{}, fmt.Errorf("split sample NALUs: %w", err)
