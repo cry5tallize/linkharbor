@@ -37,6 +37,39 @@ type nativeVideoTrack struct {
 	codec   nativeCodec
 	params  [][]byte
 	trackID uint32
+	display nativeDisplayTransform
+}
+
+type nativeDisplayTransform struct {
+	pixelAspectWidth  uint32
+	pixelAspectHeight uint32
+	rotation          int
+}
+
+func nativeDisplayFor(track *mp4.TrakBox, entry *mp4.VisualSampleEntryBox) nativeDisplayTransform {
+	display := nativeDisplayTransform{pixelAspectWidth: 1, pixelAspectHeight: 1}
+	if entry.Pasp != nil && entry.Pasp.HSpacing > 0 && entry.Pasp.VSpacing > 0 {
+		display.pixelAspectWidth = entry.Pasp.HSpacing
+		display.pixelAspectHeight = entry.Pasp.VSpacing
+	}
+	if track.Tkhd != nil {
+		display.rotation = nativeRotation(track.Tkhd.Matrix)
+	}
+	return display
+}
+
+func nativeRotation(matrix [9]int32) int {
+	const unit = int32(0x10000)
+	switch {
+	case matrix[0] == 0 && matrix[1] == unit && matrix[3] == -unit && matrix[4] == 0:
+		return 90
+	case matrix[0] == -unit && matrix[1] == 0 && matrix[3] == 0 && matrix[4] == -unit:
+		return 180
+	case matrix[0] == 0 && matrix[1] == -unit && matrix[3] == unit && matrix[4] == 0:
+		return 270
+	default:
+		return 0
+	}
 }
 
 type nativeYUVFrame struct {
@@ -79,7 +112,7 @@ func (p *nativeThumbnailProvider) frame(ctx context.Context, path string, _ os.F
 	if err != nil {
 		return nil, err
 	}
-	return encodeNativeJPEG(decoded)
+	return encodeNativeJPEG(decoded, track.display)
 }
 
 func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
@@ -98,7 +131,7 @@ func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
 			if len(params) == 0 {
 				return nil, fmt.Errorf("%w: empty avcC", errNativeThumbnailUnsupported)
 			}
-			return &nativeVideoTrack{track: track, codec: nativeCodecH264, params: params, trackID: track.Tkhd.TrackID}, nil
+			return &nativeVideoTrack{track: track, codec: nativeCodecH264, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.AvcX)}, nil
 		}
 		if stsd.HvcX != nil && stsd.HvcX.HvcC != nil {
 			var params [][]byte
@@ -108,7 +141,7 @@ func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
 			if len(params) == 0 {
 				return nil, fmt.Errorf("%w: empty hvcC", errNativeThumbnailUnsupported)
 			}
-			return &nativeVideoTrack{track: track, codec: nativeCodecHEVC, params: params, trackID: track.Tkhd.TrackID}, nil
+			return &nativeVideoTrack{track: track, codec: nativeCodecHEVC, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.HvcX)}, nil
 		}
 		return nil, fmt.Errorf("%w: unsupported video sample entry", errNativeThumbnailUnsupported)
 	}
@@ -248,7 +281,7 @@ func nativeYUVFrameFromHEVC(frame *hi265frame.Frame) nativeYUVFrame {
 	}
 }
 
-func encodeNativeJPEG(frame nativeYUVFrame) ([]byte, error) {
+func encodeNativeJPEG(frame nativeYUVFrame, display nativeDisplayTransform) ([]byte, error) {
 	if frame.width <= 0 || frame.height <= 0 || frame.strideY < frame.width || frame.strideC < (frame.width+1)/2 {
 		return nil, fmt.Errorf("invalid decoded frame dimensions")
 	}
@@ -270,6 +303,7 @@ func encodeNativeJPEG(frame nativeYUVFrame) ([]byte, error) {
 			picture.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
 		}
 	}
+	picture = nativeApplyDisplayTransform(picture, display)
 	if max(picture.Bounds().Dx(), picture.Bounds().Dy()) > 640 {
 		width, height := picture.Bounds().Dx(), picture.Bounds().Dy()
 		if width >= height {
@@ -288,6 +322,45 @@ func encodeNativeJPEG(frame nativeYUVFrame) ([]byte, error) {
 		return nil, err
 	}
 	return output.Bytes(), nil
+}
+
+func nativeApplyDisplayTransform(source *image.RGBA, display nativeDisplayTransform) *image.RGBA {
+	width, height := source.Bounds().Dx(), source.Bounds().Dy()
+	if display.pixelAspectWidth > 0 && display.pixelAspectHeight > 0 && display.pixelAspectWidth != display.pixelAspectHeight {
+		if int64(width)*int64(display.pixelAspectWidth) >= int64(height)*int64(display.pixelAspectHeight) {
+			width = max(1, int(int64(width)*int64(display.pixelAspectWidth)/int64(display.pixelAspectHeight)))
+		} else {
+			height = max(1, int(int64(height)*int64(display.pixelAspectHeight)/int64(display.pixelAspectWidth)))
+		}
+		stretched := image.NewRGBA(image.Rect(0, 0, width, height))
+		xdraw.ApproxBiLinear.Scale(stretched, stretched.Bounds(), source, source.Bounds(), xdraw.Src, nil)
+		source = stretched
+	}
+	if display.rotation == 0 {
+		return source
+	}
+	width, height = source.Bounds().Dx(), source.Bounds().Dy()
+	if display.rotation == 180 {
+		rotated := image.NewRGBA(image.Rect(0, 0, width, height))
+		for y := range height {
+			for x := range width {
+				rotated.SetRGBA(width-1-x, height-1-y, source.RGBAAt(x, y))
+			}
+		}
+		return rotated
+	}
+	rotated := image.NewRGBA(image.Rect(0, 0, height, width))
+	for y := range height {
+		for x := range width {
+			switch display.rotation {
+			case 90:
+				rotated.SetRGBA(height-1-y, x, source.RGBAAt(x, y))
+			case 270:
+				rotated.SetRGBA(y, width-1-x, source.RGBAAt(x, y))
+			}
+		}
+	}
+	return rotated
 }
 
 func nativeYCbCrToRGB(y, cb, cr float64, matrix uint) (uint8, uint8, uint8) {
