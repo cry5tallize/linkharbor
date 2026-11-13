@@ -138,6 +138,7 @@ function ThumbnailDiagnosticsContent({ value }: { value: VideoThumbnailDiagnosti
                 column={{ xs: 1, sm: 2, md: 3 }}
                 items={[
                   { key: 'container', label: '容器', children: attempt.container || 'unknown' },
+                  { key: 'codec', label: 'Codec', children: attempt.codec || 'unknown' },
                   { key: 'provider', label: '结果', children: outcomeTag(attempt.status) },
                   {
                     key: 'reason',

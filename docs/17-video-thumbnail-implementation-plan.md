@@ -84,7 +84,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - `[x]` 已完成，并有代码、测试或运行证据
 - `[!]` 阻塞，需要记录原因和替代方案
 
-**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟与 Wails Windows 构建已验证，P5A codec 明细、P6 剩余生命周期/缓存回归与 P7 完整样本/Windows 实机验收仍待完成。
+**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟与 Wails Windows 构建已验证，P6 runtime 关闭资源与 P7 完整样本/Windows 实机验收仍待完成。
 
 ## 4. 阶段任务台账
 
@@ -170,7 +170,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - [x] P5A-04 记录纯 Go耗时、FFmpeg耗时、总耗时、输出字节数和最近结果；耗时使用持续时间，不当作时间戳展示。
 - [x] P5A-05 增加有界的进程内诊断状态：计数器加最近结果 ring buffer；不把媒体路径、签名 URL、Cookie、FFmpeg 完整命令或 stderr 持久化到数据库。
 - [x] P5A-06 增加设置页视频缩略图诊断区域，展示纯 Go命中数、FFmpeg fallback 数、最终失败数、fallback 率、平均/最近耗时和当前 FFmpeg 可用性。
-- [ ] P5A-07 在设置页展示最近有限条结果：时间、容器、codec、首选 provider、最终 provider、结果、fallback 原因、耗时和输出大小；路径和原始错误内容只显示脱敏后的错误分类。
+- [x] P5A-07 在设置页展示最近有限条结果：时间、容器、codec、首选 provider、最终 provider、结果、fallback 原因、耗时和输出大小；路径和原始错误内容只显示脱敏后的错误分类。
 - [x] P5A-08 增加 bridge 查询接口返回诊断快照；读取快照不能触发媒体读取、解码、FFmpeg 进程或网络请求。
 - [x] P5A-09 纯 Go成功、纯 Go失败后 FFmpeg成功、两者都失败和请求取消分别产生可区分的 UI 状态，不能把 fallback 成功显示成纯 Go成功。
 - [x] P5A-10 统计更新必须线程安全、有界且不阻塞缩略图生成；设置页关闭或未打开时仍正常统计。
@@ -410,3 +410,4 @@ Windows 运行验收还需要：
 | P6 硬化 | 缓存 key 升级为 v2，增加 JPEG 输出校验、样本/像素资源上限、fallback 原因分类、平均耗时和 FFmpeg 版本观测；H.264/H.265 生成样本冒烟通过，完整 P7 验收仍未完成 |
 | P6 回归补充 | 增加视频失败缓存与取消不缓存回归测试；P6 仍剩 runtime 关闭资源验收，P7 完整样本和 Windows 实机验收未完成 |
 | P7 初步验证 | 使用 hi264/hi265 生成的 H.264/H.265 MP4 样本完成纯 Go路径冒烟；`wails3 build` 通过；真实运动视频 fallback、完整 progressive/fMP4 矩阵和桌面实机交互仍待验收 |
+| Codec 观测 | provider 诊断最近结果增加 H.264/HEVC codec 标签；设置页展示 codec、FFmpeg 版本与平均耗时，前端类型检查通过 |

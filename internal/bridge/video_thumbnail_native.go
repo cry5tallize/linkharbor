@@ -10,6 +10,7 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
+	"sync"
 
 	h264decoder "github.com/Eyevinn/hi264/pkg/decoder"
 	h264frame "github.com/Eyevinn/hi264/pkg/frame"
@@ -28,10 +29,25 @@ const (
 	maxNativePixels      = 50_000_000
 )
 
-type nativeThumbnailProvider struct{}
+type nativeThumbnailProvider struct {
+	mu    sync.Mutex
+	codec string
+}
 
 func (p *nativeThumbnailProvider) name() string {
 	return "pure_go"
+}
+
+func (p *nativeThumbnailProvider) lastCodec() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.codec
+}
+
+func (p *nativeThumbnailProvider) setCodec(codec string) {
+	p.mu.Lock()
+	p.codec = codec
+	p.mu.Unlock()
 }
 
 type nativeCodec uint8
@@ -40,6 +56,17 @@ const (
 	nativeCodecH264 nativeCodec = iota + 1
 	nativeCodecHEVC
 )
+
+func nativeCodecName(codec nativeCodec) string {
+	switch codec {
+	case nativeCodecH264:
+		return "h264"
+	case nativeCodecHEVC:
+		return "hevc"
+	default:
+		return "unknown"
+	}
+}
 
 type nativeVideoTrack struct {
 	track   *mp4.TrakBox
@@ -93,6 +120,7 @@ func (p *nativeThumbnailProvider) frame(ctx context.Context, path string, _ os.F
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	p.setCodec("")
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -110,6 +138,7 @@ func (p *nativeThumbnailProvider) frame(ctx context.Context, path string, _ os.F
 	if err != nil {
 		return nil, err
 	}
+	p.setCodec(nativeCodecName(track.codec))
 	var decoded nativeYUVFrame
 	if samples := track.track.GetNrSamples(); samples > 0 {
 		decoded, err = decodeProgressiveNative(ctx, parsed, file, track, samples)

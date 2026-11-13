@@ -21,6 +21,7 @@ export interface CacheSnapshot {
 export interface VideoThumbnailAttempt {
     "at_ms": number;
     "container": string;
+    "codec"?: string;
     "preferred_provider": string;
     "final_provider": string;
     "status": string;

@@ -48,9 +48,14 @@ func TestThumbnailCacheDoesNotCacheCanceledVideoFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
+	ctx, cancel := context.WithCancel(context.Background())
 	video := &videoThumbnailer{
-		cacheDir:    t.TempDir(),
-		providers:   []videoThumbnailProvider{thumbnailProviderFunc(func(context.Context, string, os.FileInfo) ([]byte, error) { calls++; return nil, context.Canceled })},
+		cacheDir: t.TempDir(),
+		providers: []videoThumbnailProvider{thumbnailProviderFunc(func(context.Context, string, os.FileInfo) ([]byte, error) {
+			calls++
+			cancel()
+			return nil, context.Canceled
+		})},
 		diagnostics: &thumbnailDiagnostics{},
 	}
 	cache := &thumbnailCache{files: make(map[string]thumbnailEntry), gate: make(chan struct{}, 1), video: video}
@@ -59,8 +64,6 @@ func TestThumbnailCacheDoesNotCacheCanceledVideoFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
 
 	if _, err = cache.get(ctx, "canceled", file, info, true); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled error = %v", err)

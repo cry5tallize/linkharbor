@@ -13,6 +13,7 @@ import (
 type VideoThumbnailAttempt struct {
 	AtMS              int64  `json:"at_ms"`
 	Container         string `json:"container"`
+	Codec             string `json:"codec,omitempty"`
 	PreferredProvider string `json:"preferred_provider"`
 	FinalProvider     string `json:"final_provider"`
 	Status            string `json:"status"`
@@ -44,6 +45,7 @@ type VideoThumbnailDiagnostics struct {
 type thumbnailTrace struct {
 	atMS              int64
 	container         string
+	codec             string
 	preferredProvider string
 	finalProvider     string
 	status            string
@@ -99,7 +101,7 @@ func (d *thumbnailDiagnostics) record(trace thumbnailTrace) {
 	totalDurationMS := time.Now().UnixMilli() - trace.atMS
 	d.value.LastTotalDurationMS = totalDurationMS
 	attempt := VideoThumbnailAttempt{
-		AtMS: trace.atMS, Container: trace.container,
+		AtMS: trace.atMS, Container: trace.container, Codec: trace.codec,
 		PreferredProvider: trace.preferredProvider, FinalProvider: trace.finalProvider,
 		Status: trace.status, FallbackReason: trace.fallbackReason,
 		NativeDurationMS: trace.nativeDurationMS, FFmpegDurationMS: trace.ffmpegDurationMS,

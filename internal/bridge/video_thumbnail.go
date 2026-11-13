@@ -120,6 +120,11 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 			trace.ffmpegAttempted = true
 		}
 		body, err := provider.frame(ctx, path, info)
+		if codecProvider, ok := provider.(interface{ lastCodec() string }); ok {
+			if codec := codecProvider.lastCodec(); codec != "" {
+				trace.codec = codec
+			}
+		}
 		durationMS := time.Since(started).Milliseconds()
 		switch name {
 		case "pure_go":
