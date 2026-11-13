@@ -18,11 +18,27 @@ import (
 	"time"
 )
 
+// videoThumbnailProvider decodes one local video into a validated JPEG thumbnail.
+// Providers are ordered: the first successful provider wins, while unsupported
+// inputs may fall through to the next provider.
+type videoThumbnailProvider interface {
+	frame(context.Context, string, os.FileInfo) ([]byte, error)
+}
+
 // Optional local tools only: never download a binary or send media to a service.
 type videoThumbnailer struct {
-	ffmpeg   string
-	ffprobe  string
-	cacheDir string
+	ffmpeg    string
+	ffprobe   string
+	cacheDir  string
+	providers []videoThumbnailProvider
+}
+
+type ffmpegThumbnailProvider struct {
+	owner *videoThumbnailer
+}
+
+func (p *ffmpegThumbnailProvider) frame(ctx context.Context, path string, info os.FileInfo) ([]byte, error) {
+	return p.owner.ffmpegFrame(ctx, path, info)
 }
 
 func newVideoThumbnailer() *videoThumbnailer {
@@ -32,7 +48,9 @@ func newVideoThumbnailer() *videoThumbnailer {
 	}
 	ffmpeg, _ := exec.LookPath("ffmpeg")
 	ffprobe, _ := exec.LookPath("ffprobe")
-	return &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache")}
+	v := &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache")}
+	v.providers = []videoThumbnailProvider{&ffmpegThumbnailProvider{owner: v}}
+	return v
 }
 
 func (v *videoThumbnailer) frame(parent context.Context, path string, info os.FileInfo) ([]byte, error) {
@@ -49,6 +67,27 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	if body, err := readVideoThumbnail(cachePath); err == nil {
 		return body, nil
 	}
+	var lastErr error
+	for _, provider := range v.providers {
+		body, err := provider.frame(ctx, path, info)
+		if err == nil {
+			if err := saveVideoThumbnail(cachePath, body); err != nil {
+				return nil, err
+			}
+			return body, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, errThumbnailUnavailable
+}
+
+func (v *videoThumbnailer) ffmpegFrame(ctx context.Context, path string, _ os.FileInfo) ([]byte, error) {
 	// Previously generated covers still work when FFmpeg is no longer on PATH.
 	if v.ffmpeg == "" {
 		return nil, errThumbnailUnavailable
@@ -63,9 +102,6 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	for _, position := range []float64{seek, 0} {
 		body, err := v.extract(ctx, path, position)
 		if err == nil {
-			if err := saveVideoThumbnail(cachePath, body); err != nil {
-				return nil, err
-			}
 			return body, nil
 		}
 		if ctx.Err() != nil {
