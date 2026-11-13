@@ -49,7 +49,7 @@ func newVideoThumbnailer() *videoThumbnailer {
 	ffmpeg, _ := exec.LookPath("ffmpeg")
 	ffprobe, _ := exec.LookPath("ffprobe")
 	v := &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache")}
-	v.providers = []videoThumbnailProvider{&ffmpegThumbnailProvider{owner: v}}
+	v.providers = []videoThumbnailProvider{&nativeThumbnailProvider{}, &ffmpegThumbnailProvider{owner: v}}
 	return v
 }
 

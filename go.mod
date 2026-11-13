@@ -4,6 +4,9 @@ go 1.27
 
 require (
 	github.com/andybalholm/brotli v1.3.0
+	github.com/Eyevinn/hi264 v0.12.2
+	github.com/Eyevinn/hi265 v0.6.2
+	github.com/Eyevinn/mp4ff v0.62.1
 	github.com/bogdanfinn/fhttp v0.7.3
 	github.com/bogdanfinn/tls-client v1.18.1
 	github.com/gen2brain/webp v0.6.4

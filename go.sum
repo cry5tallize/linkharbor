@@ -1,3 +1,9 @@
+github.com/Eyevinn/hi264 v0.12.2 h1:2abw0EzHdf+vIsskEc4alEoVI/7/1Nv4zHoXQyR6Sa8=
+github.com/Eyevinn/hi264 v0.12.2/go.mod h1:Vu/YZUyi9BwBUaNn4hFO4YcF3iwNL2xhuINJPGTRig8=
+github.com/Eyevinn/hi265 v0.6.2 h1:D5k2CUo/z7sNDYYOriAiBQ5kMcN4bjYjJWGxmH3SnXU=
+github.com/Eyevinn/hi265 v0.6.2/go.mod h1:AWxz63HFPIjeUkKdn1JTmuY12CZbXUh3jkMXCqBOkmQ=
+github.com/Eyevinn/mp4ff v0.62.1 h1:EMuNIrmTCm5acOCVENca5Fzk+Mdek/l4bQZdk2EfReo=
+github.com/Eyevinn/mp4ff v0.62.1/go.mod h1:97zsDIJUiDTYqKpqq/b1K9foamxXmvsgE4GdPrPK3ks=
 github.com/DmitriyVTitov/size v1.5.0 h1:/PzqxYrOyOUX1BXj6J9OuVRVGe+66VL4D9FlUaW515g=
 github.com/DmitriyVTitov/size v1.5.0/go.mod h1:le6rNI4CoLQV1b9gzp1+3d7hMAD/uu2QcJ+aYbNgiU0=
 github.com/andybalholm/brotli v1.3.0 h1:IdkhjSe/+34U+fP7FSR2Q6Poj1hnHUa2GoWmzXJd6qY=
