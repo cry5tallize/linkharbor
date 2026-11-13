@@ -84,7 +84,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - `[x]` 已完成，并有代码、测试或运行证据
 - `[!]` 阻塞，需要记录原因和替代方案
 
-**当前实现进度：** P0～P5 已提交；P5A 的 provider 诊断后端、bridge snapshot 与设置页初版已实现并待提交；P6/P7 尚未开始。
+**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟已验证，P5A codec 明细、P6 剩余生命周期/缓存回归与 P7 完整样本/Windows 验收仍待完成。
 
 ## 4. 阶段任务台账
 
@@ -407,3 +407,4 @@ Windows 运行验收还需要：
 | 初始版本 | 确定方案 B：纯 Go 优先，FFmpeg 兜底；本文件只定义实施计划，不代表代码已修改 |
 | 可观测性补充 | 增加设置页 provider 诊断、纯 Go/FFmpeg 触发结果、fallback 原因、进程内统计和验收清单；实现进度仍为未开始 |
 | 首轮实现 | 已完成 provider 链、MP4/fMP4 样本提取、H.264/H.265 纯 Go解码、JPEG 显示变换、FFmpeg fallback 和设置页诊断初版；后续继续补齐安全边界、平均耗时、codec 诊断与 P6/P7 验收 |
+| P6 硬化 | 缓存 key 升级为 v2，增加 JPEG 输出校验、样本/像素资源上限、fallback 原因分类、平均耗时和 FFmpeg 版本观测；H.264/H.265 生成样本冒烟通过，完整 P7 验收仍未完成 |
