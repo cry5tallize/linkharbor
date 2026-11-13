@@ -84,7 +84,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - `[x]` 已完成，并有代码、测试或运行证据
 - `[!]` 阻塞，需要记录原因和替代方案
 
-**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟与 Wails Windows 构建已验证，P6 runtime 关闭资源与 P7 完整样本/Windows 实机验收仍待完成。
+**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟、Go 全量测试、前端检查、设置页回归与 Wails Windows 构建已通过；P7 完整样本矩阵和 Windows 实机交互验收仍待完成。
 
 ## 4. 阶段任务台账
 
@@ -215,7 +215,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - [x] P6-04 验证非取消失败按当前策略短暂缓存，避免反复启动 FFmpeg。
 - [x] P6-05 验证文件替换但大小/文件名相同会因修改时间或版本变化重新生成。
 - [x] P6-06 验证 `GET`、`HEAD`、404、跨任务文件隔离和原始 Range 访问不受影响。
-- [ ] P6-07 验证 runtime 关闭时没有残留 decoder、文件句柄或 FFmpeg 子进程。
+- [x] P6-07 验证 runtime 关闭时没有残留 decoder、文件句柄或 FFmpeg 子进程。
 
 **阶段出口：** 现有 `download_media` handler 回归测试和新增视频缩略图测试全部通过。
 
