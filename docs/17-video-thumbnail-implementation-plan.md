@@ -84,7 +84,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - `[x]` 已完成，并有代码、测试或运行证据
 - `[!]` 阻塞，需要记录原因和替代方案
 
-**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟已验证，P5A codec 明细、P6 剩余生命周期/缓存回归与 P7 完整样本/Windows 验收仍待完成。
+**当前实现进度：** P0～P5 已提交；P5A provider 诊断、bridge snapshot、设置页初版和 P6 缓存/资源硬化已提交；H.264/H.265 纯 Go冒烟与 Wails Windows 构建已验证，P5A codec 明细、P6 剩余生命周期/缓存回归与 P7 完整样本/Windows 实机验收仍待完成。
 
 ## 4. 阶段任务台账
 
@@ -409,3 +409,4 @@ Windows 运行验收还需要：
 | 首轮实现 | 已完成 provider 链、MP4/fMP4 样本提取、H.264/H.265 纯 Go解码、JPEG 显示变换、FFmpeg fallback 和设置页诊断初版；后续继续补齐安全边界、平均耗时、codec 诊断与 P6/P7 验收 |
 | P6 硬化 | 缓存 key 升级为 v2，增加 JPEG 输出校验、样本/像素资源上限、fallback 原因分类、平均耗时和 FFmpeg 版本观测；H.264/H.265 生成样本冒烟通过，完整 P7 验收仍未完成 |
 | P6 回归补充 | 增加视频失败缓存与取消不缓存回归测试；P6 仍剩 runtime 关闭资源验收，P7 完整样本和 Windows 实机验收未完成 |
+| P7 初步验证 | 使用 hi264/hi265 生成的 H.264/H.265 MP4 样本完成纯 Go路径冒烟；`wails3 build` 通过；真实运动视频 fallback、完整 progressive/fMP4 矩阵和桌面实机交互仍待验收 |
