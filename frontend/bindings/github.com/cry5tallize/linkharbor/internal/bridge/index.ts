@@ -35,5 +35,6 @@ export {
 export type {
     CacheSnapshot,
     VideoThumbnailAttempt,
-    VideoThumbnailDiagnostics
+    VideoThumbnailDiagnostics,
+    VideoThumbnailSummary
 } from "./models.js";

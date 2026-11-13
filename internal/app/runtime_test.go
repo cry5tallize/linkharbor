@@ -6,13 +6,59 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
 	"github.com/cry5tallize/linkharbor/internal/modules/settings"
+	"github.com/cry5tallize/linkharbor/internal/modules/thumbnailmetrics"
 	xhssdk "github.com/cry5tallize/linkharbor/internal/platform/xhs"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cry5tallize/linkharbor/internal/system/paths"
 )
+
+func TestRuntimePersistsThumbnailMetricsSeparately(t *testing.T) {
+	directory := t.TempDir()
+	r, _ := NewRuntime(paths.Development, directory)
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.RecordThumbnail(thumbnailmetrics.Attempt{ID: "runtime", AtMS: time.Now().UnixMilli(), Status: "native_success", NativeAttempted: true, NativeSucceeded: true})
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = NewRuntime(paths.Development, directory)
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	v := r.ThumbnailSnapshot()
+	if !v.Persistent || v.Lifetime.NativeSuccesses != 1 || v.Session.Attempts != 0 {
+		t.Fatalf("restart: %+v", v)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "metrics.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRuntimeMetricsFailureDoesNotBlockApplication(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "metrics.sqlite"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := NewRuntime(paths.Development, directory)
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	r.RecordThumbnail(thumbnailmetrics.Attempt{ID: "memory", NativeAttempted: true, Status: "failed"})
+	v := r.ThumbnailSnapshot()
+	if v.Persistent || v.PersistenceError == "" || v.Session.Failures != 1 {
+		t.Fatalf("degraded diagnostics: %+v", v)
+	}
+	if _, err := r.Bootstrap(context.Background()); err != nil {
+		t.Fatal("metrics failure blocked application", err)
+	}
+}
 
 func TestRuntimeDefaultDownloadDirectoryAndReset(t *testing.T) {
 	ctx := context.Background()

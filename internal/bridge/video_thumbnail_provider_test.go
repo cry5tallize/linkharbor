@@ -14,6 +14,64 @@ import (
 
 type thumbnailProviderFunc func(context.Context, string, os.FileInfo) ([]byte, error)
 
+type namedThumbnailProvider struct {
+	label string
+	call  thumbnailProviderFunc
+}
+
+func (p namedThumbnailProvider) name() string { return p.label }
+func (p namedThumbnailProvider) frame(ctx context.Context, path string, info os.FileInfo) ([]byte, error) {
+	return p.call(ctx, path, info)
+}
+
+func TestThumbnailCacheWriteFailureDoesNotCountAsProviderSuccess(t *testing.T) {
+	source := filepathForThumbnailTest(t)
+	info, _ := os.Stat(source)
+	cacheFile := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(cacheFile, []byte("occupied"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v := &videoThumbnailer{cacheDir: cacheFile, diagnostics: &thumbnailDiagnostics{}, providers: []videoThumbnailProvider{
+		namedThumbnailProvider{"pure_go", func(context.Context, string, os.FileInfo) ([]byte, error) { return testThumbnailJPEG(t), nil }},
+	}}
+	if _, err := v.frame(context.Background(), source, info); err == nil {
+		t.Fatal("expected cache write failure")
+	}
+	stats := v.Diagnostics().Session
+	if stats.Failures != 1 || stats.NativeSuccesses != 0 || stats.Recent[0].FallbackReason != "cache_write" || stats.Recent[0].FinalProvider != "" {
+		t.Fatalf("inconsistent result: %+v", stats)
+	}
+}
+
+func TestThumbnailFallbackAndProviderDeadlineAccounting(t *testing.T) {
+	source := filepathForThumbnailTest(t)
+	info, _ := os.Stat(source)
+	for _, timeout := range []bool{false, true} {
+		fallbackCalls := 0
+		v := &videoThumbnailer{cacheDir: t.TempDir(), diagnostics: &thumbnailDiagnostics{}, providers: []videoThumbnailProvider{
+			namedThumbnailProvider{"pure_go", func(context.Context, string, os.FileInfo) ([]byte, error) {
+				if timeout {
+					return nil, context.DeadlineExceeded
+				}
+				return nil, thumbnailFailure("format_unsupported", errNativeThumbnailUnsupported)
+			}},
+			namedThumbnailProvider{"ffmpeg", func(context.Context, string, os.FileInfo) ([]byte, error) {
+				fallbackCalls++
+				return testThumbnailJPEG(t), nil
+			}},
+		}}
+		_, err := v.frame(context.Background(), source, info)
+		s := v.Diagnostics().Session
+		if timeout {
+			if !errors.Is(err, context.DeadlineExceeded) || fallbackCalls != 0 || s.Cancellations != 1 || s.Failures != 0 {
+				t.Fatalf("timeout started fallback: %+v %v", s, err)
+			}
+		} else if err != nil || fallbackCalls != 1 || s.Fallbacks != 1 || s.FFmpegSuccesses != 1 || s.Recent[0].Status != "ffmpeg_fallback_success" {
+			t.Fatalf("fallback result: %+v %v", s, err)
+		}
+	}
+}
+
 func (f thumbnailProviderFunc) name() string {
 	return "test"
 }

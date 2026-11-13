@@ -19,11 +19,11 @@ func TestThumbnailDiagnosticsRecordsFallback(t *testing.T) {
 	})
 
 	got := diagnostics.snapshot(true, "ffmpeg version")
-	if !got.FFmpegAvailable || got.FFmpegVersion != "ffmpeg version" || got.NativeAttempts != 1 || got.Fallbacks != 1 || got.FFmpegSuccesses != 1 || got.NativeAverageDurationMS != 10 || got.FFmpegAverageDurationMS != 20 {
+	if !got.FFmpegAvailable || got.FFmpegVersion != "ffmpeg version" || got.Session.NativeAttempts != 1 || got.Session.Fallbacks != 1 || got.Session.FFmpegSuccesses != 1 || got.Session.NativeAverageDurationMS != 10 || got.Session.FFmpegAverageDurationMS != 20 {
 		t.Fatalf("diagnostics counters: %+v", got)
 	}
-	if len(got.Recent) != 1 || got.Recent[0].FallbackReason != "native_unsupported" {
-		t.Fatalf("recent diagnostics: %+v", got.Recent)
+	if len(got.Session.Recent) != 1 || got.Session.Recent[0].FallbackReason != "native_unsupported" {
+		t.Fatalf("recent diagnostics: %+v", got.Session.Recent)
 	}
 }
 
@@ -33,10 +33,10 @@ func TestThumbnailDiagnosticsBoundsRecentResults(t *testing.T) {
 		diagnostics.record(thumbnailTrace{atMS: int64(i), nativeAttempted: true, status: "failed"})
 	}
 	got := diagnostics.snapshot(false, "")
-	if len(got.Recent) != 32 {
-		t.Fatalf("recent length = %d, want 32", len(got.Recent))
+	if len(got.Session.Recent) != 32 {
+		t.Fatalf("recent length = %d, want 32", len(got.Session.Recent))
 	}
-	if got.Recent[0].AtMS != 8 || got.Recent[31].AtMS != 39 {
-		t.Fatalf("recent bounds: first=%d last=%d", got.Recent[0].AtMS, got.Recent[31].AtMS)
+	if got.Session.Recent[0].AtMS != 8 || got.Session.Recent[31].AtMS != 39 {
+		t.Fatalf("recent bounds: first=%d last=%d", got.Session.Recent[0].AtMS, got.Session.Recent[31].AtMS)
 	}
 }

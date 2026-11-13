@@ -1,131 +1,128 @@
 package bridge
 
 import (
+	"crypto/rand"
 	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cry5tallize/linkharbor/internal/modules/thumbnailmetrics"
 )
 
-// VideoThumbnailAttempt is a redacted result for one provider pipeline run.
-// It intentionally contains no media path, URL, command line, or process output.
-type VideoThumbnailAttempt struct {
-	AtMS              int64  `json:"at_ms"`
-	Container         string `json:"container"`
-	Codec             string `json:"codec,omitempty"`
-	PreferredProvider string `json:"preferred_provider"`
-	FinalProvider     string `json:"final_provider"`
-	Status            string `json:"status"`
-	FallbackReason    string `json:"fallback_reason,omitempty"`
-	NativeDurationMS  int64  `json:"native_duration_ms"`
-	FFmpegDurationMS  int64  `json:"ffmpeg_duration_ms"`
-	TotalDurationMS   int64  `json:"total_duration_ms"`
-	OutputBytes       int64  `json:"output_bytes"`
-}
+type VideoThumbnailAttempt = thumbnailmetrics.Attempt
 
-// VideoThumbnailDiagnostics is process-lifetime thumbnail provider telemetry.
-// It is deliberately in memory and bounded; it is not historical persistence.
-type VideoThumbnailDiagnostics struct {
-	FFmpegAvailable         bool                    `json:"ffmpeg_available"`
-	FFmpegVersion           string                  `json:"ffmpeg_version,omitempty"`
+type VideoThumbnailSummary struct {
+	Attempts                int64                   `json:"attempts"`
 	NativeAttempts          int64                   `json:"native_attempts"`
 	NativeSuccesses         int64                   `json:"native_successes"`
-	NativeAverageDurationMS int64                   `json:"native_average_duration_ms"`
+	NativeAverageDurationMS float64                 `json:"native_average_duration_ms"`
 	Fallbacks               int64                   `json:"fallbacks"`
 	FFmpegAttempts          int64                   `json:"ffmpeg_attempts"`
 	FFmpegSuccesses         int64                   `json:"ffmpeg_successes"`
-	FFmpegAverageDurationMS int64                   `json:"ffmpeg_average_duration_ms"`
-	LastTotalDurationMS     int64                   `json:"last_total_duration_ms"`
+	FFmpegAverageDurationMS float64                 `json:"ffmpeg_average_duration_ms"`
+	LastTotalDurationMS     float64                 `json:"last_total_duration_ms"`
 	Failures                int64                   `json:"failures"`
 	Cancellations           int64                   `json:"cancellations"`
 	Recent                  []VideoThumbnailAttempt `json:"recent"`
 }
 
+type VideoThumbnailDiagnostics struct {
+	FFmpegAvailable  bool                  `json:"ffmpeg_available"`
+	FFmpegVersion    string                `json:"ffmpeg_version,omitempty"`
+	Session          VideoThumbnailSummary `json:"session"`
+	Lifetime         VideoThumbnailSummary `json:"lifetime"`
+	Persistent       bool                  `json:"persistent"`
+	Pending          int                   `json:"pending"`
+	Dropped          int64                 `json:"dropped"`
+	PersistenceError string                `json:"persistence_error,omitempty"`
+}
+
+type ThumbnailTelemetry interface {
+	RecordThumbnail(thumbnailmetrics.Attempt)
+	ThumbnailSnapshot() thumbnailmetrics.Snapshot
+}
+
 type thumbnailTrace struct {
-	atMS              int64
-	container         string
-	codec             string
-	preferredProvider string
-	finalProvider     string
-	status            string
-	fallbackReason    string
-	nativeDurationMS  int64
-	ffmpegDurationMS  int64
-	outputBytes       int64
-	nativeAttempted   bool
-	nativeSucceeded   bool
-	ffmpegAttempted   bool
-	ffmpegSucceeded   bool
-	canceled          bool
+	atMS                                                                       int64
+	started                                                                    time.Time
+	container, codec, preferredProvider, finalProvider, status, fallbackReason string
+	nativeDurationMS, ffmpegDurationMS                                         float64
+	outputBytes                                                                int64
+	nativeAttempted, nativeSucceeded, ffmpegAttempted, ffmpegSucceeded         bool
+}
+
+func (t thumbnailTrace) attempt() thumbnailmetrics.Attempt {
+	duration := float64(0)
+	if !t.started.IsZero() {
+		duration = float64(time.Since(t.started)) / float64(time.Millisecond)
+	}
+	return thumbnailmetrics.Attempt{
+		ID: rand.Text(), AtMS: t.atMS, Container: t.container, Codec: t.codec,
+		PreferredProvider: t.preferredProvider, FinalProvider: t.finalProvider,
+		Status: t.status, FallbackReason: t.fallbackReason,
+		NativeDurationMS: t.nativeDurationMS, FFmpegDurationMS: t.ffmpegDurationMS,
+		TotalDurationMS: duration, OutputBytes: t.outputBytes,
+		NativeAttempted: t.nativeAttempted, NativeSucceeded: t.nativeSucceeded,
+		FFmpegAttempted: t.ffmpegAttempted, FFmpegSucceeded: t.ffmpegSucceeded,
+	}
 }
 
 type thumbnailDiagnostics struct {
-	mu                    sync.Mutex
-	value                 VideoThumbnailDiagnostics
-	recent                []VideoThumbnailAttempt
-	nativeDurationTotalMS int64
-	ffmpegDurationTotalMS int64
+	mu     sync.Mutex
+	totals thumbnailmetrics.Totals
+	recent []VideoThumbnailAttempt
 }
 
 func (d *thumbnailDiagnostics) record(trace thumbnailTrace) {
 	if d == nil || (!trace.nativeAttempted && !trace.ffmpegAttempted) {
 		return
 	}
+	a := trace.attempt()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if trace.nativeAttempted {
-		d.value.NativeAttempts++
-		d.nativeDurationTotalMS += trace.nativeDurationMS
-		d.value.NativeAverageDurationMS = d.nativeDurationTotalMS / d.value.NativeAttempts
-	}
-	if trace.nativeSucceeded {
-		d.value.NativeSuccesses++
-	}
-	if trace.ffmpegAttempted {
-		d.value.FFmpegAttempts++
-		d.ffmpegDurationTotalMS += trace.ffmpegDurationMS
-		d.value.FFmpegAverageDurationMS = d.ffmpegDurationTotalMS / d.value.FFmpegAttempts
-		if trace.nativeAttempted {
-			d.value.Fallbacks++
-		}
-	}
-	if trace.ffmpegSucceeded {
-		d.value.FFmpegSuccesses++
-	}
-	if trace.canceled {
-		d.value.Cancellations++
-	} else if trace.status == "failed" {
-		d.value.Failures++
-	}
-	totalDurationMS := time.Now().UnixMilli() - trace.atMS
-	d.value.LastTotalDurationMS = totalDurationMS
-	attempt := VideoThumbnailAttempt{
-		AtMS: trace.atMS, Container: trace.container, Codec: trace.codec,
-		PreferredProvider: trace.preferredProvider, FinalProvider: trace.finalProvider,
-		Status: trace.status, FallbackReason: trace.fallbackReason,
-		NativeDurationMS: trace.nativeDurationMS, FFmpegDurationMS: trace.ffmpegDurationMS,
-		TotalDurationMS: totalDurationMS, OutputBytes: trace.outputBytes,
-	}
-	d.recent = append(d.recent, attempt)
+	d.totals.Add(a)
+	d.recent = append(d.recent, a)
 	if len(d.recent) > 32 {
-		d.recent = d.recent[len(d.recent)-32:]
+		copy(d.recent, d.recent[len(d.recent)-32:])
+		d.recent = d.recent[:32]
 	}
-	d.value.Recent = append([]VideoThumbnailAttempt(nil), d.recent...)
 }
 
-func (d *thumbnailDiagnostics) snapshot(ffmpegAvailable bool, ffmpegVersion string) VideoThumbnailDiagnostics {
+func thumbnailSummary(t thumbnailmetrics.Totals, recent []thumbnailmetrics.Attempt) VideoThumbnailSummary {
+	v := VideoThumbnailSummary{Attempts: t.Attempts, NativeAttempts: t.NativeAttempts, NativeSuccesses: t.NativeSuccesses,
+		Fallbacks: t.Fallbacks, FFmpegAttempts: t.FFmpegAttempts, FFmpegSuccesses: t.FFmpegSuccesses,
+		LastTotalDurationMS: t.LastTotalDurationMS, Failures: t.Failures, Cancellations: t.Cancellations,
+		Recent: append([]thumbnailmetrics.Attempt{}, recent...)}
+	if t.NativeAttempts > 0 {
+		v.NativeAverageDurationMS = t.NativeDurationMS / float64(t.NativeAttempts)
+	}
+	if t.FFmpegAttempts > 0 {
+		v.FFmpegAverageDurationMS = t.FFmpegDurationMS / float64(t.FFmpegAttempts)
+	}
+	return v
+}
+
+func (d *thumbnailDiagnostics) snapshot(available bool, version string) VideoThumbnailDiagnostics {
+	v := VideoThumbnailDiagnostics{FFmpegAvailable: available, FFmpegVersion: version}
 	if d == nil {
-		return VideoThumbnailDiagnostics{FFmpegAvailable: ffmpegAvailable, FFmpegVersion: ffmpegVersion}
+		return v
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	value := d.value
-	value.FFmpegAvailable = ffmpegAvailable
-	value.FFmpegVersion = ffmpegVersion
-	value.Recent = append([]VideoThumbnailAttempt(nil), d.recent...)
-	return value
+	v.Session = thumbnailSummary(d.totals, d.recent)
+	return v
 }
+
+type thumbnailError struct {
+	reason string
+	err    error
+}
+
+func (e *thumbnailError) Error() string               { return e.reason + ": " + e.err.Error() }
+func (e *thumbnailError) Unwrap() error               { return e.err }
+func thumbnailFailure(reason string, err error) error { return &thumbnailError{reason, err} }
 
 func thumbnailProviderName(provider videoThumbnailProvider) string {
 	if provider == nil {
@@ -135,28 +132,21 @@ func thumbnailProviderName(provider videoThumbnailProvider) string {
 }
 
 func thumbnailContainer(path string) string {
-	ext := filepath.Ext(path)
-	if len(ext) > 0 {
-		return ext[1:]
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+	switch ext {
+	case "mp4", "mov", "m4v", "webm", "flv", "mkv", "avi":
+		return ext
 	}
 	return "unknown"
 }
 
 func thumbnailFallbackReason(err error) string {
+	var classified *thumbnailError
+	if errors.As(err, &classified) {
+		return classified.reason
+	}
 	if errors.Is(err, errNativeThumbnailUnsupported) {
-		message := strings.ToLower(err.Error())
-		switch {
-		case strings.Contains(message, "no moov"), strings.Contains(message, "no video track"), strings.Contains(message, "no video samples"):
-			return "container_unsupported"
-		case strings.Contains(message, "unsupported video sample entry"), strings.Contains(message, "empty avcc"), strings.Contains(message, "empty hvcc"):
-			return "codec_or_parameters"
-		case strings.Contains(message, "sample exceeds limit"):
-			return "sample_limit"
-		case strings.Contains(message, "no sync sample"):
-			return "frame_unsupported"
-		default:
-			return "native_unsupported"
-		}
+		return "native_unsupported"
 	}
 	if errors.Is(err, errThumbnailUnavailable) {
 		return "provider_unavailable"

@@ -48,8 +48,8 @@ const bootstrap: Bootstrap = {
   },
 };
 
-const thumbnailDiagnostics: VideoThumbnailDiagnostics = {
-  ffmpeg_available: true,
+const thumbnailSummary: VideoThumbnailDiagnostics['session'] = {
+  attempts: 0,
   native_attempts: 0,
   native_successes: 0,
   fallbacks: 0,
@@ -61,6 +61,14 @@ const thumbnailDiagnostics: VideoThumbnailDiagnostics = {
   failures: 0,
   cancellations: 0,
   recent: [],
+};
+const thumbnailDiagnostics: VideoThumbnailDiagnostics = {
+  ffmpeg_available: true,
+  session: thumbnailSummary,
+  lifetime: thumbnailSummary,
+  persistent: true,
+  pending: 0,
+  dropped: 0,
 };
 const preferences = () => within(document.getElementById('settings-preferences')!);
 
@@ -136,6 +144,8 @@ describe('settings commands', () => {
     expect(screen.getByRole('tab', { name: '常规设置' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('应用运行监控')).not.toBeInTheDocument();
     expect(getMonitoringView).not.toHaveBeenCalled();
+    expect(getThumbnailDiagnostics).not.toHaveBeenCalled();
+    expect(screen.queryByText('视频缩略图诊断')).not.toBeInTheDocument();
   });
   it('preserves dirty preferences and theme preview across tabs', async () => {
     renderSettings();
@@ -251,27 +261,37 @@ describe('settings commands', () => {
   it('shows native thumbnail outcomes and runtime scope', async () => {
     const diagnostics: VideoThumbnailDiagnostics = {
       ...thumbnailDiagnostics,
-      native_attempts: 1,
-      native_successes: 1,
-      recent: [
-        {
-          at_ms: 1,
-          container: 'mp4',
-          preferred_provider: 'pure_go',
-          final_provider: 'pure_go',
-          status: 'native_success',
-          fallback_reason: '',
-          native_duration_ms: 4,
-          ffmpeg_duration_ms: 0,
-          total_duration_ms: 4,
-          output_bytes: 100,
-        },
-      ],
+      session: {
+        ...thumbnailSummary,
+        attempts: 1,
+        native_attempts: 1,
+        native_successes: 1,
+        recent: [
+          {
+            id: 'native-1',
+            at_ms: 1,
+            container: 'mp4',
+            preferred_provider: 'pure_go',
+            final_provider: 'pure_go',
+            status: 'native_success',
+            fallback_reason: '',
+            native_duration_ms: 4,
+            ffmpeg_duration_ms: 0,
+            total_duration_ms: 4,
+            output_bytes: 100,
+            native_attempted: true,
+            native_succeeded: true,
+            ffmpeg_attempted: false,
+            ffmpeg_succeeded: false,
+          },
+        ],
+      },
     };
-    renderSettings({}, '/settings', diagnostics);
+    renderSettings({}, '/settings?tab=monitoring', diagnostics);
     expect(await screen.findByText('视频缩略图诊断')).toBeInTheDocument();
-    expect(await screen.findByText('mp4')).toBeInTheDocument();
-    expect(screen.getAllByText('纯 Go成功').length).toBeGreaterThan(0);
+    expect(await screen.findByText('MP4')).toBeInTheDocument();
+    expect(screen.getAllByText('原生成功').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('视频缩略图诊断')).toHaveLength(1);
   });
   it('shows a validation message instead of saving an invalid concurrency value', async () => {
     renderSettings();

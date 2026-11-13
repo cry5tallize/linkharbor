@@ -76,7 +76,7 @@ func (c *thumbnailCache) get(ctx context.Context, id string, file *os.File, info
 	}
 	// A canceled webview request must not poison later requests. Other video
 	// failures are remembered to avoid repeatedly spawning an external process.
-	if err != nil && (!video || ctx.Err() != nil) {
+	if err != nil && (!video || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return nil, err
 	}
 	c.mu.Lock()

@@ -20,6 +20,7 @@ import (
 	"github.com/cry5tallize/linkharbor/internal/modules/search"
 	"github.com/cry5tallize/linkharbor/internal/modules/settings"
 	"github.com/cry5tallize/linkharbor/internal/modules/site"
+	"github.com/cry5tallize/linkharbor/internal/modules/thumbnailmetrics"
 	"github.com/cry5tallize/linkharbor/internal/modules/userspace"
 	"github.com/cry5tallize/linkharbor/internal/modules/workspace"
 	"github.com/cry5tallize/linkharbor/internal/storage"
@@ -39,38 +40,40 @@ const (
 var ErrNotReady = errors.New("application is not ready or is closing")
 
 type Runtime struct {
-	mu            sync.RWMutex
-	profile       paths.Profile
-	paths         paths.Paths
-	state         dto.RuntimeState
-	store         *storage.Store
-	settings      *settings.Service
-	accounts      *accounts.Service
-	notes         *notes.Service
-	sessions      *xhsadapter.Sessions
-	ksSessions    *ksadapter.Sessions
-	dySessions    *dyadapter.Sessions
-	dyExpander    *dyadapter.Expander
-	ksExpander    *ksadapter.Expander
-	router        router.Router
-	downloads     *downloads.Service
-	parsing       *parsing.Service
-	search        *search.Service
-	users         *userspace.Service
-	workspace     *workspace.Service
-	library       *library.Service
-	covers        *covers.Service
-	monitoring    *monitoring.Service
-	collection    *xhsadapter.CollectionFetcher
-	parseFetcher  parsing.Fetcher
-	dataLock      *datalock.Lock
-	emitDownloads func(downloads.EventBatch)
-	emitNotes     func(string)
-	cancel        context.CancelFunc
-	ctx           context.Context
-	closeErr      error
-	closeOnce     sync.Once
-	commands      sync.WaitGroup
+	mu               sync.RWMutex
+	profile          paths.Profile
+	paths            paths.Paths
+	state            dto.RuntimeState
+	store            *storage.Store
+	settings         *settings.Service
+	accounts         *accounts.Service
+	notes            *notes.Service
+	sessions         *xhsadapter.Sessions
+	ksSessions       *ksadapter.Sessions
+	dySessions       *dyadapter.Sessions
+	dyExpander       *dyadapter.Expander
+	ksExpander       *ksadapter.Expander
+	router           router.Router
+	downloads        *downloads.Service
+	parsing          *parsing.Service
+	search           *search.Service
+	users            *userspace.Service
+	workspace        *workspace.Service
+	library          *library.Service
+	covers           *covers.Service
+	monitoring       *monitoring.Service
+	thumbnailMetrics *thumbnailmetrics.Service
+	metricsStore     *storage.MetricsStore
+	collection       *xhsadapter.CollectionFetcher
+	parseFetcher     parsing.Fetcher
+	dataLock         *datalock.Lock
+	emitDownloads    func(downloads.EventBatch)
+	emitNotes        func(string)
+	cancel           context.CancelFunc
+	ctx              context.Context
+	closeErr         error
+	closeOnce        sync.Once
+	commands         sync.WaitGroup
 }
 
 type Option func(*Runtime)
@@ -209,6 +212,19 @@ func (r *Runtime) Start(parent context.Context) error {
 		cancel()
 		return errors.Join(err, r.users.Close(), r.search.Close(), r.downloads.Close(), r.parsing.Close(), r.collection.Close(), r.notes.Close(), r.sessions.Close(), r.ksSessions.Close(), r.dySessions.Close(), r.dyExpander.Close(), store.Close())
 	}
+	// A metrics disk failure must not prevent downloads.
+	r.metricsStore, err = storage.OpenMetrics(ctx, r.paths.MetricsDatabasePath)
+	if err == nil {
+		r.thumbnailMetrics, err = thumbnailmetrics.New(ctx, r.metricsStore)
+	}
+	if err != nil {
+		if r.metricsStore != nil {
+			_ = r.metricsStore.Close()
+			r.metricsStore = nil
+		}
+		r.thumbnailMetrics, _ = thumbnailmetrics.New(ctx, nil)
+		r.thumbnailMetrics.SetUnavailable()
+	}
 	r.store, r.settings, r.state = store, service, dto.StateReady
 	r.monitoring = monitoring.Start(ctx, func() (monitoring.Business, error) {
 		reader, writer := store.PoolStats()
@@ -230,6 +246,12 @@ func (r *Runtime) Close() error {
 		r.commands.Wait()
 		if r.monitoring != nil {
 			r.closeErr = errors.Join(r.closeErr, r.monitoring.Close())
+		}
+		if r.thumbnailMetrics != nil {
+			r.closeErr = errors.Join(r.closeErr, r.thumbnailMetrics.Close())
+		}
+		if r.metricsStore != nil {
+			r.closeErr = errors.Join(r.closeErr, r.metricsStore.Close())
 		}
 		if r.covers != nil {
 			r.closeErr = errors.Join(r.closeErr, r.covers.Close())
@@ -302,6 +324,23 @@ func (r *Runtime) beginCommand(caller context.Context) (context.Context, func(),
 	ctx, cancel := context.WithCancel(caller)
 	stop := context.AfterFunc(r.ctx, cancel)
 	return ctx, func() { stop(); cancel(); r.commands.Done() }, nil
+}
+
+func (r *Runtime) RecordThumbnail(a thumbnailmetrics.Attempt) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.state == dto.StateReady && r.thumbnailMetrics != nil {
+		r.thumbnailMetrics.Record(a)
+	}
+}
+
+func (r *Runtime) ThumbnailSnapshot() thumbnailmetrics.Snapshot {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.state != dto.StateReady || r.thumbnailMetrics == nil {
+		return thumbnailmetrics.Snapshot{}
+	}
+	return r.thumbnailMetrics.Snapshot()
 }
 
 func (r *Runtime) GetGeneral(caller context.Context) (settings.General, error) {

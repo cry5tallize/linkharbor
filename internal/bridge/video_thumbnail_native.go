@@ -6,17 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"image/jpeg"
 	"io"
 	"os"
-	"sync"
+	"path/filepath"
+	"strings"
 
 	h264decoder "github.com/Eyevinn/hi264/pkg/decoder"
 	h264frame "github.com/Eyevinn/hi264/pkg/frame"
 	hi265decoder "github.com/Eyevinn/hi265/pkg/decoder"
 	hi265frame "github.com/Eyevinn/hi265/pkg/frame"
-	"github.com/Eyevinn/mp4ff/avc"
 	"github.com/Eyevinn/mp4ff/hevc"
 	"github.com/Eyevinn/mp4ff/mp4"
 	xdraw "golang.org/x/image/draw"
@@ -26,28 +25,13 @@ var errNativeThumbnailUnsupported = errors.New("native thumbnail unsupported")
 
 const (
 	maxNativeSampleBytes = 64 << 20
-	maxNativePixels      = 50_000_000
+	maxNativePixels      = 16_777_216
 )
 
-type nativeThumbnailProvider struct {
-	mu    sync.Mutex
-	codec string
-}
+type nativeThumbnailProvider struct{}
 
 func (p *nativeThumbnailProvider) name() string {
 	return "pure_go"
-}
-
-func (p *nativeThumbnailProvider) lastCodec() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.codec
-}
-
-func (p *nativeThumbnailProvider) setCodec(codec string) {
-	p.mu.Lock()
-	p.codec = codec
-	p.mu.Unlock()
 }
 
 type nativeCodec uint8
@@ -74,6 +58,7 @@ type nativeVideoTrack struct {
 	params  [][]byte
 	trackID uint32
 	display nativeDisplayTransform
+	entry   *mp4.VisualSampleEntryBox
 }
 
 type nativeDisplayTransform struct {
@@ -117,28 +102,46 @@ type nativeYUVFrame struct {
 }
 
 func (p *nativeThumbnailProvider) frame(ctx context.Context, path string, _ os.FileInfo) ([]byte, error) {
+	body, _, err := p.frameWithCodec(ctx, path)
+	return body, err
+}
+
+func (p *nativeThumbnailProvider) frameWithCodec(ctx context.Context, path string) (body []byte, codec string, err error) {
+	defer func() {
+		if recover() != nil {
+			body = nil
+			err = thumbnailFailure("parse_error", errNativeThumbnailUnsupported)
+		}
+	}()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, codec, err
 	}
-	p.setCodec("")
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".mp4", ".mov", ".m4v":
+	default:
+		return nil, codec, thumbnailFailure("container_unsupported", errNativeThumbnailUnsupported)
+	}
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, codec, thumbnailFailure("input_unavailable", err)
 	}
 	defer file.Close()
+	if err := validateNativeContainer(ctx, file); err != nil {
+		return nil, codec, err
+	}
 
 	parsed, err := mp4.DecodeFile(file, mp4.WithDecodeMode(mp4.DecModeLazyMdat))
 	if err != nil {
-		return nil, fmt.Errorf("decode mp4: %w", err)
+		return nil, codec, thumbnailFailure("parse_error", err)
 	}
 	if parsed.Moov == nil {
-		return nil, fmt.Errorf("%w: no moov box", errNativeThumbnailUnsupported)
+		return nil, codec, thumbnailFailure("container_unsupported", errNativeThumbnailUnsupported)
 	}
 	track, err := findNativeVideoTrack(parsed)
 	if err != nil {
-		return nil, err
+		return nil, codec, thumbnailFailure("codec_or_parameters", err)
 	}
-	p.setCodec(nativeCodecName(track.codec))
+	codec = nativeCodecName(track.codec)
 	var decoded nativeYUVFrame
 	if samples := track.track.GetNrSamples(); samples > 0 {
 		decoded, err = decodeProgressiveNative(ctx, parsed, file, track, samples)
@@ -148,9 +151,14 @@ func (p *nativeThumbnailProvider) frame(ctx context.Context, path string, _ os.F
 		err = fmt.Errorf("%w: no video samples", errNativeThumbnailUnsupported)
 	}
 	if err != nil {
-		return nil, err
+		return nil, codec, err
 	}
-	return encodeNativeJPEG(decoded, track.display)
+	decoded, err = nativeContainerColor(decoded, track.entry)
+	if err != nil {
+		return nil, codec, err
+	}
+	body, err = encodeNativeJPEGContext(ctx, decoded, track.display)
+	return body, codec, err
 }
 
 func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
@@ -169,7 +177,7 @@ func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
 			if len(params) == 0 {
 				return nil, fmt.Errorf("%w: empty avcC", errNativeThumbnailUnsupported)
 			}
-			return &nativeVideoTrack{track: track, codec: nativeCodecH264, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.AvcX)}, nil
+			return &nativeVideoTrack{track: track, codec: nativeCodecH264, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.AvcX), entry: stsd.AvcX}, nil
 		}
 		if stsd.HvcX != nil && stsd.HvcX.HvcC != nil {
 			var params [][]byte
@@ -179,7 +187,7 @@ func findNativeVideoTrack(file *mp4.File) (*nativeVideoTrack, error) {
 			if len(params) == 0 {
 				return nil, fmt.Errorf("%w: empty hvcC", errNativeThumbnailUnsupported)
 			}
-			return &nativeVideoTrack{track: track, codec: nativeCodecHEVC, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.HvcX)}, nil
+			return &nativeVideoTrack{track: track, codec: nativeCodecHEVC, params: params, trackID: track.Tkhd.TrackID, display: nativeDisplayFor(track, stsd.HvcX), entry: stsd.HvcX}, nil
 		}
 		return nil, fmt.Errorf("%w: unsupported video sample entry", errNativeThumbnailUnsupported)
 	}
@@ -199,11 +207,17 @@ func decodeProgressiveNative(ctx context.Context, file *mp4.File, input io.ReadS
 	for _, dataRange := range ranges {
 		sampleSize += uint64(dataRange.Size)
 		if sampleSize > maxNativeSampleBytes {
-			return nativeYUVFrame{}, fmt.Errorf("%w: sample exceeds limit", errNativeThumbnailUnsupported)
+			return nativeYUVFrame{}, thumbnailFailure("sample_limit", errNativeThumbnailUnsupported)
 		}
 	}
 	var sample bytes.Buffer
 	for _, dataRange := range ranges {
+		if file.Mdat == nil {
+			return nativeYUVFrame{}, thumbnailFailure("parse_error", errNativeThumbnailUnsupported)
+		}
+		if err := ctx.Err(); err != nil {
+			return nativeYUVFrame{}, err
+		}
 		data, err := file.Mdat.ReadData(int64(dataRange.Offset), int64(dataRange.Size), input)
 		if err != nil {
 			return nativeYUVFrame{}, fmt.Errorf("read sample %d: %w", sampleNr, err)
@@ -212,7 +226,7 @@ func decodeProgressiveNative(ctx context.Context, file *mp4.File, input io.ReadS
 			return nativeYUVFrame{}, err
 		}
 	}
-	return decodeNativeSample(track.codec, track.params, sample.Bytes())
+	return decodeNativeSampleContext(ctx, track.codec, track.params, sample.Bytes())
 }
 
 func nativeProgressiveSyncSample(track *mp4.TrakBox, sampleCount uint32) uint32 {
@@ -251,7 +265,13 @@ func decodeFragmentedNative(ctx context.Context, file *mp4.File, input io.Reader
 	}
 	for _, segment := range file.Segments {
 		for _, fragment := range segment.Fragments {
+			if fragment.Moof == nil {
+				continue
+			}
 			for _, traf := range fragment.Moof.Trafs {
+				if traf.Tfhd == nil {
+					return nativeYUVFrame{}, thumbnailFailure("parse_error", errNativeThumbnailUnsupported)
+				}
 				if traf.Tfhd.TrackID != track.trackID {
 					continue
 				}
@@ -261,23 +281,30 @@ func decodeFragmentedNative(ctx context.Context, file *mp4.File, input io.Reader
 					if traf.Tfhd.HasBaseDataOffset() {
 						baseOffset = traf.Tfhd.BaseDataOffset
 					}
-					if trun.HasDataOffset() {
-						baseOffset = uint64(int64(baseOffset) + int64(trun.DataOffset))
+					if !trun.HasDataOffset() {
+						return nativeYUVFrame{}, thumbnailFailure("sample_offset", errNativeThumbnailUnsupported)
 					}
+					if baseOffset > uint64(^uint64(0)>>1) || int64(baseOffset)+int64(trun.DataOffset) < 0 {
+						return nativeYUVFrame{}, thumbnailFailure("sample_offset", errNativeThumbnailUnsupported)
+					}
+					baseOffset = uint64(int64(baseOffset) + int64(trun.DataOffset))
 					sampleOffset := uint64(0)
 					for _, sample := range trun.Samples {
 						if err := ctx.Err(); err != nil {
 							return nativeYUVFrame{}, err
 						}
+						if baseOffset > uint64(^uint64(0)>>1)-sampleOffset {
+							return nativeYUVFrame{}, thumbnailFailure("sample_offset", errNativeThumbnailUnsupported)
+						}
 						if sample.IsSync() {
 							if sample.Size > maxNativeSampleBytes {
-								return nativeYUVFrame{}, fmt.Errorf("%w: sample exceeds limit", errNativeThumbnailUnsupported)
+								return nativeYUVFrame{}, thumbnailFailure("sample_limit", errNativeThumbnailUnsupported)
 							}
 							data := make([]byte, sample.Size)
 							if _, err := input.ReadAt(data, int64(baseOffset+sampleOffset)); err != nil {
 								return nativeYUVFrame{}, fmt.Errorf("read fragment sample: %w", err)
 							}
-							return decodeNativeSample(track.codec, track.params, data)
+							return decodeNativeSampleContext(ctx, track.codec, track.params, data)
 						}
 						sampleOffset += uint64(sample.Size)
 					}
@@ -285,37 +312,52 @@ func decodeFragmentedNative(ctx context.Context, file *mp4.File, input io.Reader
 			}
 		}
 	}
-	return nativeYUVFrame{}, fmt.Errorf("%w: no sync sample", errNativeThumbnailUnsupported)
+	return nativeYUVFrame{}, thumbnailFailure("frame_unsupported", errNativeThumbnailUnsupported)
 }
 
 func decodeNativeSample(codec nativeCodec, params [][]byte, sample []byte) (decoded nativeYUVFrame, err error) {
+	return decodeNativeSampleContext(context.Background(), codec, params, sample)
+}
+
+func decodeNativeSampleContext(ctx context.Context, codec nativeCodec, params [][]byte, sample []byte) (decoded nativeYUVFrame, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			decoded = nativeYUVFrame{}
-			err = fmt.Errorf("%w: decoder panic: %v", errNativeThumbnailUnsupported, recovered)
+			err = thumbnailFailure("decode_error", errNativeThumbnailUnsupported)
 		}
 	}()
-	nalus, err := avc.GetNalusFromSample(sample)
+	nalus, err := boundedNativeNALUs(sample)
 	if err != nil {
-		return nativeYUVFrame{}, fmt.Errorf("split sample NALUs: %w", err)
+		return nativeYUVFrame{}, err
 	}
 	nalus = append(append([][]byte{}, params...), nalus...)
+	matrix, fullRange, err := validateNativeParameters(codec, nalus)
+	if err != nil {
+		return nativeYUVFrame{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nativeYUVFrame{}, err
+	}
 	switch codec {
 	case nativeCodecH264:
 		decoded, err := h264decoder.New().DecodeNALUs(nalus)
 		if err != nil {
-			return nativeYUVFrame{}, fmt.Errorf("decode H.264: %w", err)
+			return nativeYUVFrame{}, thumbnailFailure("decode_error", err)
 		}
-		return nativeYUVFrameFromH264(decoded), nil
+		frame := nativeYUVFrameFromH264(decoded)
+		frame.matrix, frame.fullRange = matrix, fullRange
+		return frame, ctx.Err()
 	case nativeCodecHEVC:
 		decoded, err := hi265decoder.New().DecodeNALUs(nalus)
 		if err != nil {
-			return nativeYUVFrame{}, fmt.Errorf("decode H.265: %w", err)
+			return nativeYUVFrame{}, thumbnailFailure("decode_error", err)
 		}
 		if len(decoded) == 0 {
 			return nativeYUVFrame{}, fmt.Errorf("decode H.265: no frame")
 		}
-		return nativeYUVFrameFromHEVC(decoded[0]), nil
+		frame := nativeYUVFrameFromHEVC(decoded[0])
+		frame.matrix, frame.fullRange = matrix, fullRange
+		return frame, ctx.Err()
 	default:
 		return nativeYUVFrame{}, fmt.Errorf("%w: unknown codec", errNativeThumbnailUnsupported)
 	}
@@ -336,41 +378,32 @@ func nativeYUVFrameFromHEVC(frame *hi265frame.Frame) nativeYUVFrame {
 }
 
 func encodeNativeJPEG(frame nativeYUVFrame, display nativeDisplayTransform) ([]byte, error) {
+	return encodeNativeJPEGContext(context.Background(), frame, display)
+}
+
+func encodeNativeJPEGContext(ctx context.Context, frame nativeYUVFrame, display nativeDisplayTransform) ([]byte, error) {
 	if frame.width <= 0 || frame.height <= 0 || int64(frame.width)*int64(frame.height) > maxNativePixels || frame.strideY < frame.width || frame.strideC < (frame.width+1)/2 {
 		return nil, fmt.Errorf("invalid decoded frame dimensions")
 	}
-	if len(frame.y) < frame.strideY*frame.height || len(frame.cb) < frame.strideC*((frame.height+1)/2) || len(frame.cr) < frame.strideC*((frame.height+1)/2) {
+	if frame.strideY > len(frame.y)/frame.height || frame.strideC > len(frame.cb)/((frame.height+1)/2) || frame.strideC > len(frame.cr)/((frame.height+1)/2) {
 		return nil, fmt.Errorf("invalid decoded frame planes")
 	}
-	picture := image.NewRGBA(image.Rect(0, 0, frame.width, frame.height))
-	for y := 0; y < frame.height; y++ {
-		for x := 0; x < frame.width; x++ {
-			luma := float64(frame.y[y*frame.strideY+x])
-			cb := float64(frame.cb[(y/2)*frame.strideC+x/2]) - 128
-			cr := float64(frame.cr[(y/2)*frame.strideC+x/2]) - 128
-			if !frame.fullRange {
-				luma = (luma - 16) * 255 / 219
-				cb *= 255 / 224
-				cr *= 255 / 224
-			}
-			r, g, b := nativeYCbCrToRGB(luma, cb, cr, frame.matrix)
-			picture.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
-		}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	picture = nativeApplyDisplayTransform(picture, display)
-	if max(picture.Bounds().Dx(), picture.Bounds().Dy()) > 640 {
-		width, height := picture.Bounds().Dx(), picture.Bounds().Dy()
-		if width >= height {
-			height = max(1, height*640/width)
-			width = 640
-		} else {
-			width = max(1, width*640/height)
-			height = 640
+	width, height := nativeDisplaySize(frame.width, frame.height, display)
+	picture := image.NewRGBA(image.Rect(0, 0, width, height))
+	// Sample the YUV planes directly into the bounded destination; never allocate
+	// a full-resolution RGBA frame or a potentially enormous stretched image.
+	source := nativeFrameImage{frame}
+	for y := 0; y < height; y++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		resized := image.NewRGBA(image.Rect(0, 0, width, height))
-		xdraw.ApproxBiLinear.Scale(resized, resized.Bounds(), picture, picture.Bounds(), xdraw.Src, nil)
-		picture = resized
+		xdraw.ApproxBiLinear.Scale(picture, image.Rect(0, y, width, y+1), source,
+			image.Rect(0, y*frame.height/height, frame.width, max(y*frame.height/height+1, (y+1)*frame.height/height)), xdraw.Src, nil)
 	}
+	picture = nativeApplyDisplayTransform(picture, nativeDisplayTransform{rotation: display.rotation})
 	var output bytes.Buffer
 	if err := jpeg.Encode(&output, picture, &jpeg.Options{Quality: 80}); err != nil {
 		return nil, err
@@ -381,11 +414,7 @@ func encodeNativeJPEG(frame nativeYUVFrame, display nativeDisplayTransform) ([]b
 func nativeApplyDisplayTransform(source *image.RGBA, display nativeDisplayTransform) *image.RGBA {
 	width, height := source.Bounds().Dx(), source.Bounds().Dy()
 	if display.pixelAspectWidth > 0 && display.pixelAspectHeight > 0 && display.pixelAspectWidth != display.pixelAspectHeight {
-		if int64(width)*int64(display.pixelAspectWidth) >= int64(height)*int64(display.pixelAspectHeight) {
-			width = max(1, int(int64(width)*int64(display.pixelAspectWidth)/int64(display.pixelAspectHeight)))
-		} else {
-			height = max(1, int(int64(height)*int64(display.pixelAspectHeight)/int64(display.pixelAspectWidth)))
-		}
+		width, height = nativeDisplaySize(width, height, display)
 		stretched := image.NewRGBA(image.Rect(0, 0, width, height))
 		xdraw.ApproxBiLinear.Scale(stretched, stretched.Bounds(), source, source.Bounds(), xdraw.Src, nil)
 		source = stretched
@@ -420,10 +449,14 @@ func nativeApplyDisplayTransform(source *image.RGBA, display nativeDisplayTransf
 func nativeYCbCrToRGB(y, cb, cr float64, matrix uint) (uint8, uint8, uint8) {
 	var r, g, b float64
 	switch matrix {
-	case 1, 9:
+	case 1:
 		r = y + 1.5748*cr
 		g = y - 0.1873*cb - 0.4681*cr
 		b = y + 1.8556*cb
+	case 9:
+		r = y + 1.4746*cr
+		g = y - 0.164553*cb - 0.571353*cr
+		b = y + 1.8814*cb
 	default:
 		r = y + 1.402*cr
 		g = y - 0.344136*cb - 0.714136*cr

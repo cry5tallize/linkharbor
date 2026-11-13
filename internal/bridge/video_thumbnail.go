@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"io"
@@ -35,6 +36,7 @@ type videoThumbnailer struct {
 	cacheDir      string
 	providers     []videoThumbnailProvider
 	diagnostics   *thumbnailDiagnostics
+	telemetry     ThumbnailTelemetry
 }
 
 type ffmpegThumbnailProvider struct {
@@ -62,13 +64,23 @@ func newVideoThumbnailer() *videoThumbnailer {
 }
 
 // NewVideoThumbnailer creates the process-local provider chain used by media previews.
-func NewVideoThumbnailer() *videoThumbnailer {
-	return newVideoThumbnailer()
+func NewVideoThumbnailer(telemetry ...ThumbnailTelemetry) *videoThumbnailer {
+	v := newVideoThumbnailer()
+	if v != nil && len(telemetry) > 0 {
+		v.telemetry = telemetry[0]
+	}
+	return v
 }
 
 func (v *videoThumbnailer) Diagnostics() VideoThumbnailDiagnostics {
 	if v == nil {
 		return VideoThumbnailDiagnostics{}
+	}
+	if v.telemetry != nil {
+		s := v.telemetry.ThumbnailSnapshot()
+		return VideoThumbnailDiagnostics{FFmpegAvailable: v.ffmpeg != "", FFmpegVersion: v.ffmpegVersion,
+			Session: thumbnailSummary(s.Session, s.SessionRecent), Lifetime: thumbnailSummary(s.Lifetime, s.Recent),
+			Persistent: s.Persistent, Pending: s.Pending, Dropped: s.Dropped, PersistenceError: s.PersistenceError}
 	}
 	return v.diagnostics.snapshot(v.ffmpeg != "", v.ffmpegVersion)
 }
@@ -90,9 +102,12 @@ func readFFmpegVersion(executable string) string {
 func (v *videoThumbnailer) frame(parent context.Context, path string, info os.FileInfo) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
-	trace := thumbnailTrace{atMS: time.Now().UnixMilli(), container: thumbnailContainer(path), preferredProvider: "pure_go"}
+	started := time.Now()
+	trace := thumbnailTrace{atMS: started.UnixMilli(), started: started, container: thumbnailContainer(path), preferredProvider: "pure_go"}
 	defer func() {
-		if v.diagnostics != nil {
+		if v.telemetry != nil && (trace.nativeAttempted || trace.ffmpegAttempted) {
+			v.telemetry.RecordThumbnail(trace.attempt())
+		} else if v.diagnostics != nil {
 			v.diagnostics.record(trace)
 		}
 	}()
@@ -104,13 +119,20 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	}
 	// Include a version for extraction settings. File replacement invalidates
 	// the cover even when its name and size have not changed.
-	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v2\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
+	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v3\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
 	cachePath := filepath.Join(v.cacheDir, fmt.Sprintf("video-%x.jpg", key))
 	if body, err := readVideoThumbnail(cachePath); err == nil {
 		return body, nil
 	}
 	var lastErr error
 	for _, provider := range v.providers {
+		if err := ctx.Err(); err != nil {
+			trace.status = "canceled"
+			if errors.Is(err, context.DeadlineExceeded) {
+				trace.status = "timed_out"
+			}
+			return nil, err
+		}
 		name := thumbnailProviderName(provider)
 		started := time.Now()
 		switch name {
@@ -119,13 +141,16 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 		case "ffmpeg":
 			trace.ffmpegAttempted = true
 		}
-		body, err := provider.frame(ctx, path, info)
-		if codecProvider, ok := provider.(interface{ lastCodec() string }); ok {
-			if codec := codecProvider.lastCodec(); codec != "" {
-				trace.codec = codec
-			}
+		var body []byte
+		var err error
+		if native, ok := provider.(interface {
+			frameWithCodec(context.Context, string) ([]byte, string, error)
+		}); ok {
+			body, trace.codec, err = native.frameWithCodec(ctx, path)
+		} else {
+			body, err = provider.frame(ctx, path, info)
 		}
-		durationMS := time.Since(started).Milliseconds()
+		durationMS := float64(time.Since(started)) / float64(time.Millisecond)
 		switch name {
 		case "pure_go":
 			trace.nativeDurationMS += durationMS
@@ -133,10 +158,22 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 			trace.ffmpegDurationMS += durationMS
 		}
 		if err == nil {
+			if err = ctx.Err(); err != nil {
+				trace.status = "canceled"
+				if errors.Is(err, context.DeadlineExceeded) {
+					trace.status = "timed_out"
+				}
+				return nil, err
+			}
 			if validationErr := validateVideoThumbnail(body); validationErr != nil {
 				lastErr = validationErr
 				trace.fallbackReason = "output_invalid"
 				continue
+			}
+			if err := saveVideoThumbnail(cachePath, body); err != nil {
+				trace.status = "failed"
+				trace.fallbackReason = "cache_write"
+				return nil, err
 			}
 			trace.finalProvider = name
 			trace.outputBytes = int64(len(body))
@@ -150,21 +187,21 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 				trace.ffmpegSucceeded = true
 				trace.status = "ffmpeg_success"
 			}
-			if err := saveVideoThumbnail(cachePath, body); err != nil {
-				trace.status = "failed"
-				trace.fallbackReason = "cache_write"
-				return nil, err
-			}
 			return body, nil
 		}
 		lastErr = err
 		if trace.fallbackReason == "" {
 			trace.fallbackReason = thumbnailFallbackReason(err)
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			trace.status = "canceled"
-			trace.canceled = true
-			return nil, ctx.Err()
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+				trace.status = "timed_out"
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, err
 		}
 	}
 	trace.status = "failed"

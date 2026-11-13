@@ -6,6 +6,9 @@
 import * as search$0 from "../modules/search/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as thumbnailmetrics$0 from "../modules/thumbnailmetrics/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as userspace$0 from "../modules/userspace/models.js";
 
 export interface CacheSnapshot {
@@ -14,31 +17,21 @@ export interface CacheSnapshot {
     "users": userspace$0.CacheMetrics;
 }
 
-/**
- * VideoThumbnailAttempt is a redacted result for one provider pipeline run.
- * It intentionally contains no media path, URL, command line, or process output.
- */
-export interface VideoThumbnailAttempt {
-    "at_ms": number;
-    "container": string;
-    "codec"?: string;
-    "preferred_provider": string;
-    "final_provider": string;
-    "status": string;
-    "fallback_reason"?: string;
-    "native_duration_ms": number;
-    "ffmpeg_duration_ms": number;
-    "total_duration_ms": number;
-    "output_bytes": number;
-}
+export type VideoThumbnailAttempt = thumbnailmetrics$0.Attempt;
 
-/**
- * VideoThumbnailDiagnostics is process-lifetime thumbnail provider telemetry.
- * It is deliberately in memory and bounded; it is not historical persistence.
- */
 export interface VideoThumbnailDiagnostics {
     "ffmpeg_available": boolean;
     "ffmpeg_version"?: string;
+    "session": VideoThumbnailSummary;
+    "lifetime": VideoThumbnailSummary;
+    "persistent": boolean;
+    "pending": number;
+    "dropped": number;
+    "persistence_error"?: string;
+}
+
+export interface VideoThumbnailSummary {
+    "attempts": number;
     "native_attempts": number;
     "native_successes": number;
     "native_average_duration_ms": number;

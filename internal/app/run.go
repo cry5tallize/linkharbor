@@ -47,7 +47,7 @@ func Run(assets fs.FS) (err error) {
 		}
 		return wails.Dialog.OpenFile().SetTitle("选择默认下载目录").CanChooseFiles(false).CanChooseDirectories(true).PromptForSingleSelection()
 	}
-	thumbnailer := bridge.NewVideoThumbnailer()
+	thumbnailer := bridge.NewVideoThumbnailer(runtime)
 	wails = application.New(application.Options{
 		Name: Name, Description: "多平台作品解析与下载管理",
 		Services: []application.Service{

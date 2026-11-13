@@ -8,6 +8,7 @@ import { getMonitoringView } from './api';
 import { CacheMetricsCard } from './CacheMetricsCard';
 import { MetricHelp } from './MetricHelp';
 import { RuntimeDetails } from './RuntimeDetails';
+import { ThumbnailDiagnosticsCard } from './ThumbnailDiagnosticsCard';
 import { mergeMonitoringView, milliseconds } from './monitoring-metrics';
 
 const MonitoringCharts = lazy(() => import('./MonitoringCharts'));
@@ -228,6 +229,7 @@ export function MonitoringPanel() {
         fetching={query.isFetching}
         refresh={refresh}
       />
+      <ThumbnailDiagnosticsCard automatic={automatic} visible={visible} />
     </div>
   );
 }
