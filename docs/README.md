@@ -26,6 +26,7 @@
 | [14-desktop-ux-implementation.md](14-desktop-ux-implementation.md) | 本轮UX-00至UX-08实施顺序、文件范围、接口改动与验收 |
 | [15-workspace-notes-parse-review-plan.md](15-workspace-notes-parse-review-plan.md) | 已实施的设计基线：工作空间图表、紧凑笔记库、本地WebP封面与管理、统一解析流程、分页异常与浮层安全区 |
 | [16-douyin-integration-plan.md](16-douyin-integration-plan.md) | 抖音接入实施计划与可勾选进度：账号、作品、媒体下载、作者空间、综合搜索及分阶段验收 |
+| [17-video-thumbnail-implementation-plan.md](17-video-thumbnail-implementation-plan.md) | 视频缩略图方案 B：纯 Go（mp4ff + hi264/hi265）优先、FFmpeg 兜底的实施计划与可勾选进度 |
 
 既有算法与接口记录继续保留：[MIGRATION.md](../MIGRATION.md)、[XHSAPI_PLAN.md](../XHSAPI_PLAN.md)、[NOTE_RESPONSE_PLAN.md](../NOTE_RESPONSE_PLAN.md)、[PROGRESS.md](../PROGRESS.md)。新的应用开发进度集中更新到本文档组，不另建重复台账。
 
