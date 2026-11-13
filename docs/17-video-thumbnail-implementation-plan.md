@@ -84,7 +84,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 - `[x]` 已完成，并有代码、测试或运行证据
 - `[!]` 阻塞，需要记录原因和替代方案
 
-**当前实现进度：尚未开始。本文档完成不代表任何代码任务完成。**
+**当前实现进度：** P0～P5 已提交；P5A 的 provider 诊断后端、bridge snapshot 与设置页初版已实现并待提交；P6/P7 尚未开始。
 
 ## 4. 阶段任务台账
 
@@ -101,23 +101,23 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### P1：抽象缩略图生成后端
 
-- [ ] P1-01 将当前 `videoThumbnailer` 拆分为纯 Go provider 和 FFmpeg provider，保留同一 `frame(...) ([]byte, error)` 对外行为。
-- [ ] P1-02 明确 provider 失败类型：不支持、输入损坏、解码失败、超时、取消、输出无效。
-- [ ] P1-03 纯 Go provider 失败时，取消错误直接返回；其他可 fallback 错误才进入 FFmpeg。
-- [ ] P1-04 保留 FFmpeg/FFprobe 的 PATH 探测和 Windows 隐藏窗口逻辑。
-- [ ] P1-05 保留现有超时边界、子进程输出上限、JPEG 校验和失败缓存策略。
-- [ ] P1-06 保持 `thumbnailCache` 的单一 gate，不让纯 Go 和 FFmpeg 形成双重并发放大。
+- [x] P1-01 将当前 `videoThumbnailer` 拆分为纯 Go provider 和 FFmpeg provider，保留同一 `frame(...) ([]byte, error)` 对外行为。
+- [x] P1-02 明确 provider 失败类型：不支持、输入损坏、解码失败、超时、取消、输出无效。
+- [x] P1-03 纯 Go provider 失败时，取消错误直接返回；其他可 fallback 错误才进入 FFmpeg。
+- [x] P1-04 保留 FFmpeg/FFprobe 的 PATH 探测和 Windows 隐藏窗口逻辑。
+- [x] P1-05 保留现有超时边界、子进程输出上限、JPEG 校验和失败缓存策略。
+- [x] P1-06 保持 `thumbnailCache` 的单一 gate，不让纯 Go 和 FFmpeg 形成双重并发放大。
 
 **阶段出口：** 缩略图 HTTP handler 无需知道当前使用的 provider；provider 选择、fallback 和取消行为有单元测试。
 
 ### P2：MP4/fMP4 纯 Go 解封装
 
-- [ ] P2-01 使用 `mp4ff` 的 lazy mdat 模式打开视频，避免将整个媒体文件一次性读入内存。
-- [ ] P2-02 定位第一个可用视频轨道，拒绝缺少完整样本描述的文件。
-- [ ] P2-03 读取 H.264 `avcC` 的 SPS/PPS。
-- [ ] P2-04 读取 HEVC `hvcC` 的 VPS/SPS/PPS。
-- [ ] P2-05 支持 progressive MP4 的样本范围、样本大小和同步样本读取。
-- [ ] P2-06 支持 fragmented MP4 的 `moof`/`traf`/`trun` 样本偏移、大小和 sample flags。
+- [x] P2-01 使用 `mp4ff` 的 lazy mdat 模式打开视频，避免将整个媒体文件一次性读入内存。
+- [x] P2-02 定位第一个可用视频轨道，拒绝缺少完整样本描述的文件。
+- [x] P2-03 读取 H.264 `avcC` 的 SPS/PPS。
+- [x] P2-04 读取 HEVC `hvcC` 的 VPS/SPS/PPS。
+- [x] P2-05 支持 progressive MP4 的样本范围、样本大小和同步样本读取。
+- [x] P2-06 支持 fragmented MP4 的 `moof`/`traf`/`trun` 样本偏移、大小和 sample flags。
 - [ ] P2-07 使用样本时间和轨道时长选择接近稳定目标位置的同步样本。
 - [ ] P2-08 对 `avc1`/`avc3`、`hvc1`/`hev1` 的参数集缺失情况做明确失败分类。
 - [ ] P2-09 对 WebM、FLV、未知容器返回可 fallback 的“不支持容器”错误，不尝试把整文件直接交给 codec decoder。
@@ -127,24 +127,24 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### P3：H.264/H.265 纯 Go 解码
 
-- [ ] P3-01 根据 `avcC`/`hvcC` 和 sample entry 选择 H.264 或 HEVC decoder。
-- [ ] P3-02 将 MP4 length-prefixed NALU 正确拆分；不能把完整 MP4 文件直接传给 decoder。
-- [ ] P3-03 为 H.264 样本补齐需要的 SPS/PPS，并调用 `hi264` 的样本解码 API。
-- [ ] P3-04 为 HEVC 样本补齐需要的 VPS/SPS/PPS，并调用 `hi265` 的样本解码 API。
-- [ ] P3-05 首版只把可独立解码的 IDR/CRA 同步样本作为稳定纯 Go 路径；不主动假设普通 P/B 帧可解码。
-- [ ] P3-06 如果 decoder 报告真实运动 P/B、不支持 bit depth/chroma、参数集或 slice 错误，返回 fallback 错误。
-- [ ] P3-07 禁止把“解码成功但画面不可信”当作成功；无法确认帧完整性时必须 fallback。
+- [x] P3-01 根据 `avcC`/`hvcC` 和 sample entry 选择 H.264 或 HEVC decoder。
+- [x] P3-02 将 MP4 length-prefixed NALU 正确拆分；不能把完整 MP4 文件直接传给 decoder。
+- [x] P3-03 为 H.264 样本补齐需要的 SPS/PPS，并调用 `hi264` 的样本解码 API。
+- [x] P3-04 为 HEVC 样本补齐需要的 VPS/SPS/PPS，并调用 `hi265` 的样本解码 API。
+- [x] P3-05 首版只把可独立解码的 IDR/CRA 同步样本作为稳定纯 Go 路径；不主动假设普通 P/B 帧可解码。
+- [x] P3-06 如果 decoder 报告真实运动 P/B、不支持 bit depth/chroma、参数集或 slice 错误，返回 fallback 错误。
+- [x] P3-07 禁止把“解码成功但画面不可信”当作成功；无法确认帧完整性时必须 fallback。
 - [ ] P3-08 限制解码帧宽高、像素数量、样本大小和单次 CPU/时间预算，避免损坏媒体造成资源消耗。
 
 **阶段出口：** `hi264` 和 `hi265` fixture 能生成可校验的 YUV/图像；不支持的帧类型不会返回伪造封面。
 
 ### P4：图像变换与 JPEG 输出
 
-- [ ] P4-01 将 decoder 输出的 YUV420 帧转换为 RGB 或 `image.Image`。
-- [ ] P4-02 按 `pasp` 和轨道显示尺寸计算 display aspect ratio。
-- [ ] P4-03 读取并处理 `tkhd.Matrix` 旋转；至少覆盖 0/90/180/270 度。
+- [x] P4-01 将 decoder 输出的 YUV420 帧转换为 RGB 或 `image.Image`。
+- [x] P4-02 按 `pasp` 和轨道显示尺寸计算 display aspect ratio。
+- [x] P4-03 读取并处理 `tkhd.Matrix` 旋转；至少覆盖 0/90/180/270 度。
 - [ ] P4-04 根据 `colr` 或可靠的 codec metadata 选择色彩空间和范围；未知时使用明确、可测试的默认值。
-- [ ] P4-05 将最长显示边缩放到 640，保持当前输出尺寸约束。
+- [x] P4-05 将最长显示边缩放到 640，保持当前输出尺寸约束。
 - [ ] P4-06 使用当前 JPEG 质量和 2 MiB 输出上限；超限或无效 JPEG 必须 fallback 或失败。
 - [ ] P4-07 验证竖屏、非方形像素、旋转视频的最终方向和宽高。
 
@@ -152,30 +152,30 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### P5：FFmpeg fallback 接入
 
-- [ ] P5-01 纯 Go 成功时不启动 FFmpeg/FFprobe。
-- [ ] P5-02 纯 Go 遇到不支持容器、编码、位深、色度格式、帧类型、参数集或解码错误时进入 FFmpeg。
-- [ ] P5-03 请求取消、应用关闭或父 context 超时不启动新的 fallback 子进程。
-- [ ] P5-04 FFmpeg 不存在时，纯 Go 能成功的样本仍返回缩略图；纯 Go 也失败时返回原有 unavailable 语义。
-- [ ] P5-05 fallback 继续使用当前随机时间点和第 0 秒重试行为，避免普通运动视频的封面质量退化。
-- [ ] P5-06 区分“纯 Go 不支持但 fallback 成功”和“两个 provider 都失败”，便于后续统计覆盖率。
-- [ ] P5-07 不将含有用户路径或媒体内容的命令行输出写入日志。
+- [x] P5-01 纯 Go 成功时不启动 FFmpeg/FFprobe。
+- [x] P5-02 纯 Go遇到不支持容器、编码、位深、色度格式、帧类型、参数集或解码错误时进入 FFmpeg。
+- [x] P5-03 请求取消、应用关闭或父 context 超时不启动新的 fallback 子进程。
+- [x] P5-04 FFmpeg 不存在时，纯 Go能成功的样本仍返回缩略图；纯 Go也失败时返回原有 unavailable 语义。
+- [x] P5-05 fallback 继续使用当前随机时间点和第 0 秒重试行为，避免普通运动视频的封面质量退化。
+- [x] P5-06 区分“纯 Go不支持但 fallback 成功”和“两个 provider 都失败”，便于后续统计覆盖率。
+- [x] P5-07 不将含有用户路径或媒体内容的命令行输出写入日志。
 
 **阶段出口：** 支持矩阵中的纯 Go样本不依赖 FFmpeg；复杂样本仍能通过 FFmpeg 保持原有结果。
 
 ### P5A：缩略图 provider 可观测性与设置页
 
-- [ ] P5A-01 为每次缩略图生成记录 provider 尝试和最终结果：`pure_go`、`ffmpeg` 或 `none`。
-- [ ] P5A-02 记录纯 Go尝试数、成功数、因不支持进入 fallback 的次数、FFmpeg 尝试数、FFmpeg 成功数、最终失败数和取消数。
+- [x] P5A-01 为每次缩略图生成记录 provider 尝试和最终结果：`pure_go`、`ffmpeg` 或 `none`。
+- [x] P5A-02 记录纯 Go尝试数、成功数、因不支持进入 fallback 的次数、FFmpeg 尝试数、FFmpeg 成功数、最终失败数和取消数。
 - [ ] P5A-03 记录 fallback 原因分类：容器不支持、编码不支持、位深/色度不支持、缺少参数集、样本/box 解析失败、decoder 失败、输出校验失败和其他错误；不记录原始媒体内容。
 - [ ] P5A-04 记录纯 Go耗时、FFmpeg耗时、总耗时、输出字节数和最近结果；耗时使用持续时间，不当作时间戳展示。
-- [ ] P5A-05 增加有界的进程内诊断状态：计数器加最近结果 ring buffer；不把媒体路径、签名 URL、Cookie、FFmpeg 完整命令或 stderr 持久化到数据库。
+- [x] P5A-05 增加有界的进程内诊断状态：计数器加最近结果 ring buffer；不把媒体路径、签名 URL、Cookie、FFmpeg 完整命令或 stderr 持久化到数据库。
 - [ ] P5A-06 增加设置页视频缩略图诊断区域，展示纯 Go命中数、FFmpeg fallback 数、最终失败数、fallback 率、平均/最近耗时和当前 FFmpeg 可用性。
 - [ ] P5A-07 在设置页展示最近有限条结果：时间、容器、codec、首选 provider、最终 provider、结果、fallback 原因、耗时和输出大小；路径和原始错误内容只显示脱敏后的错误分类。
-- [ ] P5A-08 增加 bridge 查询接口返回诊断快照；读取快照不能触发媒体读取、解码、FFmpeg 进程或网络请求。
-- [ ] P5A-09 纯 Go成功、纯 Go失败后 FFmpeg成功、两者都失败和请求取消分别产生可区分的 UI 状态，不能把 fallback 成功显示成纯 Go成功。
-- [ ] P5A-10 统计更新必须线程安全、有界且不阻塞缩略图生成；设置页关闭或未打开时仍正常统计。
-- [ ] P5A-11 应用重启后清空进程内诊断统计；设置页明确标注统计生命周期，不伪装成历史累计数据。
-- [ ] P5A-12 设置页只提供观测，不提供未经验证的“强制纯 Go”或“强制 FFmpeg”生产开关；如需手动诊断，另建受控测试动作并记录结果。
+- [x] P5A-08 增加 bridge 查询接口返回诊断快照；读取快照不能触发媒体读取、解码、FFmpeg 进程或网络请求。
+- [x] P5A-09 纯 Go成功、纯 Go失败后 FFmpeg成功、两者都失败和请求取消分别产生可区分的 UI 状态，不能把 fallback 成功显示成纯 Go成功。
+- [x] P5A-10 统计更新必须线程安全、有界且不阻塞缩略图生成；设置页关闭或未打开时仍正常统计。
+- [x] P5A-11 应用重启后清空进程内诊断统计；设置页明确标注统计生命周期，不伪装成历史累计数据。
+- [x] P5A-12 设置页只提供观测，不提供未经验证的“强制纯 Go”或“强制 FFmpeg”生产开关；如需手动诊断，另建受控测试动作并记录结果。
 
 **阶段出口：** 每次缩略图请求都能区分纯 Go成功、FFmpeg fallback成功和最终失败；设置页能读取有界快照并展示触发原因，读取诊断不触发新的媒体处理。
 
@@ -406,3 +406,4 @@ Windows 运行验收还需要：
 | --- | --- |
 | 初始版本 | 确定方案 B：纯 Go 优先，FFmpeg 兜底；本文件只定义实施计划，不代表代码已修改 |
 | 可观测性补充 | 增加设置页 provider 诊断、纯 Go/FFmpeg 触发结果、fallback 原因、进程内统计和验收清单；实现进度仍为未开始 |
+| 首轮实现 | 已完成 provider 链、MP4/fMP4 样本提取、H.264/H.265 纯 Go解码、JPEG 显示变换、FFmpeg fallback 和设置页诊断初版；后续继续补齐安全边界、平均耗时、codec 诊断与 P6/P7 验收 |

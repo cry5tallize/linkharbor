@@ -18,6 +18,7 @@ import { useTheme } from '@/app/theme/context';
 import { updateGeneral, chooseOutputDirectory } from './api';
 import { MonitoringPanel } from './MonitoringPanel';
 import { UnsavedSettingsGuard } from './UnsavedSettingsGuard';
+import { ThumbnailDiagnosticsCard } from './ThumbnailDiagnosticsCard';
 
 type FormValues = Pick<General, 'theme_mode' | 'max_concurrent_notes' | 'output_directory'>;
 const pickValues = (settings: General): FormValues => ({
@@ -306,6 +307,9 @@ function GeneralSettings() {
           </Card>
         </div>
       </Form>
+      <div className="settings-grid settings-secondary">
+        <ThumbnailDiagnosticsCard />
+      </div>
       <div className="settings-grid settings-secondary">
         <Card
           className="settings-card settings-data-card"

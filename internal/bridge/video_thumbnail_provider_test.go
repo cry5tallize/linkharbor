@@ -14,6 +14,10 @@ import (
 
 type thumbnailProviderFunc func(context.Context, string, os.FileInfo) ([]byte, error)
 
+func (f thumbnailProviderFunc) name() string {
+	return "test"
+}
+
 func (f thumbnailProviderFunc) frame(ctx context.Context, path string, info os.FileInfo) ([]byte, error) {
 	return f(ctx, path, info)
 }

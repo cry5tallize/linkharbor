@@ -22,19 +22,25 @@ import (
 // Providers are ordered: the first successful provider wins, while unsupported
 // inputs may fall through to the next provider.
 type videoThumbnailProvider interface {
+	name() string
 	frame(context.Context, string, os.FileInfo) ([]byte, error)
 }
 
 // Optional local tools only: never download a binary or send media to a service.
 type videoThumbnailer struct {
-	ffmpeg    string
-	ffprobe   string
-	cacheDir  string
-	providers []videoThumbnailProvider
+	ffmpeg      string
+	ffprobe     string
+	cacheDir    string
+	providers   []videoThumbnailProvider
+	diagnostics *thumbnailDiagnostics
 }
 
 type ffmpegThumbnailProvider struct {
 	owner *videoThumbnailer
+}
+
+func (p *ffmpegThumbnailProvider) name() string {
+	return "ffmpeg"
 }
 
 func (p *ffmpegThumbnailProvider) frame(ctx context.Context, path string, info os.FileInfo) ([]byte, error) {
@@ -48,16 +54,36 @@ func newVideoThumbnailer() *videoThumbnailer {
 	}
 	ffmpeg, _ := exec.LookPath("ffmpeg")
 	ffprobe, _ := exec.LookPath("ffprobe")
-	v := &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache")}
+	v := &videoThumbnailer{ffmpeg: ffmpeg, ffprobe: ffprobe, cacheDir: filepath.Join(filepath.Dir(executable), ".cache"), diagnostics: &thumbnailDiagnostics{}}
 	v.providers = []videoThumbnailProvider{&nativeThumbnailProvider{}, &ffmpegThumbnailProvider{owner: v}}
 	return v
+}
+
+// NewVideoThumbnailer creates the process-local provider chain used by media previews.
+func NewVideoThumbnailer() *videoThumbnailer {
+	return newVideoThumbnailer()
+}
+
+func (v *videoThumbnailer) Diagnostics() VideoThumbnailDiagnostics {
+	if v == nil {
+		return VideoThumbnailDiagnostics{}
+	}
+	return v.diagnostics.snapshot(v.ffmpeg != "")
 }
 
 func (v *videoThumbnailer) frame(parent context.Context, path string, info os.FileInfo) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
+	trace := thumbnailTrace{atMS: time.Now().UnixMilli(), container: thumbnailContainer(path), preferredProvider: "pure_go"}
+	defer func() {
+		if v.diagnostics != nil {
+			v.diagnostics.record(trace)
+		}
+	}()
 	path, err := filepath.Abs(path)
 	if err != nil {
+		trace.status = "failed"
+		trace.fallbackReason = "path_error"
 		return nil, err
 	}
 	// Include a version for extraction settings. File replacement invalidates
@@ -69,18 +95,53 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	}
 	var lastErr error
 	for _, provider := range v.providers {
+		name := thumbnailProviderName(provider)
+		started := time.Now()
+		switch name {
+		case "pure_go":
+			trace.nativeAttempted = true
+		case "ffmpeg":
+			trace.ffmpegAttempted = true
+		}
 		body, err := provider.frame(ctx, path, info)
+		durationMS := time.Since(started).Milliseconds()
+		switch name {
+		case "pure_go":
+			trace.nativeDurationMS += durationMS
+		case "ffmpeg":
+			trace.ffmpegDurationMS += durationMS
+		}
 		if err == nil {
+			trace.finalProvider = name
+			trace.outputBytes = int64(len(body))
+			if name == "pure_go" {
+				trace.nativeSucceeded = true
+				trace.status = "native_success"
+			} else if trace.nativeAttempted {
+				trace.ffmpegSucceeded = true
+				trace.status = "ffmpeg_fallback_success"
+			} else {
+				trace.ffmpegSucceeded = true
+				trace.status = "ffmpeg_success"
+			}
 			if err := saveVideoThumbnail(cachePath, body); err != nil {
+				trace.status = "failed"
+				trace.fallbackReason = "cache_write"
 				return nil, err
 			}
 			return body, nil
 		}
 		lastErr = err
+		if trace.fallbackReason == "" {
+			trace.fallbackReason = thumbnailFallbackReason(err)
+		}
 		if ctx.Err() != nil {
+			trace.status = "canceled"
+			trace.canceled = true
 			return nil, ctx.Err()
 		}
 	}
+	trace.status = "failed"
 	if lastErr != nil {
 		return nil, lastErr
 	}

@@ -25,6 +25,10 @@ var errNativeThumbnailUnsupported = errors.New("native thumbnail unsupported")
 
 type nativeThumbnailProvider struct{}
 
+func (p *nativeThumbnailProvider) name() string {
+	return "pure_go"
+}
+
 type nativeCodec uint8
 
 const (

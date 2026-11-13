@@ -47,12 +47,13 @@ func Run(assets fs.FS) (err error) {
 		}
 		return wails.Dialog.OpenFile().SetTitle("选择默认下载目录").CanChooseFiles(false).CanChooseDirectories(true).PromptForSingleSelection()
 	}
+	thumbnailer := bridge.NewVideoThumbnailer()
 	wails = application.New(application.Options{
 		Name: Name, Description: "多平台作品解析与下载管理",
 		Services: []application.Service{
 			application.NewService(bridge.NewLifecycleService(runtime)),
 			application.NewService(bridge.NewAppService(runtime, appearance)),
-			application.NewService(bridge.NewSettingsService(runtime)),
+			application.NewService(bridge.NewSettingsService(runtime, thumbnailer)),
 			application.NewService(bridge.NewAccountService(runtime)),
 			application.NewService(bridge.NewNoteService(runtime)),
 			application.NewService(bridge.NewNoteManagementService(runtime)),
@@ -66,7 +67,7 @@ func Run(assets fs.FS) (err error) {
 			application.NewService(bridge.NewDownloadService(runtime, filemanager.OpenDirectory)),
 			application.NewService(bridge.NewFileService(chooseDirectory)),
 		},
-		Assets: application.AssetOptions{Handler: bridge.NoteCoverHandler(runtime, bridge.DownloadMediaHandler(runtime, application.AssetFileServerFS(assets)))},
+		Assets: application.AssetOptions{Handler: bridge.NoteCoverHandler(runtime, bridge.DownloadMediaHandler(runtime, application.AssetFileServerFS(assets), thumbnailer))},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: instanceID,
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {

@@ -10,10 +10,24 @@ type SettingsProvider interface {
 	UpdateGeneral(context.Context, settings.UpdateGeneral) (settings.General, error)
 }
 
-type SettingsService struct{ backend SettingsProvider }
+type SettingsService struct {
+	backend     SettingsProvider
+	thumbnailer *videoThumbnailer
+}
 
-func NewSettingsService(backend SettingsProvider) *SettingsService {
-	return &SettingsService{backend: backend}
+func NewSettingsService(backend SettingsProvider, thumbnailers ...*videoThumbnailer) *SettingsService {
+	var thumbnailer *videoThumbnailer
+	if len(thumbnailers) > 0 {
+		thumbnailer = thumbnailers[0]
+	}
+	return &SettingsService{backend: backend, thumbnailer: thumbnailer}
+}
+
+func (s *SettingsService) GetThumbnailDiagnostics(_ context.Context) VideoThumbnailDiagnostics {
+	if s.thumbnailer == nil {
+		return VideoThumbnailDiagnostics{}
+	}
+	return s.thumbnailer.Diagnostics()
 }
 
 func (s *SettingsService) GetGeneral(ctx context.Context) (settings.General, error) {

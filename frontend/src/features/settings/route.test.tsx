@@ -1,19 +1,31 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
-import { Profile, ThemeMode, type Bootstrap, type General } from '@/shared/contracts';
+import {
+  Profile,
+  ThemeMode,
+  type Bootstrap,
+  type General,
+  type VideoThumbnailDiagnostics,
+} from '@/shared/contracts';
 import { RuntimeState } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/bridge/dto/models';
 import { BootstrapContext, bootstrapKey } from '@/app/bootstrap-context';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
 import { MemoryRouter } from 'react-router';
 import { monitoringFixture } from '@/test/monitoring-fixtures';
 import { Component } from './route';
-import { chooseOutputDirectory, updateGeneral, getMonitoringView } from './api';
+import {
+  chooseOutputDirectory,
+  updateGeneral,
+  getMonitoringView,
+  getThumbnailDiagnostics,
+} from './api';
 
 vi.mock('./api', () => ({
   chooseOutputDirectory: vi.fn(),
   updateGeneral: vi.fn(),
   getMonitoringView: vi.fn(),
+  getThumbnailDiagnostics: vi.fn(),
 }));
 vi.mock('./MonitoringCharts', () => ({ default: () => <div>运行趋势</div> }));
 vi.mock('./CoverCacheSettings', () => ({ CoverCacheSettings: () => <div>封面缓存</div> }));
@@ -35,10 +47,27 @@ const bootstrap: Bootstrap = {
     updated_at_ms: 1_791_024_000_987,
   },
 };
+
+const thumbnailDiagnostics: VideoThumbnailDiagnostics = {
+  ffmpeg_available: true,
+  native_attempts: 0,
+  native_successes: 0,
+  fallbacks: 0,
+  ffmpeg_attempts: 0,
+  ffmpeg_successes: 0,
+  failures: 0,
+  cancellations: 0,
+  recent: [],
+};
 const preferences = () => within(document.getElementById('settings-preferences')!);
 
-function renderSettings(overrides: Partial<General> = {}, initialEntry = '/settings') {
+function renderSettings(
+  overrides: Partial<General> = {},
+  initialEntry = '/settings',
+  diagnostics: VideoThumbnailDiagnostics = thumbnailDiagnostics,
+) {
   vi.mocked(getMonitoringView).mockResolvedValue(monitoringFixture());
+  vi.mocked(getThumbnailDiagnostics).mockResolvedValue(diagnostics);
   const configured = { ...bootstrap, settings: { ...bootstrap.settings, ...overrides } };
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(bootstrapKey, configured);
@@ -215,6 +244,31 @@ describe('settings commands', () => {
         expected_revision: 2,
       }),
     );
+  });
+  it('shows native thumbnail outcomes and runtime scope', async () => {
+    const diagnostics: VideoThumbnailDiagnostics = {
+      ...thumbnailDiagnostics,
+      native_attempts: 1,
+      native_successes: 1,
+      recent: [
+        {
+          at_ms: 1,
+          container: 'mp4',
+          preferred_provider: 'pure_go',
+          final_provider: 'pure_go',
+          status: 'native_success',
+          fallback_reason: '',
+          native_duration_ms: 4,
+          ffmpeg_duration_ms: 0,
+          total_duration_ms: 4,
+          output_bytes: 100,
+        },
+      ],
+    };
+    renderSettings({}, '/settings', diagnostics);
+    expect(await screen.findByText('视频缩略图诊断')).toBeInTheDocument();
+    expect(screen.getByText('mp4')).toBeInTheDocument();
+    expect(screen.getAllByText('纯 Go成功').length).toBeGreaterThan(0);
   });
   it('shows a validation message instead of saving an invalid concurrency value', async () => {
     renderSettings();

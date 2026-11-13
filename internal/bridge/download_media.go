@@ -14,8 +14,12 @@ import (
 )
 
 // Media is addressed by persisted IDs, never a path supplied by the webview.
-func DownloadMediaHandler(backend DownloadBackend, assets http.Handler) http.Handler {
-	cache := &thumbnailCache{files: make(map[string]thumbnailEntry), gate: make(chan struct{}, 1), video: newVideoThumbnailer()}
+func DownloadMediaHandler(backend DownloadBackend, assets http.Handler, thumbnailers ...*videoThumbnailer) http.Handler {
+	video := newVideoThumbnailer()
+	if len(thumbnailers) > 0 {
+		video = thumbnailers[0]
+	}
+	cache := &thumbnailCache{files: make(map[string]thumbnailEntry), gate: make(chan struct{}, 1), video: video}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/download-media/") {
 			assets.ServeHTTP(w, r)

@@ -13,3 +13,36 @@ export interface CacheSnapshot {
     "search": search$0.CacheMetrics;
     "users": userspace$0.CacheMetrics;
 }
+
+/**
+ * VideoThumbnailAttempt is a redacted result for one provider pipeline run.
+ * It intentionally contains no media path, URL, command line, or process output.
+ */
+export interface VideoThumbnailAttempt {
+    "at_ms": number;
+    "container": string;
+    "preferred_provider": string;
+    "final_provider": string;
+    "status": string;
+    "fallback_reason"?: string;
+    "native_duration_ms": number;
+    "ffmpeg_duration_ms": number;
+    "total_duration_ms": number;
+    "output_bytes": number;
+}
+
+/**
+ * VideoThumbnailDiagnostics is process-lifetime thumbnail provider telemetry.
+ * It is deliberately in memory and bounded; it is not historical persistence.
+ */
+export interface VideoThumbnailDiagnostics {
+    "ffmpeg_available": boolean;
+    "native_attempts": number;
+    "native_successes": number;
+    "fallbacks": number;
+    "ffmpeg_attempts": number;
+    "ffmpeg_successes": number;
+    "failures": number;
+    "cancellations": number;
+    "recent": VideoThumbnailAttempt[] | null;
+}

@@ -9,8 +9,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as settings$0 from "../modules/settings/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 export function GetGeneral(): $CancellablePromise<settings$0.General> {
     return $Call.ByID(2228731153);
+}
+
+export function GetThumbnailDiagnostics(): $CancellablePromise<$models.VideoThumbnailDiagnostics> {
+    return $Call.ByID(2789885555);
 }
 
 export function UpdateGeneral(input: settings$0.UpdateGeneral): $CancellablePromise<settings$0.General> {

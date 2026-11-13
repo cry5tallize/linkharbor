@@ -33,6 +33,7 @@ import type {
 } from '../contracts';
 import type { StartParse, NoteListInput } from '../contracts';
 import type { UpdateGeneral, CreateAccount, UpdateAccount, ReplaceCookie } from '../contracts';
+import type { VideoThumbnailDiagnostics } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/bridge/models';
 
 async function withSignal<T>(call: CancellablePromise<T>, signal?: AbortSignal): Promise<T> {
   const cancel = () => call.cancel();
@@ -48,6 +49,8 @@ async function withSignal<T>(call: CancellablePromise<T>, signal?: AbortSignal):
 export const getBootstrap = (signal?: AbortSignal) => withSignal(AppService.GetBootstrap(), signal);
 export const updateGeneral = (input: UpdateGeneral) =>
   withSignal(SettingsService.UpdateGeneral(input));
+export const getThumbnailDiagnostics = (signal?: AbortSignal): Promise<VideoThumbnailDiagnostics> =>
+  withSignal(SettingsService.GetThumbnailDiagnostics(), signal);
 export const setWindowAppearance = (dark: boolean) =>
   withSignal(AppService.SetWindowAppearance(dark));
 export const chooseOutputDirectory = () => withSignal(FileService.ChooseOutputDirectory());
