@@ -178,6 +178,23 @@ function ThumbnailDiagnosticsContent({ value }: { value: Summary }) {
   ];
   return (
     <>
+      <div className="thumbnail-codecs" role="group" aria-label="编码提取次数">
+        <div>
+          <span>H.264</span>
+          <strong>{number(value.h264_attempts ?? 0)}</strong>
+          <span>次提取</span>
+        </div>
+        <div>
+          <span>H.265</span>
+          <strong>{number(value.h265_attempts ?? 0)}</strong>
+          <span>次提取</span>
+        </div>
+        <small>
+          {value.codec_stats_since_ms
+            ? `编码分类自 ${new Date(value.codec_stats_since_ms).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })} 起统计`
+            : '编码分类从本次升级后开始统计'}
+        </small>
+      </div>
       <div className="thumbnail-summary">
         <div className="thumbnail-coverage">
           <span>原生提取成功率</span>

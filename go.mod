@@ -1,14 +1,14 @@
 module github.com/cry5tallize/linkharbor
 
-go 1.27
+go 1.27.0
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/Eyevinn/hi264 v0.12.2
-	github.com/Eyevinn/hi265 v0.6.2
 	github.com/Eyevinn/mp4ff v0.62.1
 	github.com/bogdanfinn/fhttp v0.7.3
 	github.com/bogdanfinn/tls-client v1.18.1
+	github.com/cry5tallize/goavc v1.0.2-0.20261115192221-6af0bec86e59
+	github.com/gen2brain/h265 v0.2.5
 	github.com/gen2brain/webp v0.6.4
 	github.com/joho/godotenv v1.5.1
 	github.com/klauspost/compress v1.20.4

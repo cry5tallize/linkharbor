@@ -43,4 +43,7 @@ export interface VideoThumbnailSummary {
     "failures": number;
     "cancellations": number;
     "recent": VideoThumbnailAttempt[] | null;
+    "h264_attempts": number;
+    "h265_attempts": number;
+    "codec_stats_since_ms": number;
 }

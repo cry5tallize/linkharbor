@@ -21,8 +21,8 @@
 | 组件 | 职责 |
 | --- | --- |
 | `github.com/Eyevinn/mp4ff` | MP4/MOV/fMP4 容器解析、视频轨道和样本提取、同步样本定位、`avcC`/`hvcC` 读取 |
-| `github.com/Eyevinn/hi264` | H.264/AVC 纯 Go 解码 |
-| `github.com/Eyevinn/hi265` | H.265/HEVC 纯 Go 解码 |
+| `github.com/cry5tallize/goavc`（rc1，6af0bec） | H.264/AVC 纯 Go 解码，完整 AU 输入、严格拒绝损坏图片 |
+| `github.com/gen2brain/h265/hevc`（v0.2.5） | H.265/HEVC 纯 Go 解码，单线程、限制像素、拒绝损坏图片 |
 | FFmpeg/FFprobe | 纯 Go 路径无法覆盖时的兼容性兜底，以及保持任意时间点抽帧能力 |
 | 项目现有 JPEG/图像处理代码 | YUV 转 RGB、缩放、旋转、像素宽高比处理和 JPEG 输出 |
 
@@ -53,7 +53,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### 1.3 不承诺的行为
 
-纯 Go 路径不承诺覆盖所有视频编码特性。`hi264`/`hi265` 当前主要支持 IDR/CRA 和部分 P-Skip，不支持普通真实运动的完整 P/B 帧解码；10-bit、非 4:2:0 和其他编码不纳入纯 Go 保证范围。
+H.264 使用 `goavc` rc1（6af0bec），H.265 使用 `gen2brain/h265 v0.2.5`。当前缩略图只取独立同步样本，并只放行 8-bit YUV420；10-bit、非 4:2:0、HDR 和其他编码继续由 FFmpeg 兜底。
 
 这些情况必须进入 FFmpeg fallback，而不是返回一张可能错误的图片。
 
@@ -90,7 +90,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### P0：方案与依赖冻结
 
-- [ ] P0-01 确认 `mp4ff`、`hi264`、`hi265` 的版本和 Go module 兼容性。
+- [x] P0-01 固定 `mp4ff v0.62.1`、`goavc rc1`（6af0bec）、`gen2brain/h265 v0.2.5`，验证 Go module 与 Windows 构建兼容性。
 - [ ] P0-02 核对当前下载样本的容器分布：MP4、MOV、M4V、WebM、FLV。
 - [ ] P0-03 核对当前下载样本的编码分布：H.264、HEVC、10-bit、HDR、其他编码。
 - [ ] P0-04 固定纯 Go 路径的输入契约：MP4/MOV/fMP4、H.264/HEVC、8-bit、4:2:0。
@@ -129,14 +129,14 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 - [x] P3-01 根据 `avcC`/`hvcC` 和 sample entry 选择 H.264 或 HEVC decoder。
 - [x] P3-02 将 MP4 length-prefixed NALU 正确拆分；不能把完整 MP4 文件直接传给 decoder。
-- [x] P3-03 为 H.264 样本补齐需要的 SPS/PPS，并调用 `hi264` 的样本解码 API。
-- [x] P3-04 为 HEVC 样本补齐需要的 VPS/SPS/PPS，并调用 `hi265` 的样本解码 API。
+- [x] P3-03 为 H.264 样本补齐 SPS/PPS，以完整 Annex-B AU 调用 goavc SendPacket，Flush 排空后复制并释放输出帧。
+- [x] P3-04 为 HEVC 样本补齐 VPS/SPS/PPS，逐 NAL 调用 `gen2brain/h265`，Flush 延迟图片并检查 Corrupt；裁剪复制后释放 decoder 图片。
 - [x] P3-05 首版只把可独立解码的 IDR/CRA 同步样本作为稳定纯 Go 路径；不主动假设普通 P/B 帧可解码。
 - [x] P3-06 如果 decoder 报告真实运动 P/B、不支持 bit depth/chroma、参数集或 slice 错误，返回 fallback 错误。
 - [x] P3-07 禁止把“解码成功但画面不可信”当作成功；无法确认帧完整性时必须 fallback。
 - [x] P3-08 限制解码帧宽高、像素数量、样本大小和单次 CPU/时间预算，避免损坏媒体造成资源消耗。
 
-**阶段出口：** `hi264` 和 `hi265` fixture 能生成可校验的 YUV/图像；不支持的帧类型不会返回伪造封面。
+**阶段出口：** H.264 和 HEVC fixture 能生成可校验的 YUV/图像；损坏、无输出或不支持的帧类型不会返回伪造封面。
 
 ### P4：图像变换与 JPEG 输出
 
@@ -381,7 +381,7 @@ Windows 运行验收还需要：
 
 | 风险 | 影响 | 处理决定 |
 | --- | --- | --- |
-| hi264/hi265 不支持普通真实运动 P/B | 纯 Go无法覆盖任意目标帧 | 关键帧优先；失败/复杂样本交 FFmpeg |
+| H.264/HEVC 当前只取同步样本 | 不能直接覆盖任意目标时间点 | 关键帧优先；缺参考帧、Corrupt、失败/复杂样本交 FFmpeg |
 | MP4 不是裸码流 | codec decoder 无法直接读取 | 保留 `mp4ff`，不自行重写 MP4 parser |
 | WebM/FLV 不属于 MP4 | 纯 Go不适用 | 直接 fallback FFmpeg |
 | 10-bit/HDR/非 4:2:0 | decoder可能拒绝 | 明确 fallback，不返回伪造图片 |
@@ -413,6 +413,7 @@ Windows 运行验收还需要：
 | Codec 观测 | provider 诊断最近结果增加 H.264/HEVC codec 标签；设置页展示 codec、FFmpeg 版本与平均耗时，前端类型检查通过 |
 | Fallback 安全 | 使用 FFmpeg 生成的 H.264 10-bit 样本验证 hi264 decoder panic 被转换为 fallback，FFmpeg 兜底成功；不支持输入不会崩溃进程 |
 | 诊断持久化与质量复查 | 卡片统一移至指标监控，重做主题与信息层级；独立 metrics.sqlite 保存累计与有界明细；补齐原生资源、色彩、取消和结果口径检查，增加真实视频与持久化回归 |
+| H.265 解码器替换 | 使用 gen2brain/h265 v0.2.5 替换 Eyevinn/hi265；H.264 继续用原库。HEVC 增加单线程、像素预算、Corrupt/空输出/多图片拒绝、裁剪与内存所有权处理；缓存版本升级 v4。10-bit 等格式继续兜底 |
 
 ## 13. 诊断持久化与代码质量复查
 
@@ -433,3 +434,5 @@ Windows 运行验收还需要：
 当前解码库的 `DecodeNALUs` 是没有 context 参数的同步调用：取消在解封装/解码阶段边界与目标图采样循环检查；15 秒是协作式预算，不能强制打断正在运行的单次库解码。不会通过丢弃 goroutine 伪造超时。硬隔离和完整外部视频格式矩阵属于后续范围，不能把本轮测试解释为任意视频兼容保证。
 
 本轮验证（2026-11-13）：Go 全量测试（`-p 1`）、相关 bridge/thumbnailmetrics/storage/app 竞态测试、`go vet ./...`、`pnpm check`、设置页与诊断卡片 16 项测试、前端生产构建和 `wails3 build` 通过。浏览器检查浅色、深色、窄布局和空状态，无页面横向溢出。前端全量测试 152/153 通过，下载列表视图恢复用例失败；该用例在原提交 `cbbc37a` 的独立前端副本也复现相同失败，本轮未修改下载列表。
+
+H.265 替换专项：Go 全量测试、bridge 竞态测试、静态检查和 Windows 生产构建通过。新增 HEVC MP4/fMP4、带显示重排的同步样本、可见 YUV 哈希、裁剪原点、丢片拒绝、10-bit 兜底、取消与图片内存所有权回归；H.264 继续使用原来的 hi264 v0.12.2。

@@ -26,6 +26,9 @@ type VideoThumbnailSummary struct {
 	Failures                int64                   `json:"failures"`
 	Cancellations           int64                   `json:"cancellations"`
 	Recent                  []VideoThumbnailAttempt `json:"recent"`
+	H264Attempts            int64                   `json:"h264_attempts"`
+	H265Attempts            int64                   `json:"h265_attempts"`
+	CodecStatsSinceMS       int64                   `json:"codec_stats_since_ms"`
 }
 
 type VideoThumbnailDiagnostics struct {
@@ -94,7 +97,7 @@ func thumbnailSummary(t thumbnailmetrics.Totals, recent []thumbnailmetrics.Attem
 	v := VideoThumbnailSummary{Attempts: t.Attempts, NativeAttempts: t.NativeAttempts, NativeSuccesses: t.NativeSuccesses,
 		Fallbacks: t.Fallbacks, FFmpegAttempts: t.FFmpegAttempts, FFmpegSuccesses: t.FFmpegSuccesses,
 		LastTotalDurationMS: t.LastTotalDurationMS, Failures: t.Failures, Cancellations: t.Cancellations,
-		Recent: append([]thumbnailmetrics.Attempt{}, recent...)}
+		Recent: append([]thumbnailmetrics.Attempt{}, recent...), H264Attempts: t.H264Attempts, H265Attempts: t.H265Attempts, CodecStatsSinceMS: t.CodecStatsSinceMS}
 	if t.NativeAttempts > 0 {
 		v.NativeAverageDurationMS = t.NativeDurationMS / float64(t.NativeAttempts)
 	}

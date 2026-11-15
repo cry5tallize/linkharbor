@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,9 @@ vi.mock('./api', () => ({ getThumbnailDiagnostics: vi.fn() }));
 
 const summary: VideoThumbnailDiagnostics['session'] = {
   attempts: 2,
+  h264_attempts: 1,
+  h265_attempts: 1,
+  codec_stats_since_ms: 1791024000000,
   native_attempts: 2,
   native_successes: 1,
   native_average_duration_ms: 0.5,
@@ -47,7 +50,14 @@ const diagnostics: VideoThumbnailDiagnostics = {
   pending: 0,
   dropped: 0,
   session: summary,
-  lifetime: { ...summary, attempts: 10, native_attempts: 10, native_successes: 9 },
+  lifetime: {
+    ...summary,
+    attempts: 10,
+    native_attempts: 10,
+    native_successes: 9,
+    h264_attempts: 7,
+    h265_attempts: 3,
+  },
 };
 
 function setup(props: { automatic?: boolean; visible?: boolean } = {}, data = diagnostics) {
@@ -65,12 +75,21 @@ describe('thumbnail diagnostics', () => {
   it('switches scopes locally and expands redacted details', async () => {
     setup();
     await screen.findByText('共 2 次');
+    expect(
+      within(screen.getByRole('group', { name: '编码提取次数' })).getAllByText('1'),
+    ).toHaveLength(2);
     expect(screen.getByText('50.0%')).toBeInTheDocument();
     expect(screen.getByText('<1 ms')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '展开提取详情 1' }));
     expect(screen.getByText('兜底或失败原因：位深或色度不支持')).toBeVisible();
     fireEvent.click(screen.getByText('历史累计'));
     expect(screen.getByText('共 10 次')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: '编码提取次数' })).getByText('7'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: '编码提取次数' })).getByText('3'),
+    ).toBeInTheDocument();
     expect(screen.getByText('90.0%')).toBeInTheDocument();
     expect(getThumbnailDiagnostics).toHaveBeenCalledTimes(1);
   });

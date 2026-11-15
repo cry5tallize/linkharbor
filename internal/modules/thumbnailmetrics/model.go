@@ -33,10 +33,22 @@ type Totals struct {
 	LastTotalDurationMS float64 `json:"last_total_duration_ms"`
 	LastAtMS            int64   `json:"last_at_ms"`
 	Attempts            int64   `json:"attempts"`
+	H264Attempts        int64   `json:"h264_attempts"`
+	H265Attempts        int64   `json:"h265_attempts"`
+	CodecStatsSinceMS   int64   `json:"codec_stats_since_ms"`
 }
 
 func (t *Totals) Add(a Attempt) {
 	t.Attempts++
+	if t.CodecStatsSinceMS == 0 {
+		t.CodecStatsSinceMS = a.AtMS
+	}
+	switch a.Codec {
+	case "h264":
+		t.H264Attempts++
+	case "hevc", "h265":
+		t.H265Attempts++
+	}
 	if a.NativeAttempted {
 		t.NativeAttempts++
 		t.NativeDurationMS += a.NativeDurationMS

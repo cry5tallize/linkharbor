@@ -50,6 +50,9 @@ const bootstrap: Bootstrap = {
 
 const thumbnailSummary: VideoThumbnailDiagnostics['session'] = {
   attempts: 0,
+  h264_attempts: 0,
+  h265_attempts: 0,
+  codec_stats_since_ms: 0,
   native_attempts: 0,
   native_successes: 0,
   fallbacks: 0,

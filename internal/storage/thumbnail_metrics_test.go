@@ -84,3 +84,44 @@ func TestMetricsBoundsDetailsWithoutReducingTotals(t *testing.T) {
 		t.Fatalf("retention n=%d totals=%+v recent=%d", n, totals, len(recent))
 	}
 }
+
+func TestMetricsCodecCountersPersistAndPreserveLegacyTotals(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "metrics.sqlite")
+	s, err := OpenMetrics(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Historical aggregates predate codec counters; never invent counts for
+	// expired events. The new breakdown has its own explicit start timestamp.
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO thumbnail_totals(id,payload,last_batch_id) VALUES(1,'{"attempts":10,"native_attempts":10}', 'legacy')`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	batch := []thumbnailmetrics.Attempt{
+		{ID: "h264", AtMS: now, Codec: "h264", NativeAttempted: true, Status: "native_success", NativeSucceeded: true},
+		{ID: "h265", AtMS: now + 1, Codec: "hevc", NativeAttempted: true, FFmpegAttempted: true, Status: "ffmpeg_fallback_success", FFmpegSucceeded: true},
+		{ID: "unknown", AtMS: now + 2, Codec: "", NativeAttempted: true, Status: "failed"},
+	}
+	if err := s.Append(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Append(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = OpenMetrics(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	v, _, err := s.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Attempts != 13 || v.H264Attempts != 1 || v.H265Attempts != 1 || v.CodecStatsSinceMS != now {
+		t.Fatalf("codec totals after restart/retry: %+v", v)
+	}
+}

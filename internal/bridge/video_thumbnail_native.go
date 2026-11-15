@@ -12,10 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	h264decoder "github.com/Eyevinn/hi264/pkg/decoder"
-	h264frame "github.com/Eyevinn/hi264/pkg/frame"
-	hi265decoder "github.com/Eyevinn/hi265/pkg/decoder"
-	hi265frame "github.com/Eyevinn/hi265/pkg/frame"
 	"github.com/Eyevinn/mp4ff/hevc"
 	"github.com/Eyevinn/mp4ff/mp4"
 	xdraw "golang.org/x/image/draw"
@@ -340,40 +336,18 @@ func decodeNativeSampleContext(ctx context.Context, codec nativeCodec, params []
 	}
 	switch codec {
 	case nativeCodecH264:
-		decoded, err := h264decoder.New().DecodeNALUs(nalus)
+		frame, err := decodeNativeAVC(ctx, nalus)
 		if err != nil {
-			return nativeYUVFrame{}, thumbnailFailure("decode_error", err)
+			return nativeYUVFrame{}, err
 		}
-		frame := nativeYUVFrameFromH264(decoded)
 		frame.matrix, frame.fullRange = matrix, fullRange
 		return frame, ctx.Err()
 	case nativeCodecHEVC:
-		decoded, err := hi265decoder.New().DecodeNALUs(nalus)
-		if err != nil {
-			return nativeYUVFrame{}, thumbnailFailure("decode_error", err)
-		}
-		if len(decoded) == 0 {
-			return nativeYUVFrame{}, fmt.Errorf("decode H.265: no frame")
-		}
-		frame := nativeYUVFrameFromHEVC(decoded[0])
-		frame.matrix, frame.fullRange = matrix, fullRange
-		return frame, ctx.Err()
+		// The decoded picture identifies its active SPS. Preserve that color
+		// metadata rather than the last parameter set encountered in avcC/hvcC.
+		return decodeNativeHEVC(ctx, nalus)
 	default:
 		return nativeYUVFrame{}, fmt.Errorf("%w: unknown codec", errNativeThumbnailUnsupported)
-	}
-}
-
-func nativeYUVFrameFromH264(frame *h264frame.Frame) nativeYUVFrame {
-	return nativeYUVFrame{
-		width: frame.Width, height: frame.Height, strideY: frame.StrideY, strideC: frame.StrideC,
-		y: frame.Y, cb: frame.Cb, cr: frame.Cr, matrix: frame.MatrixCoefficients, fullRange: frame.VideoFullRangeFlag,
-	}
-}
-
-func nativeYUVFrameFromHEVC(frame *hi265frame.Frame) nativeYUVFrame {
-	return nativeYUVFrame{
-		width: frame.Width, height: frame.Height, strideY: frame.StrideY, strideC: frame.StrideC,
-		y: frame.Y, cb: frame.Cb, cr: frame.Cr, matrix: 5,
 	}
 }
 

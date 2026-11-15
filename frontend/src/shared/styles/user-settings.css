@@ -119,6 +119,32 @@
   padding: 24px 0;
   font-variant-numeric: tabular-nums;
 }
+.thumbnail-codecs {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ws-border);
+  font-variant-numeric: tabular-nums;
+}
+.thumbnail-codecs > div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.thumbnail-codecs strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.thumbnail-codecs span,
+.thumbnail-codecs small {
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+.thumbnail-codecs small {
+  margin-left: auto;
+}
 .thumbnail-coverage {
   display: flex;
   flex-direction: column;
