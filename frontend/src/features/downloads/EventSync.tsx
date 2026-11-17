@@ -36,6 +36,8 @@ export function DownloadEventSync() {
             refreshTimer = undefined;
             void client.invalidateQueries({ queryKey: ['downloads'] });
             void client.invalidateQueries({ queryKey: ['workspace'] });
+            void client.invalidateQueries({ queryKey: ['notes'] });
+            void client.invalidateQueries({ queryKey: ['library'] });
             for (const id of dirty) {
               void client.invalidateQueries({ queryKey: ['download-items', id] });
               void client.invalidateQueries({ queryKey: ['download-task', id] });

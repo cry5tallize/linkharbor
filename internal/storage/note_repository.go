@@ -101,12 +101,12 @@ func (s *Store) ListNotes(ctx context.Context, input notes.ListInput) (notes.Pag
 		return notes.Page{}, err
 	}
 	defer tx.Rollback()
-	args := []any{sql.Named("search", input.Search), sql.Named("author", input.AuthorID), sql.Named("kind", input.Kind), sql.Named("live", input.LiveFilter)}
+	args := []any{sql.Named("search", input.Search), sql.Named("author", input.AuthorID), sql.Named("exclude_downloaded", input.ExcludeDownloaded), sql.Named("kind", input.Kind), sql.Named("live", input.LiveFilter)}
 	page := notes.Page{Items: []notes.Summary{}}
 	if err = tx.QueryRowContext(ctx, query("notes/count"), args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	if err = tx.QueryRowContext(ctx, query("notes/facets"), args[:2]...).Scan(&page.Facets.All, &page.Facets.Images, &page.Facets.Videos, &page.Facets.Live); err != nil {
+	if err = tx.QueryRowContext(ctx, query("notes/facets"), args[:3]...).Scan(&page.Facets.All, &page.Facets.Images, &page.Facets.Videos, &page.Facets.Live); err != nil {
 		return page, err
 	}
 	rows, err := tx.QueryContext(ctx, query("notes/list"), append(args, sql.Named("cursor", input.BeforeID), sql.Named("at", input.BeforeAtMS), sql.Named("sort", input.Sort), sql.Named("limit", input.Limit+1))...)

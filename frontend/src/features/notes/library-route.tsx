@@ -52,6 +52,7 @@ export function Component() {
     ? params.get('kind')!
     : 'all';
   const view = params.get('view') === 'list' ? 'list' : 'grid';
+  const hideDownloaded = params.get('undownloaded') === '1';
   const [selecting, setSelecting] = useState(libraryState.selecting);
   const [selection, setSelection] = useState(() => new Map(libraryState.selection));
   useEffect(() => rememberLibrary(selecting, selection), [selecting, selection]);
@@ -64,6 +65,7 @@ export function Component() {
   const sort =
     params.get('sort') === 'published' ? LibrarySort.SortPublished : LibrarySort.SortFetched;
   const input: NoteListInput = {
+    exclude_downloaded: hideDownloaded,
     limit: 50,
     before_at_ms: 0,
     before_id: '',
@@ -78,7 +80,7 @@ export function Component() {
     live_filter: kind === 'live' ? LibraryLiveFilter.LiveOnly : LibraryLiveFilter.LiveAny,
     sort,
   };
-  const scope = JSON.stringify([settledSearch, kind, sort, input.author_id]);
+  const scope = JSON.stringify([settledSearch, kind, sort, input.author_id, hideDownloaded]);
   const [pageSelection, setPageSelection] = useState(() => ({
     scope,
     page: libraryState.pages.get(scope) || 1,
@@ -198,8 +200,9 @@ export function Component() {
     setSelection(new Map());
     setSelecting(false);
   };
-  const clearFilters = () => update({ q: undefined, kind: undefined, author: undefined });
-  const hasFilters = !!search || kind !== 'all' || !!input.author_id;
+  const clearFilters = () =>
+    update({ q: undefined, kind: undefined, author: undefined, undownloaded: undefined });
+  const hasFilters = !!search || kind !== 'all' || !!input.author_id || hideDownloaded;
   return (
     <div className="page workspace-page calm-page library-page">
       <div className="content-toolbar library-content-toolbar">
@@ -247,6 +250,15 @@ export function Component() {
           ]}
         />
         <div className="calm-toolbar-tools">
+          <Tooltip title="隐藏已有成功下载任务的笔记；失败或部分完成的笔记仍保留">
+            <Checkbox
+              className="library-hide-downloaded"
+              checked={hideDownloaded}
+              onChange={(event) => update({ undownloaded: event.target.checked ? '1' : undefined })}
+            >
+              隐藏已下载
+            </Checkbox>
+          </Tooltip>
           <Input
             className="calm-search"
             prefix={<SearchOutlined />}

@@ -9,6 +9,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
   TeamOutlined,
+  PlayCircleOutlined,
 } from '@ant-design/icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -30,6 +31,7 @@ import { AuthorCard } from './AuthorCard';
 import { WorkCard } from './WorkCard';
 import { LibraryViewer } from './Viewer';
 import { Waterfall } from './Waterfall';
+import { ImmersiveFeed } from './ImmersiveFeed';
 import { formatBytesValue, formatCount, formatDay, platformLabel, workCardRatio } from './labels';
 
 const WORK_PAGE_SIZE = 30;
@@ -41,7 +43,8 @@ export function Component() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const view = params.get('view') === 'authors' ? 'authors' : 'files';
+  const view =
+    params.get('view') === 'authors' ? 'authors' : params.get('view') === 'feed' ? 'feed' : 'files';
   const authorID = (params.get('author') || '').trim();
   const fromAuthors = params.get('from') === 'authors';
   const search = params.get('q') || '';
@@ -66,7 +69,7 @@ export function Component() {
   const workScope = JSON.stringify([authorID, media, platform, settledSearch, sort]);
   const works = useInfiniteQuery({
     queryKey: ['library', 'works', workScope],
-    enabled: view === 'files' || !!authorID,
+    enabled: view !== 'authors' || !!authorID,
     initialPageParam: EMPTY_CURSOR,
     queryFn: ({ pageParam, signal }) =>
       listLibraryWorks(
@@ -153,7 +156,7 @@ export function Component() {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMoreWorks, loadingWorks, moreWorks]);
+  }, [hasMoreWorks, loadingWorks, moreWorks, view]);
 
   useEffect(() => {
     const element = authorLoadMore.current;
@@ -215,10 +218,14 @@ export function Component() {
     update({ author: undefined, from: undefined, view: fromAuthors ? 'authors' : undefined });
   }
 
-  function switchView(next: 'files' | 'authors') {
+  function switchView(next: 'files' | 'authors' | 'feed') {
     setViewer(null);
+    if (next !== 'authors' && view !== 'authors') {
+      update({ view: next === 'feed' ? 'feed' : undefined });
+      return;
+    }
     update({
-      view: next === 'authors' ? 'authors' : undefined,
+      view: next === 'files' ? undefined : next,
       author: undefined,
       from: undefined,
       q: undefined,
@@ -253,7 +260,12 @@ export function Component() {
   ];
 
   return (
-    <div ref={root} className="page workspace-page calm-page library-space-page">
+    <div
+      ref={root}
+      className={
+        'page workspace-page calm-page library-space-page' + (view === 'feed' ? ' is-feed' : '')
+      }
+    >
       <div className="content-toolbar library-content-toolbar">
         <div className="content-toolbar-primary">
           {showAuthorView ? (
@@ -292,6 +304,15 @@ export function Component() {
                 ),
               },
               {
+                value: 'feed',
+                label: (
+                  <>
+                    <PlayCircleOutlined aria-hidden="true" />
+                    <span>沉浸浏览</span>
+                  </>
+                ),
+              },
+              {
                 value: 'authors',
                 label: (
                   <>
@@ -301,7 +322,7 @@ export function Component() {
                 ),
               },
             ]}
-            onChange={(value) => switchView(value as 'files' | 'authors')}
+            onChange={(value) => switchView(value as 'files' | 'authors' | 'feed')}
           />
           <Tooltip title="刷新本地空间">
             <Button
@@ -463,7 +484,7 @@ export function Component() {
           </>
         ) : (
           <>
-            {works.isError && (
+            {works.isError && !(view === 'feed' && workItems.length) && (
               <Alert
                 className="workspace-alert"
                 type="error"
@@ -475,6 +496,17 @@ export function Component() {
             )}
             {works.isPending ? (
               <WaterfallSkeleton />
+            ) : workItems.length && view === 'feed' ? (
+              <ImmersiveFeed
+                key={workScope}
+                works={workItems}
+                total={total}
+                hasMore={!!hasMoreWorks}
+                loading={loadingWorks}
+                error={works.isFetchNextPageError ? works.error?.message : undefined}
+                onLoadMore={moreWorks}
+                onOpenAuthor={openAuthor}
+              />
             ) : workItems.length ? (
               <Waterfall
                 items={workItems}
@@ -521,19 +553,21 @@ export function Component() {
                 />
               )
             )}
-            <div className="library-load-more" ref={workLoadMore}>
-              {hasMoreWorks ? (
-                <Button loading={loadingWorks} onClick={() => void moreWorks()}>
-                  加载更多作品
-                </Button>
-              ) : (
-                workItems.length > 0 && (
-                  <span className="workspace-muted">
-                    已加载全部 {formatCount(workItems.length)} 个作品
-                  </span>
-                )
-              )}
-            </div>
+            {view !== 'feed' && (
+              <div className="library-load-more" ref={workLoadMore}>
+                {hasMoreWorks ? (
+                  <Button loading={loadingWorks} onClick={() => void moreWorks()}>
+                    加载更多作品
+                  </Button>
+                ) : (
+                  workItems.length > 0 && (
+                    <span className="workspace-muted">
+                      已加载全部 {formatCount(workItems.length)} 个作品
+                    </span>
+                  )
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

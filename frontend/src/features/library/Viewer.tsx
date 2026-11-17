@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Tag } from 'antd';
+import { App, Button, Tag } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   CopyOutlined,
@@ -7,19 +7,18 @@ import {
   FileTextOutlined,
   FolderOpenOutlined,
   LeftOutlined,
-  LoadingOutlined,
   PlayCircleFilled,
   RightOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router';
-import type { LibraryMedia, LibraryWork } from '@/shared/contracts';
+import type { LibraryWork } from '@/shared/contracts';
 import { AppModal } from '@/shared/components/AppModal';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { copyText } from './clipboard';
+import { MediaStage } from './MediaStage';
 import { downloadMediaURL, openDownloadDirectory, openDownloadFile } from './api';
 import {
-  fileName,
   formatBytesValue,
   formatDateTime,
   isImageMedia,
@@ -123,7 +122,7 @@ export function LibraryViewer({
     >
       <div className="library-viewer">
         <div className="library-viewer-stage" aria-label={'作品预览：' + title}>
-          <ViewerStage
+          <MediaStage
             key={current.id}
             media={current}
             onOpenFallback={() =>
@@ -315,67 +314,5 @@ export function LibraryViewer({
         </aside>
       </div>
     </AppModal>
-  );
-}
-
-function ViewerStage({
-  media,
-  onOpenFallback,
-}: {
-  media: LibraryMedia;
-  onOpenFallback: () => void;
-}) {
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const source = downloadMediaURL(media.task_id, media.id);
-  if (isImageMedia(media)) {
-    return (
-      <div className="library-viewer-canvas">
-        {state === 'loading' && (
-          <span className="library-viewer-loading" role="status" aria-label="正在加载图片">
-            <LoadingOutlined />
-          </span>
-        )}
-        {state === 'error' ? (
-          <Alert
-            type="warning"
-            showIcon
-            title="文件不可用或图片格式不支持内置预览"
-            action={<Button onClick={onOpenFallback}>系统打开</Button>}
-          />
-        ) : (
-          <img
-            className={'library-viewer-image' + (state === 'ready' ? ' is-ready' : '')}
-            src={source}
-            alt={fileName(media.relative_path)}
-            draggable={false}
-            onLoad={() => setState('ready')}
-            onError={() => setState('error')}
-          />
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="library-viewer-canvas is-dark">
-      {state === 'error' ? (
-        <Alert
-          type="warning"
-          showIcon
-          title="视频文件不可用或格式不支持内置播放"
-          action={<Button onClick={onOpenFallback}>系统打开</Button>}
-        />
-      ) : (
-        <video
-          className="library-viewer-video"
-          src={source}
-          controls
-          autoPlay
-          playsInline
-          preload="metadata"
-          onLoadedMetadata={() => setState('ready')}
-          onError={() => setState('error')}
-        />
-      )}
-    </div>
   );
 }

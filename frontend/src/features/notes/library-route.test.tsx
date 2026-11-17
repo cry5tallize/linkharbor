@@ -103,6 +103,20 @@ beforeEach(() => {
 });
 
 describe('library download selection', () => {
+  it('filters downloaded notes server-side and restores the unfiltered query', async () => {
+    renderLibrary();
+    await screen.findByRole('button', { name: '图文笔记' });
+    fireEvent.click(screen.getByRole('checkbox', { name: '隐藏已下载' }));
+    await waitFor(() =>
+      expect(listNotes).toHaveBeenLastCalledWith(
+        expect.objectContaining({ exclude_downloaded: true, before_id: '' }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByRole('checkbox', { name: '隐藏已下载' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: '隐藏已下载' }));
+    expect(screen.getByRole('checkbox', { name: '隐藏已下载' })).not.toBeChecked();
+  });
   it('browses cached pages while retaining hidden selection', async () => {
     vi.mocked(listNotes).mockImplementation(async (input) => ({
       ...page([input.before_id ? note('第二页') : note('第一页')]),

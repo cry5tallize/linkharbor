@@ -9,6 +9,7 @@
 @import './scrollbars.css';
 @import './note-workspace.css';
 @import './library-space.css';
+@import './immersive-feed.css';
 
 html,
 body,

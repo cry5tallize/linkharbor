@@ -193,6 +193,8 @@ export function TaskList() {
       if (deleted.includes(params.get('task') || '')) update({ task: undefined, file: undefined });
       void client.invalidateQueries({ queryKey: ['downloads'] });
       void client.invalidateQueries({ queryKey: ['workspace'] });
+      void client.invalidateQueries({ queryKey: ['notes'] });
+      void client.invalidateQueries({ queryKey: ['library'] });
       const kept = (result.items || []).reduce((n, item) => n + (item.retained_files || 0), 0);
       if (deleted.length)
         void message.success(

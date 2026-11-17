@@ -78,6 +78,7 @@ export enum LibrarySort {
 };
 
 export interface ListInput {
+    "exclude_downloaded"?: boolean;
     "limit": number;
     "before_at_ms": number;
     "before_id": string;

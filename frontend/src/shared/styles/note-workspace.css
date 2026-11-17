@@ -16,6 +16,10 @@
 .library-page > nav {
   flex-shrink: 0;
 }
+.library-hide-downloaded {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .library-page .content-toolbar {
   min-height: 36px;
   margin-bottom: 8px;

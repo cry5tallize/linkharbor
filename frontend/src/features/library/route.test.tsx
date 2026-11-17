@@ -177,6 +177,9 @@ function renderLibrary() {
 }
 
 beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+  Element.prototype.scrollTo = vi.fn();
   vi.mocked(listLibraryWorks).mockReset();
   vi.mocked(listLibraryAuthors).mockReset();
   vi.mocked(getLibraryAuthor).mockReset();
@@ -192,6 +195,33 @@ beforeEach(() => {
 });
 
 describe('local work space', () => {
+  it('browses images horizontally and works vertically with only one active player', async () => {
+    renderLibrary();
+    await screen.findByText('2 个作品');
+    fireEvent.click(screen.getByText('沉浸浏览'));
+    const feed = await screen.findByRole('region', { name: '沉浸浏览' });
+    expect(within(feed).getByRole('heading', { name: '海边的清晨' })).toBeInTheDocument();
+    expect(feed.querySelector('.library-viewer-image')).toHaveAttribute(
+      'src',
+      '/media/task-note-a/a1',
+    );
+    fireEvent.keyDown(within(feed).getByLabelText('作品流：上下切换作品，左右切换图片'), {
+      key: 'ArrowRight',
+    });
+    expect(feed.querySelector('.library-viewer-image')).toHaveAttribute(
+      'src',
+      '/media/task-note-a/a2',
+    );
+    fireEvent.click(within(feed).getByRole('button', { name: '下一个作品' }));
+    expect(within(feed).getByRole('heading', { name: '山路上的风景' })).toBeInTheDocument();
+    expect(feed.querySelectorAll('video')).toHaveLength(1);
+    expect(feed.querySelector('video')?.muted).toBe(true);
+    fireEvent.click(within(feed).getByRole('button', { name: '开启声音' }));
+    expect(feed.querySelector('video')?.muted).toBe(false);
+    fireEvent.keyDown(within(feed).getByRole('button', { name: '上一个作品' }), { key: 'ArrowUp' });
+    expect(feed.querySelectorAll('video')).toHaveLength(0);
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+  });
   it('renders one card per note with originals and the native 9:16 aspect', async () => {
     renderLibrary();
     expect(await screen.findByText('2 个作品')).toBeInTheDocument();

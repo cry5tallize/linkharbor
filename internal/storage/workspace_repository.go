@@ -18,7 +18,7 @@ func (s *Store) WorkspaceSnapshot(ctx context.Context, input workspace.Input) (w
 	if err = tx.QueryRowContext(ctx, query("workspace/counts"), input.DayStartMS, input.DayEndMS).Scan(&out.Counts.NoteTotal, &out.Counts.DownloadActive, &out.Counts.DownloadAttention, &out.Counts.DownloadTodaySucceeded, &out.Counts.ParseActive); err != nil {
 		return out, err
 	}
-	if err = tx.QueryRowContext(ctx, query("notes/facets"), sql.Named("search", ""), sql.Named("author", "")).Scan(&out.Composition.All, &out.Composition.Images, &out.Composition.Videos, &out.Composition.Live); err != nil {
+	if err = tx.QueryRowContext(ctx, query("notes/facets"), sql.Named("search", ""), sql.Named("author", ""), sql.Named("exclude_downloaded", false)).Scan(&out.Composition.All, &out.Composition.Images, &out.Composition.Videos, &out.Composition.Live); err != nil {
 		return out, err
 	}
 	if err = tx.QueryRowContext(ctx, query("notes/cover_stats")).Scan(&out.Covers.Count, &out.Covers.Bytes, &out.Covers.Failed); err != nil {

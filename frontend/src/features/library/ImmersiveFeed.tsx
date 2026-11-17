@@ -1,0 +1,338 @@
+import { useEffect, useRef, useState } from 'react';
+import { App, Button } from 'antd';
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  FolderOpenOutlined,
+  LeftOutlined,
+  RightOutlined,
+  SoundOutlined,
+  MutedOutlined,
+  FileTextOutlined,
+  PlayCircleOutlined,
+} from '@ant-design/icons';
+import { useNavigate } from 'react-router';
+import { LibraryWorkKind, type LibraryWork } from '@/shared/contracts';
+import { UserAvatar } from '@/shared/components/UserAvatar';
+import { MediaStage } from './MediaStage';
+import { downloadMediaURL, openDownloadDirectory, openDownloadFile } from './api';
+import { isImageMedia, platformLabel, workCover, workKindLabel } from './labels';
+
+type Props = {
+  works: LibraryWork[];
+  total: number;
+  hasMore: boolean;
+  loading: boolean;
+  error?: string;
+  onLoadMore: () => void;
+  onOpenAuthor: (id: string) => void;
+};
+
+/** A snap-scrolling work stream. Only the visible work mounts a media player. */
+export function ImmersiveFeed({
+  works,
+  total,
+  hasMore,
+  loading,
+  error,
+  onLoadMore,
+  onOpenAuthor,
+}: Props) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const [muted, setMuted] = useState(true);
+  const active = Math.min(index, Math.max(0, works.length - 1));
+  const activeIndex = useRef(active);
+  useEffect(() => {
+    activeIndex.current = active;
+  }, [active]);
+  const work = works[active];
+  useEffect(() => {
+    viewport.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (active >= works.length - 3 && hasMore && !loading && !error) onLoadMore();
+  }, [active, works.length, hasMore, loading, error, onLoadMore]);
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() => {
+      element.scrollTop = activeIndex.current * element.clientHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  function go(next: number) {
+    if (next < 0 || next >= works.length) return;
+    setIndex(next);
+    viewport.current?.scrollTo({ top: next * viewport.current.clientHeight, behavior: 'instant' });
+  }
+
+  return (
+    <section
+      className="immersive-feed"
+      aria-label="沉浸浏览"
+      onKeyDown={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          (event.target as HTMLElement).closest(
+            'input, textarea, select, video, [contenteditable="true"], [role="slider"]',
+          )
+        )
+          return;
+        if (event.key === 'ArrowDown' || event.key === 'PageDown') {
+          event.preventDefault();
+          go(active + 1);
+        }
+        if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+          event.preventDefault();
+          go(active - 1);
+        }
+      }}
+    >
+      <div
+        className="immersive-feed-viewport"
+        ref={viewport}
+        tabIndex={0}
+        aria-label="作品流：上下切换作品，左右切换图片"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          if (element.clientHeight) setIndex(Math.round(element.scrollTop / element.clientHeight));
+        }}
+      >
+        {works.map((item, itemIndex) => (
+          <article
+            key={item.note_id}
+            className="immersive-feed-page"
+            aria-hidden={itemIndex !== active}
+            inert={itemIndex !== active}
+          >
+            {itemIndex === active ? (
+              <FeedWork
+                key={item.note_id}
+                work={item}
+                muted={muted}
+                onMutedChange={setMuted}
+                onOpenAuthor={onOpenAuthor}
+              />
+            ) : Math.abs(itemIndex - active) === 1 ? (
+              <FeedPreview work={item} />
+            ) : null}
+          </article>
+        ))}
+      </div>
+      <nav className="immersive-feed-navigation" aria-label="切换作品">
+        <span className="immersive-feed-position" role="status" aria-live="polite">
+          {active + 1} / {total}
+        </span>
+        <Button
+          shape="circle"
+          icon={<ArrowUpOutlined />}
+          aria-label="上一个作品"
+          disabled={active === 0}
+          onClick={() => go(active - 1)}
+        />
+        <Button
+          shape="circle"
+          icon={<ArrowDownOutlined />}
+          aria-label="下一个作品"
+          disabled={active >= works.length - 1}
+          onClick={() => go(active + 1)}
+        />
+        <span className="immersive-feed-shortcuts">
+          ↑ ↓ 切换作品
+          <br />← → 翻图
+        </span>
+        {loading && <span role="status">正在加载…</span>}
+        {error && (
+          <div role="alert">
+            <span>后续作品加载失败</span>
+            <Button size="small" onClick={() => onLoadMore()}>
+              重试
+            </Button>
+          </div>
+        )}
+        {!loading && hasMore && active >= works.length - 1 && (
+          <Button size="small" onClick={() => onLoadMore()}>
+            加载更多
+          </Button>
+        )}
+        {!hasMore && active === works.length - 1 && <span>已到最后</span>}
+      </nav>
+      {!work && <p>没有可浏览的作品</p>}
+    </section>
+  );
+}
+
+function FeedPreview({ work }: { work: LibraryWork }) {
+  const cover = workCover(work);
+  return (
+    <div className="immersive-feed-preview">
+      {cover ? (
+        <img src={downloadMediaURL(cover.task_id, cover.id, true)} alt="" />
+      ) : (
+        <PlayCircleOutlined />
+      )}
+      <span>{work.title || '未命名作品'}</span>
+    </div>
+  );
+}
+
+function FeedWork({
+  work,
+  muted,
+  onMutedChange,
+  onOpenAuthor,
+}: {
+  work: LibraryWork;
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
+  onOpenAuthor: (id: string) => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const { message } = App.useApp();
+  const navigate = useNavigate();
+  const media = work.media || [];
+  // A video's cover belongs to the gallery, not the playback sequence.
+  const slides =
+    work.kind === LibraryWorkKind.WorkVideo ? media.filter((item) => !isImageMedia(item)) : media;
+  const current = slides[Math.min(index, slides.length - 1)];
+  const cover = workCover(work);
+  const title = work.title || '未命名作品';
+  const run = async (action: () => Promise<void>) => {
+    try {
+      await action();
+    } catch (error) {
+      void message.error((error as Error).message);
+    }
+  };
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        !target.closest('.immersive-feed') ||
+        target.closest('video, input, textarea, select, [contenteditable="true"], [role="slider"]')
+      )
+        return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setIndex((value) => Math.max(0, value - 1));
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setIndex((value) => Math.min(slides.length - 1, value + 1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [slides.length]);
+  if (!current) return <div className="immersive-feed-unavailable">此作品没有可预览的媒体</div>;
+  return (
+    <div className="immersive-work">
+      <div
+        className="immersive-work-stage"
+        onTouchStart={(event) => {
+          const point = event.touches[0];
+          touch.current = { x: point.clientX, y: point.clientY };
+        }}
+        onTouchEnd={(event) => {
+          const start = touch.current;
+          touch.current = null;
+          if (!start || !isImageMedia(current)) return;
+          const point = event.changedTouches[0],
+            dx = point.clientX - start.x,
+            dy = point.clientY - start.y;
+          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy))
+            setIndex(Math.min(slides.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1))));
+        }}
+      >
+        <MediaStage
+          key={current.id}
+          media={current}
+          muted={muted}
+          onMutedChange={onMutedChange}
+          loop
+          onOpenFallback={() => void run(() => openDownloadFile(current.task_id, current.id))}
+        />
+        <span className="immersive-work-badge">
+          {workKindLabel(work.kind)}
+          {slides.length > 1 ? ` · ${index + 1} / ${slides.length}` : ''}
+        </span>
+        {!isImageMedia(current) && (
+          <Button
+            className="immersive-work-sound"
+            shape="circle"
+            icon={muted ? <MutedOutlined /> : <SoundOutlined />}
+            aria-label={muted ? '开启声音' : '静音'}
+            onClick={() => onMutedChange(!muted)}
+          />
+        )}
+        {slides.length > 1 && (
+          <nav className="immersive-work-slides" aria-label="作品媒体翻页">
+            <Button
+              shape="circle"
+              icon={<LeftOutlined />}
+              aria-label="上一张图片或媒体"
+              disabled={index === 0}
+              onClick={() => setIndex(index - 1)}
+            />
+            <span>
+              {index + 1} / {slides.length}
+            </span>
+            <Button
+              shape="circle"
+              icon={<RightOutlined />}
+              aria-label="下一张图片或媒体"
+              disabled={index === slides.length - 1}
+              onClick={() => setIndex(index + 1)}
+            />
+          </nav>
+        )}
+      </div>
+      <aside className="immersive-work-info" aria-label="当前作品信息">
+        <span className="immersive-work-platform">{platformLabel(work.platform)} · 本地已保存</span>
+        <h2>{title}</h2>
+        <button
+          type="button"
+          className="immersive-work-author"
+          disabled={!work.author_id}
+          onClick={() => onOpenAuthor(work.author_id)}
+        >
+          <UserAvatar url={work.author_avatar} name={work.author_name || '作者'} size={36} />
+          <span>{work.author_name || '未知作者'}</span>
+        </button>
+        <div className="immersive-work-actions">
+          <Button
+            icon={<FileTextOutlined />}
+            onClick={() => void navigate('/notes/' + work.note_id)}
+          >
+            笔记详情
+          </Button>
+          <Button
+            icon={<FolderOpenOutlined />}
+            onClick={() => void run(() => openDownloadDirectory(current.task_id))}
+          >
+            打开文件夹
+          </Button>
+        </div>
+        {cover && isImageMedia(current) && slides[index + 1] && isImageMedia(slides[index + 1]) && (
+          <img
+            className="immersive-feed-preload"
+            src={downloadMediaURL(slides[index + 1].task_id, slides[index + 1].id)}
+            alt=""
+            aria-hidden="true"
+          />
+        )}
+      </aside>
+    </div>
+  );
+}

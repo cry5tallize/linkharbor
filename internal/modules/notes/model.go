@@ -145,14 +145,15 @@ type Payload struct {
 	CredentialVersion int64
 }
 type ListInput struct {
-	Limit      int               `json:"limit"`
-	BeforeAtMS int64             `json:"before_at_ms"`
-	BeforeID   string            `json:"before_id"`
-	Search     string            `json:"search"`
-	AuthorID   string            `json:"author_id"`
-	Kind       Kind              `json:"kind"`
-	LiveFilter LibraryLiveFilter `json:"live_filter"`
-	Sort       LibrarySort       `json:"sort"`
+	ExcludeDownloaded bool              `json:"exclude_downloaded,omitempty"`
+	Limit             int               `json:"limit"`
+	BeforeAtMS        int64             `json:"before_at_ms"`
+	BeforeID          string            `json:"before_id"`
+	Search            string            `json:"search"`
+	AuthorID          string            `json:"author_id"`
+	Kind              Kind              `json:"kind"`
+	LiveFilter        LibraryLiveFilter `json:"live_filter"`
+	Sort              LibrarySort       `json:"sort"`
 }
 type Page struct {
 	Items    []Summary `json:"items"`
