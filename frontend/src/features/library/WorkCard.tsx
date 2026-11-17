@@ -6,6 +6,7 @@ import {
   PlayCircleFilled,
   UserOutlined,
   VideoCameraOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import { LibraryWorkKind, type LibraryMedia, type LibraryWork } from '@/shared/contracts';
 import { NoteCover } from '@/shared/components/NoteCover';
@@ -68,7 +69,7 @@ export function WorkCard({
           type="button"
           className="library-card-preview"
           aria-label={'预览作品：' + title}
-          title={[title, dimensions].filter(Boolean).join(' · ')}
+          title={[title, dimensions, size].filter(Boolean).join(' · ')}
           onClick={onOpen}
           onPointerEnter={(event) => {
             if (event.pointerType !== 'touch') startPreview();
@@ -150,9 +151,9 @@ export function WorkCard({
         <button
           type="button"
           className="library-card-title"
-          aria-label={'查看作品：' + title}
+          aria-label={'阅读笔记：' + title}
           title={title}
-          onClick={onOpen}
+          onClick={actions.openNote}
         >
           {title}
         </button>
@@ -174,9 +175,16 @@ export function WorkCard({
               <span>未知作者</span>
             </span>
           )}
-          <span className="library-card-size" title={display?.relative_path || work.note_id}>
-            {size}
-          </span>
+          <Button
+            type="text"
+            size="small"
+            className="library-card-note"
+            icon={<FileTextOutlined />}
+            aria-label={'笔记内容：' + title}
+            onClick={actions.openNote}
+          >
+            笔记内容
+          </Button>
         </div>
       </div>
     </article>

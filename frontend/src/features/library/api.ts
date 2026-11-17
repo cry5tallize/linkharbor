@@ -2,6 +2,7 @@ export {
   listLibraryWorks,
   listLibraryAuthors,
   getLibraryAuthor,
+  getDownloadTask,
   downloadMediaURL,
   openDownloadFile,
   openDownloadDirectory,

@@ -41,6 +41,7 @@ export function LibraryViewer({
   onPreviousWork,
   onNextWork,
   onOpenAuthor,
+  onOpenNote,
 }: {
   work: LibraryWork;
   workIndex: number;
@@ -49,6 +50,7 @@ export function LibraryViewer({
   onPreviousWork: () => void;
   onNextWork: () => void;
   onOpenAuthor: () => void;
+  onOpenNote: () => void;
 }) {
   const slides = mediaSlides(work.media ?? []);
   const media = slides.map((slide) => slide.media);
@@ -291,12 +293,7 @@ export function LibraryViewer({
               </Tooltip>
             </div>
             <div className="library-viewer-links">
-              <Button
-                type="link"
-                size="small"
-                icon={<FileTextOutlined />}
-                onClick={() => void navigate('/notes/' + work.note_id)}
-              >
+              <Button type="link" size="small" icon={<FileTextOutlined />} onClick={onOpenNote}>
                 查看笔记内容
               </Button>
               <Button

@@ -36,5 +36,5 @@ export function mediaSlides(media: LibraryMedia[]): MediaSlide[] {
 }
 
 export function slideMedia(slide: MediaSlide, mediaID?: string) {
-  return slide.motion?.id === mediaID ? slide.motion : slide.media;
+  return slide.motion && slide.motion.id === mediaID ? slide.motion : slide.media;
 }

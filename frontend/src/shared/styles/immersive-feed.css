@@ -141,6 +141,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.immersive-work-caption .immersive-work-caption-action {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.immersive-work-info-trigger {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 3;
+}
 .immersive-work-caption:focus-visible {
   outline: 2px solid #aab7ff;
   outline-offset: 2px;

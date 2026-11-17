@@ -8,8 +8,8 @@ import {
   RightOutlined,
   FileTextOutlined,
   PlayCircleOutlined,
+  MoreOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router';
 import { LibraryWorkKind, type LibraryWork } from '@/shared/contracts';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { MediaStage } from './MediaStage';
@@ -32,6 +32,7 @@ type Props = {
   error?: string;
   onLoadMore: () => void;
   onOpenAuthor: (id: string) => void;
+  onOpenNote: (work: LibraryWork) => void;
 };
 
 /** A snap-scrolling work stream. Only the visible work mounts a media player. */
@@ -44,6 +45,7 @@ export function ImmersiveFeed({
   error,
   onLoadMore,
   onOpenAuthor,
+  onOpenNote,
 }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const [selectedNoteID, setSelectedNoteID] = useState(
@@ -148,6 +150,7 @@ export function ImmersiveFeed({
                 muted={muted}
                 onMutedChange={setMuted}
                 onOpenAuthor={onOpenAuthor}
+                onOpenNote={onOpenNote}
               />
             ) : Math.abs(itemIndex - active) === 1 ? (
               <FeedPreview work={item} />
@@ -218,31 +221,31 @@ function FeedWork({
   muted,
   onMutedChange,
   onOpenAuthor,
+  onOpenNote,
 }: {
   work: LibraryWork;
   session: FeedSession;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
   onOpenAuthor: (id: string) => void;
+  onOpenNote: (work: LibraryWork) => void;
 }) {
   const { message } = App.useApp();
   const [infoOpen, setInfoOpen] = useState(false);
-  const navigate = useNavigate();
   const media = work.media || [];
   // A video's cover belongs to the gallery, not the playback sequence.
   const slides = mediaSlides(
     work.kind === LibraryWorkKind.WorkVideo ? media.filter((item) => !isImageMedia(item)) : media,
   );
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      slides.findIndex(
-        (item) =>
-          item.media.id === session.positions.get(work.note_id)?.mediaID ||
-          item.motion?.id === session.positions.get(work.note_id)?.mediaID,
-      ),
-    ),
-  );
+  const [index, setIndex] = useState(() => {
+    const savedID = session.positions.get(work.note_id)?.mediaID;
+    return savedID
+      ? Math.max(
+          0,
+          slides.findIndex((item) => item.media.id === savedID || item.motion?.id === savedID),
+        )
+      : 0;
+  });
   const [selectedID, setSelectedID] = useState(
     () => session.positions.get(work.note_id)?.mediaID || '',
   );
@@ -299,7 +302,13 @@ function FeedWork({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  if (!current) return <div className="immersive-feed-unavailable">此作品没有可预览的媒体</div>;
+  if (!current)
+    return (
+      <div className="immersive-feed-unavailable">
+        <p>此作品没有可预览的媒体</p>
+        <Button onClick={() => onOpenNote(work)}>打开笔记内容</Button>
+      </div>
+    );
   return (
     <div className="immersive-work">
       <div
@@ -341,12 +350,22 @@ function FeedWork({
         <button
           type="button"
           className="immersive-work-caption"
-          onClick={() => setInfoOpen(true)}
-          aria-label="查看作品信息"
+          onClick={() => onOpenNote(work)}
+          aria-label="查看笔记内容"
         >
           <span>@{work.author_name || '未知作者'}</span>
           <h2 title={title}>{title}</h2>
+          <span className="immersive-work-caption-action">
+            <FileTextOutlined aria-hidden="true" /> 笔记内容
+          </span>
         </button>
+        <Button
+          className="immersive-work-info-trigger"
+          shape="circle"
+          icon={<MoreOutlined />}
+          aria-label="作品文件信息"
+          onClick={() => setInfoOpen(true)}
+        />
         <span className="immersive-work-badge">
           {workKindLabel(work.kind)}
           {slides.length > 1 ? ` · ${index + 1} / ${slides.length}` : ''}
@@ -391,7 +410,10 @@ function FeedWork({
           <div className="immersive-work-actions">
             <Button
               icon={<FileTextOutlined />}
-              onClick={() => void navigate('/notes/' + work.note_id)}
+              onClick={() => {
+                setInfoOpen(false);
+                onOpenNote(work);
+              }}
             >
               笔记详情
             </Button>

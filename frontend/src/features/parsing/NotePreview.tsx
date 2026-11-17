@@ -13,10 +13,12 @@ export function NotePreview({
   snapshotID,
   onBack,
   embedded = false,
+  contentOnly = false,
 }: {
   snapshotID: string;
   onBack?: () => void;
   embedded?: boolean;
+  contentOnly?: boolean;
 }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
@@ -104,16 +106,20 @@ export function NotePreview({
       {note.description && (
         <Typography.Paragraph
           className="parse-note-description"
-          ellipsis={{
-            rows: 3,
-            expandable: 'collapsible',
-            symbol: (expanded) => (expanded ? '收起' : '展开正文'),
-          }}
+          ellipsis={
+            contentOnly
+              ? false
+              : {
+                  rows: 3,
+                  expandable: 'collapsible',
+                  symbol: (expanded) => (expanded ? '收起' : '展开正文'),
+                }
+          }
         >
           {note.description}
         </Typography.Paragraph>
       )}
-      {video && (
+      {!contentOnly && video && (
         <div className="parse-video-preview">
           <VideoPlayer
             key={snapshot.id}
@@ -125,7 +131,7 @@ export function NotePreview({
           />
         </div>
       )}
-      {!!images.length && (
+      {!contentOnly && !!images.length && (
         <Image.PreviewGroup>
           <div className="parse-image-gallery">
             {images.map((image) => {

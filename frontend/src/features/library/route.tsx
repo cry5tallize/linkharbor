@@ -40,6 +40,7 @@ import { WorkCard } from './WorkCard';
 import { LibraryViewer } from './Viewer';
 import { Waterfall } from './Waterfall';
 import { ImmersiveFeed } from './ImmersiveFeed';
+import { LocalNoteDrawer } from './LocalNoteDrawer';
 import { feedSession, newFeedSession, cacheFeedPages } from './feed-session';
 import { formatBytesValue, formatCount, formatDay, platformLabel, workCardRatio } from './labels';
 
@@ -71,6 +72,7 @@ export function Component() {
   const authorSortValue = authorSortParamValue(authorSort);
   const platformValue = platformParamValue(platform);
   const [viewer, setViewer] = useState<{ noteID: string; scope: string } | null>(null);
+  const [noteWork, setNoteWork] = useState<LibraryWork | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const workLoadMore = useRef<HTMLDivElement>(null);
   const authorLoadMore = useRef<HTMLDivElement>(null);
@@ -557,6 +559,7 @@ export function Component() {
                 error={works.isFetchNextPageError ? works.error?.message : undefined}
                 onLoadMore={moreWorks}
                 onOpenAuthor={openAuthor}
+                onOpenNote={setNoteWork}
               />
             ) : workItems.length ? (
               <Waterfall
@@ -571,7 +574,7 @@ export function Component() {
                     onOpen={() => setViewer({ noteID: work.note_id, scope: workScope })}
                     actions={{
                       openAuthor: () => openAuthor(work.author_id),
-                      openNote: () => void navigate('/notes/' + work.note_id),
+                      openNote: () => setNoteWork(work),
                       openTask: () => {
                         const media = work.media?.[0];
                         if (!media) {
@@ -632,8 +635,10 @@ export function Component() {
           onPreviousWork={() => showWorkAt(viewerIndex - 1)}
           onNextWork={() => showWorkAt(viewerIndex + 1)}
           onOpenAuthor={() => openAuthor(workItems[viewerIndex].author_id)}
+          onOpenNote={() => setNoteWork(workItems[viewerIndex])}
         />
       )}
+      <LocalNoteDrawer work={noteWork} onClose={() => setNoteWork(null)} />
     </div>
   );
 }

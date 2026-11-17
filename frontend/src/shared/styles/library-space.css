@@ -262,6 +262,11 @@ html[data-theme='dark'] .library-card:hover .library-card-frame {
   color: var(--ws-muted);
   font-size: 11px;
 }
+.library-card-note {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+}
 .library-card-author {
   display: flex;
   align-items: center;
