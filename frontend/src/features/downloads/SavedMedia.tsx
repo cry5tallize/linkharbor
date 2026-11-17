@@ -14,6 +14,7 @@ import { formatBytes } from '@/features/notes/labels';
 import { downloadMediaURL, openDownloadFile } from './api';
 import { mediaLabels } from './labels';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
+import { VideoPlayer } from '@/shared/components/media/VideoPlayer';
 
 export const SavedMedia = memo(function SavedMedia({
   task,
@@ -114,12 +115,11 @@ export const SavedMedia = memo(function SavedMedia({
             ) : selected.kind === MediaKind.MediaText ? (
               <TextPreview key={selected.id} url={url} />
             ) : (
-              <video
+              <VideoPlayer
                 key={selected.id}
                 src={url}
-                controls
-                preload="metadata"
-                onError={() => setErrorID(selected.id)}
+                title={selected.result.relative_path.split(/[\\/]/).at(-1)}
+                onOpenFallback={() => void open()}
               />
             )}
           </div>

@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Button } from 'antd';
 import { LoadingOutlined } from '@ant-design/icons';
 import type { LibraryMedia } from '@/shared/contracts';
 import { downloadMediaURL } from './api';
 import { fileName, isImageMedia } from './labels';
+import { VideoPlayer } from '@/shared/components/media/VideoPlayer';
 
 export function MediaStage({
   media,
   onOpenFallback,
   active = true,
-  muted = false,
+  muted,
   loop = false,
   onMutedChange,
+  variant = 'preview',
 }: {
   media: LibraryMedia;
+  variant?: 'preview' | 'feed';
   onOpenFallback: () => void;
   active?: boolean;
   muted?: boolean;
@@ -21,25 +24,6 @@ export function MediaStage({
   onMutedChange?: (muted: boolean) => void;
 }) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    if (active) void element.play().catch(() => undefined);
-    else element.pause();
-    let resume = false;
-    const onVisibility = () => {
-      if (document.hidden) {
-        resume = !element.paused;
-        element.pause();
-      } else if (active && resume) void element.play().catch(() => undefined);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      element.pause();
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [active]);
   const source = downloadMediaURL(media.task_id, media.id);
   if (isImageMedia(media)) {
     return (
@@ -71,29 +55,17 @@ export function MediaStage({
   }
   return (
     <div className="library-viewer-canvas is-dark">
-      {state === 'error' ? (
-        <Alert
-          type="warning"
-          showIcon
-          title="视频文件不可用或格式不支持内置播放"
-          action={<Button onClick={onOpenFallback}>系统打开</Button>}
-        />
-      ) : (
-        <video
-          ref={video}
-          className="library-viewer-video"
-          src={source}
-          controls
-          autoPlay={active}
-          muted={muted}
-          loop={loop}
-          onVolumeChange={(event) => onMutedChange?.(event.currentTarget.muted)}
-          playsInline
-          preload="metadata"
-          onLoadedMetadata={() => setState('ready')}
-          onError={() => setState('error')}
-        />
-      )}
+      <VideoPlayer
+        src={source}
+        title={fileName(media.relative_path)}
+        variant={variant}
+        active={active}
+        autoPlay={active}
+        muted={muted}
+        loop={loop}
+        onMutedChange={onMutedChange}
+        onOpenFallback={onOpenFallback}
+      />
     </div>
   );
 }

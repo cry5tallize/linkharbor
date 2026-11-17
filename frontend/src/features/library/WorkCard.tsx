@@ -11,6 +11,8 @@ import { LibraryWorkKind, type LibraryMedia, type LibraryWork } from '@/shared/c
 import { NoteCover } from '@/shared/components/NoteCover';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { downloadMediaURL } from './api';
+import { VideoPlayer } from '@/shared/components/media/VideoPlayer';
+import { useCardPreview } from '@/shared/components/media/useCardPreview';
 import {
   formatBytesValue,
   isMotionMedia,
@@ -38,6 +40,7 @@ export function WorkCard({
   onOpen: () => void;
   actions: WorkCardActions;
 }) {
+  const { ref: previewRef, previewing, start: startPreview, stop: stopPreview } = useCardPreview();
   const title = work.title || '未命名作品';
   const display = workDisplayMedia(work);
   const cover = workCover(work);
@@ -59,7 +62,7 @@ export function WorkCard({
   const size = formatBytesValue(work.bytes);
   const video = display && (isVideoMedia(display) || isMotionMedia(display)) ? display : undefined;
   return (
-    <article className="library-card">
+    <article ref={previewRef} className="library-card">
       <div className="library-card-frame">
         <button
           type="button"
@@ -67,6 +70,12 @@ export function WorkCard({
           aria-label={'预览作品：' + title}
           title={[title, dimensions].filter(Boolean).join(' · ')}
           onClick={onOpen}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'touch') startPreview();
+          }}
+          onPointerLeave={stopPreview}
+          onFocus={startPreview}
+          onBlur={stopPreview}
         >
           <span
             className="library-card-media"
@@ -80,7 +89,21 @@ export function WorkCard({
               }
             }}
           >
-            {video && failedVideo !== mediaKey ? (
+            {video && previewing && failedVideo !== mediaKey ? (
+              <VideoPlayer
+                variant="card"
+                src={downloadMediaURL(video.task_id, video.id)}
+                poster={downloadMediaURL(video.task_id, video.id, true)}
+                title={title}
+                className="library-card-video is-ready"
+                onLoadedMetadata={(event) => {
+                  const element = event.currentTarget;
+                  if (element.videoWidth && element.videoHeight)
+                    measure(element.videoWidth / element.videoHeight);
+                }}
+                onError={() => setFailedVideo(mediaKey)}
+              />
+            ) : video && failedVideo !== mediaKey ? (
               <VideoCover
                 key={mediaKey}
                 media={video}
@@ -116,11 +139,12 @@ export function WorkCard({
           </Dropdown>
         </div>
         <span className="library-card-badge">{workBadge(work)}</span>
-        {(work.kind === LibraryWorkKind.WorkVideo || work.kind === LibraryWorkKind.WorkMotion) && (
-          <span className="library-card-play" aria-hidden="true">
-            <PlayCircleFilled />
-          </span>
-        )}
+        {!previewing &&
+          (work.kind === LibraryWorkKind.WorkVideo || work.kind === LibraryWorkKind.WorkMotion) && (
+            <span className="library-card-play" aria-hidden="true">
+              <PlayCircleFilled />
+            </span>
+          )}
       </div>
       <div className="library-card-text">
         <button

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { getSnapshot } from '@/features/notes/api';
 import { AuthorLink } from '@/shared/components/AuthorLink';
-import { NoteCover } from '@/shared/components/NoteCover';
+import { VideoPlayer } from '@/shared/components/media/VideoPlayer';
 import { openAuthorProfile } from '@/shared/bridge';
 import { formatTime } from '@/features/notes/labels';
 
@@ -20,7 +20,6 @@ export function NotePreview({
 }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const [playing, setPlaying] = useState(false);
   const [playingMotion, setPlayingMotion] = useState<number>();
   const query = useQuery({
     queryKey: ['note-snapshot', snapshotID],
@@ -116,32 +115,14 @@ export function NotePreview({
       )}
       {video && (
         <div className="parse-video-preview">
-          {playing ? (
-            <video
-              controls
-              autoPlay
-              preload="metadata"
-              poster={cover}
-              src={video.url || video.master_url}
-              onError={() => {
-                setPlaying(false);
-                void message.warning('此视频无法在内置播放器播放，可下载后查看');
-              }}
-            />
-          ) : (
-            <button type="button" onClick={() => setPlaying(true)} aria-label="播放笔记视频">
-              <NoteCover
-                src={cover || ''}
-                title="视频封面"
-                noteID={note.id}
-                version={snapshot.id}
-              />
-              <span>
-                <PlayCircleOutlined />
-                播放视频
-              </span>
-            </button>
-          )}
+          <VideoPlayer
+            key={snapshot.id}
+            src={video.url || video.master_url || ''}
+            poster={cover}
+            title={note.title || '笔记视频'}
+            layout="inline"
+            errorHint="视频暂时无法播放，可重试或下载后查看。"
+          />
         </div>
       )}
       {!!images.length && (
@@ -178,15 +159,14 @@ export function NotePreview({
                     </Button>
                   )}
                   {motion && playingMotion === image.index && (
-                    <video
-                      controls
+                    <VideoPlayer
+                      key={snapshot.id + ':' + image.index}
+                      src={motion.url || motion.master_url || ''}
+                      title="实况视频"
+                      layout="inline"
                       autoPlay
-                      preload="metadata"
-                      src={motion.url || motion.master_url}
-                      onError={() => {
-                        setPlayingMotion(undefined);
-                        void message.warning('此实况无法在内置播放器播放，可下载后查看');
-                      }}
+                      loop
+                      errorHint="实况暂时无法播放，可重试或下载后查看。"
                     />
                   )}
                 </div>

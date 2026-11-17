@@ -1,0 +1,9 @@
+minimumReleaseAgeExclude:
+  - '@videojs/core@10.5.0'
+  - '@videojs/media@10.5.0'
+  - '@videojs/native-hls-video@10.5.0'
+  - '@videojs/react@10.5.0'
+  - '@videojs/spf@10.5.0'
+  - '@videojs/store@10.5.0'
+  - '@videojs/utils@10.5.0'
+  - video.js@10.5.0

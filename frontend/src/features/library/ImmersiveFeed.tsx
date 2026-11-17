@@ -6,8 +6,6 @@ import {
   FolderOpenOutlined,
   LeftOutlined,
   RightOutlined,
-  SoundOutlined,
-  MutedOutlined,
   FileTextOutlined,
   PlayCircleOutlined,
 } from '@ant-design/icons';
@@ -220,7 +218,9 @@ function FeedWork({
         event.ctrlKey ||
         event.metaKey ||
         !target.closest('.immersive-feed') ||
-        target.closest('video, input, textarea, select, [contenteditable="true"], [role="slider"]')
+        target.closest(
+          '.lh-player, video, input, textarea, select, [contenteditable="true"], [role="slider"]',
+        )
       )
         return;
       if (event.key === 'ArrowLeft') {
@@ -258,6 +258,7 @@ function FeedWork({
         <MediaStage
           key={current.id}
           media={current}
+          variant="feed"
           muted={muted}
           onMutedChange={onMutedChange}
           loop
@@ -267,15 +268,6 @@ function FeedWork({
           {workKindLabel(work.kind)}
           {slides.length > 1 ? ` · ${index + 1} / ${slides.length}` : ''}
         </span>
-        {!isImageMedia(current) && (
-          <Button
-            className="immersive-work-sound"
-            shape="circle"
-            icon={muted ? <MutedOutlined /> : <SoundOutlined />}
-            aria-label={muted ? '开启声音' : '静音'}
-            onClick={() => onMutedChange(!muted)}
-          />
-        )}
         {slides.length > 1 && (
           <nav className="immersive-work-slides" aria-label="作品媒体翻页">
             <Button

@@ -62,7 +62,7 @@ export function LibraryViewer({
       const target = event.target;
       if (
         target instanceof Element &&
-        target.closest('input, textarea, select, .ant-select, video')
+        target.closest('input, textarea, select, .ant-select, video, .lh-player')
       )
         return;
       if (event.key === 'ArrowLeft' && event.altKey) {
