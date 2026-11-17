@@ -21,6 +21,7 @@ export const fileSortLabels: Record<LibrarySortOrder, string> = {
   [LibrarySortOrder.SortRecent]: '最近下载',
   [LibrarySortOrder.SortOldest]: '最早下载',
   [LibrarySortOrder.SortLargest]: '占用最大',
+  [LibrarySortOrder.SortShuffle]: '随便看看',
 };
 
 export const authorSortLabels: Record<LibraryAuthorSort, string> = {

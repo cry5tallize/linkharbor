@@ -28,8 +28,11 @@ func (s *Service) Works(ctx context.Context, input Input) (Page, error) {
 		return Page{}, ErrInvalid
 	}
 	if input.Media < FilterAll || input.Media > FilterMotions ||
-		input.Sort < SortRecent || input.Sort > SortLargest ||
+		input.Sort < SortRecent || input.Sort > SortShuffle ||
 		!validPlatform(input.Platform) || input.After.Sequence < 0 {
+		return Page{}, ErrInvalid
+	}
+	if input.Sort == SortShuffle && (input.Seed < 1 || input.Seed > 1_000_000_000) {
 		return Page{}, ErrInvalid
 	}
 	input.Search = strings.TrimSpace(input.Search)

@@ -36,6 +36,7 @@ const (
 	SortRecent  Sort = 0
 	SortOldest  Sort = 1
 	SortLargest Sort = 2
+	SortShuffle Sort = 3
 )
 
 type AuthorSort int8
@@ -59,6 +60,7 @@ type Cursor struct {
 }
 
 type Input struct {
+	Seed     int64         `json:"seed,omitempty"`
 	Limit    int           `json:"limit"`
 	Media    MediaFilter   `json:"media"`
 	Platform site.Platform `json:"platform"`

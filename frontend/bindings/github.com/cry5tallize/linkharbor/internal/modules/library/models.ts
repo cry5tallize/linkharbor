@@ -74,6 +74,7 @@ export interface Facets {
 }
 
 export interface Input {
+    "seed"?: number;
     "limit": number;
     "media": MediaFilter;
     "platform": site$0.Platform;
@@ -142,6 +143,7 @@ export enum Sort {
     SortRecent = 0,
     SortOldest = 1,
     SortLargest = 2,
+    SortShuffle = 3,
 };
 
 /**

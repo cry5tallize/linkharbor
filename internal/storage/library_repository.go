@@ -17,12 +17,12 @@ import (
 // that point at the same physical file, and then groups those media by note so
 // the UI renders one card per work.
 
-func scanLibraryWork(row scanner) (library.Work, error) {
+func scanLibraryWork(row scanner, rank *int64) (library.Work, error) {
 	var work library.Work
 	var mediaCount, imageCount, videoCount, motionCount int64
 	err := row.Scan(&work.NoteID, &work.Title, &work.AuthorID, &work.AuthorName,
 		&work.AuthorAvatar, &work.Platform, &work.CoverURL, &work.DownloadedAtMS,
-		&mediaCount, &imageCount, &videoCount, &motionCount, &work.Bytes)
+		&mediaCount, &imageCount, &videoCount, &motionCount, &work.Bytes, rank)
 	if errors.Is(err, sql.ErrNoRows) {
 		return work, library.ErrNotFound
 	}
@@ -231,6 +231,7 @@ func (s *Store) LibraryWorks(ctx context.Context, input library.Input) (library.
 		sql.Named("author", input.AuthorID),
 		sql.Named("search", input.Search),
 		sql.Named("sort", int(input.Sort)),
+		sql.Named("seed", input.Seed),
 		sql.Named("media", int(input.Media)),
 		sql.Named("has_after", hasCursor(input.After)),
 		sql.Named("after", input.After.Rank),
@@ -240,13 +241,16 @@ func (s *Store) LibraryWorks(ctx context.Context, input library.Input) (library.
 	if err != nil {
 		return page, err
 	}
+	ranks := make(map[string]int64)
 	for rows.Next() {
-		work, err := scanLibraryWork(rows)
+		var rank int64
+		work, err := scanLibraryWork(rows, &rank)
 		if err != nil {
 			rows.Close()
 			return page, err
 		}
 		page.Items = append(page.Items, work)
+		ranks[work.NoteID] = rank
 	}
 	err = rows.Err()
 	rows.Close()
@@ -291,6 +295,9 @@ func (s *Store) LibraryWorks(ctx context.Context, input library.Input) (library.
 		fillLibraryWork(&page.Items[index])
 	}
 	page.Next = workCursor(input, page.Items[len(page.Items)-1])
+	if input.Sort == library.SortShuffle {
+		page.Next.Rank = ranks[page.Next.ID]
+	}
 	return page, tx.Commit()
 }
 

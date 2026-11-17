@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { App, Button } from 'antd';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { App, Button, Drawer } from 'antd';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -15,8 +15,10 @@ import { UserAvatar } from '@/shared/components/UserAvatar';
 import { MediaStage } from './MediaStage';
 import { downloadMediaURL, openDownloadDirectory, openDownloadFile } from './api';
 import { isImageMedia, platformLabel, workCover, workKindLabel } from './labels';
+import { rememberFeedNote, type FeedSession } from './feed-session';
 
 type Props = {
+  session: FeedSession;
   works: LibraryWork[];
   total: number;
   hasMore: boolean;
@@ -28,6 +30,7 @@ type Props = {
 
 /** A snap-scrolling work stream. Only the visible work mounts a media player. */
 export function ImmersiveFeed({
+  session,
   works,
   total,
   hasMore,
@@ -37,16 +40,26 @@ export function ImmersiveFeed({
   onOpenAuthor,
 }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      works.findIndex((work) => work.note_id === session.noteID),
+    ),
+  );
   const [muted, setMuted] = useState(true);
   const active = Math.min(index, Math.max(0, works.length - 1));
   const activeIndex = useRef(active);
   useEffect(() => {
     activeIndex.current = active;
-  }, [active]);
+    if (works[active]) rememberFeedNote(session, works[active].note_id);
+  }, [active, works, session]);
   const work = works[active];
-  useEffect(() => {
-    viewport.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (element) {
+      element.scrollTop = activeIndex.current * element.clientHeight;
+      element.focus({ preventScroll: true });
+    }
   }, []);
   useEffect(() => {
     if (active >= works.length - 3 && hasMore && !loading && !error) onLoadMore();
@@ -63,6 +76,7 @@ export function ImmersiveFeed({
 
   function go(next: number) {
     if (next < 0 || next >= works.length) return;
+    rememberFeedNote(session, works[next].note_id);
     setIndex(next);
     viewport.current?.scrollTo({ top: next * viewport.current.clientHeight, behavior: 'instant' });
   }
@@ -113,6 +127,7 @@ export function ImmersiveFeed({
               <FeedWork
                 key={item.note_id}
                 work={item}
+                session={session}
                 muted={muted}
                 onMutedChange={setMuted}
                 onOpenAuthor={onOpenAuthor}
@@ -182,22 +197,30 @@ function FeedPreview({ work }: { work: LibraryWork }) {
 
 function FeedWork({
   work,
+  session,
   muted,
   onMutedChange,
   onOpenAuthor,
 }: {
   work: LibraryWork;
+  session: FeedSession;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
   onOpenAuthor: (id: string) => void;
 }) {
-  const [index, setIndex] = useState(0);
   const { message } = App.useApp();
+  const [infoOpen, setInfoOpen] = useState(false);
   const navigate = useNavigate();
   const media = work.media || [];
   // A video's cover belongs to the gallery, not the playback sequence.
   const slides =
     work.kind === LibraryWorkKind.WorkVideo ? media.filter((item) => !isImageMedia(item)) : media;
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      slides.findIndex((item) => item.id === session.positions.get(work.note_id)?.mediaID),
+    ),
+  );
   const current = slides[Math.min(index, slides.length - 1)];
   const cover = workCover(work);
   const title = work.title || '未命名作品';
@@ -264,6 +287,15 @@ function FeedWork({
           loop
           onOpenFallback={() => void run(() => openDownloadFile(current.task_id, current.id))}
         />
+        <button
+          type="button"
+          className="immersive-work-caption"
+          onClick={() => setInfoOpen(true)}
+          aria-label="查看作品信息"
+        >
+          <span>@{work.author_name || '未知作者'}</span>
+          <h2 title={title}>{title}</h2>
+        </button>
         <span className="immersive-work-badge">
           {workKindLabel(work.kind)}
           {slides.length > 1 ? ` · ${index + 1} / ${slides.length}` : ''}
@@ -290,41 +322,48 @@ function FeedWork({
           </nav>
         )}
       </div>
-      <aside className="immersive-work-info" aria-label="当前作品信息">
-        <span className="immersive-work-platform">{platformLabel(work.platform)} · 本地已保存</span>
-        <h2 title={title}>{title}</h2>
-        <button
-          type="button"
-          className="immersive-work-author"
-          disabled={!work.author_id}
-          onClick={() => onOpenAuthor(work.author_id)}
-        >
-          <UserAvatar url={work.author_avatar} name={work.author_name || '作者'} size={36} />
-          <span>{work.author_name || '未知作者'}</span>
-        </button>
-        <div className="immersive-work-actions">
-          <Button
-            icon={<FileTextOutlined />}
-            onClick={() => void navigate('/notes/' + work.note_id)}
+      <Drawer open={infoOpen} onClose={() => setInfoOpen(false)} title="作品信息" size={360}>
+        <aside className="immersive-work-info" aria-label="当前作品信息">
+          <span className="immersive-work-platform">
+            {platformLabel(work.platform)} · 本地已保存
+          </span>
+          <h2 title={title}>{title}</h2>
+          <button
+            type="button"
+            className="immersive-work-author"
+            disabled={!work.author_id}
+            onClick={() => onOpenAuthor(work.author_id)}
           >
-            笔记详情
-          </Button>
-          <Button
-            icon={<FolderOpenOutlined />}
-            onClick={() => void run(() => openDownloadDirectory(current.task_id))}
-          >
-            打开文件夹
-          </Button>
-        </div>
-        {cover && isImageMedia(current) && slides[index + 1] && isImageMedia(slides[index + 1]) && (
-          <img
-            className="immersive-feed-preload"
-            src={downloadMediaURL(slides[index + 1].task_id, slides[index + 1].id)}
-            alt=""
-            aria-hidden="true"
-          />
-        )}
-      </aside>
+            <UserAvatar url={work.author_avatar} name={work.author_name || '作者'} size={36} />
+            <span>{work.author_name || '未知作者'}</span>
+          </button>
+          <div className="immersive-work-actions">
+            <Button
+              icon={<FileTextOutlined />}
+              onClick={() => void navigate('/notes/' + work.note_id)}
+            >
+              笔记详情
+            </Button>
+            <Button
+              icon={<FolderOpenOutlined />}
+              onClick={() => void run(() => openDownloadDirectory(current.task_id))}
+            >
+              打开文件夹
+            </Button>
+          </div>
+          {cover &&
+            isImageMedia(current) &&
+            slides[index + 1] &&
+            isImageMedia(slides[index + 1]) && (
+              <img
+                className="immersive-feed-preload"
+                src={downloadMediaURL(slides[index + 1].task_id, slides[index + 1].id)}
+                alt=""
+                aria-hidden="true"
+              />
+            )}
+        </aside>
+      </Drawer>
     </div>
   );
 }

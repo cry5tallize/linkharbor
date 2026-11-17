@@ -10,8 +10,15 @@ import {
   SearchOutlined,
   TeamOutlined,
   PlayCircleOutlined,
+  FilterOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import {
   LibraryAuthorSort,
@@ -19,6 +26,7 @@ import {
   LibrarySortOrder,
   Platform,
   type LibraryCursor,
+  type LibraryPage,
   type LibraryWork,
 } from '@/shared/contracts';
 import { FilterTabs, WorkspaceEmpty } from '@/shared/components/Workspace';
@@ -32,6 +40,7 @@ import { WorkCard } from './WorkCard';
 import { LibraryViewer } from './Viewer';
 import { Waterfall } from './Waterfall';
 import { ImmersiveFeed } from './ImmersiveFeed';
+import { feedSession, newFeedSession } from './feed-session';
 import { formatBytesValue, formatCount, formatDay, platformLabel, workCardRatio } from './labels';
 
 const WORK_PAGE_SIZE = 30;
@@ -66,11 +75,32 @@ export function Component() {
   const workLoadMore = useRef<HTMLDivElement>(null);
   const authorLoadMore = useRef<HTMLDivElement>(null);
 
-  const workScope = JSON.stringify([authorID, media, platform, settledSearch, sort]);
-  const works = useInfiniteQuery({
+  const feedBase = JSON.stringify([authorID, media, platform, settledSearch]);
+  const [feedState, setFeedState] = useState(() => ({
+    scope: feedBase,
+    session: feedSession(feedBase),
+  }));
+  const [showFeedFilters, setShowFeedFilters] = useState(false);
+  const session = feedState.scope === feedBase ? feedState.session : feedSession(feedBase);
+  const workScope = JSON.stringify([
+    authorID,
+    media,
+    platform,
+    settledSearch,
+    view === 'feed' ? session.seed : sort,
+    view === 'feed',
+  ]);
+  const works = useInfiniteQuery<
+    LibraryPage,
+    Error,
+    InfiniteData<LibraryPage, LibraryCursor>,
+    readonly string[],
+    LibraryCursor
+  >({
     queryKey: ['library', 'works', workScope],
     enabled: view !== 'authors' || !!authorID,
     initialPageParam: EMPTY_CURSOR,
+    initialData: view === 'feed' ? session.data : undefined,
     queryFn: ({ pageParam, signal }) =>
       listLibraryWorks(
         {
@@ -79,7 +109,8 @@ export function Component() {
           platform,
           author_id: authorID,
           search: settledSearch,
-          sort,
+          sort: view === 'feed' ? LibrarySortOrder.SortShuffle : sort,
+          seed: view === 'feed' ? session.seed : undefined,
           after: pageParam,
         },
         signal,
@@ -128,6 +159,9 @@ export function Component() {
     () => (authors.data?.pages ?? []).flatMap((page) => page.items ?? []),
     [authors.data],
   );
+  useEffect(() => {
+    if (view === 'feed' && works.data) session.data = works.data;
+  }, [view, works.data, session]);
   const firstPage = works.data?.pages[0];
   const facets = firstPage?.facets;
   const total = firstPage?.total ?? 0;
@@ -263,7 +297,8 @@ export function Component() {
     <div
       ref={root}
       className={
-        'page workspace-page calm-page library-space-page' + (view === 'feed' ? ' is-feed' : '')
+        'page workspace-page calm-page library-space-page' +
+        (view === 'feed' ? ' is-feed' + (showFeedFilters ? ' feed-filters-open' : '') : '')
       }
     >
       <div className="content-toolbar library-content-toolbar">
@@ -289,6 +324,17 @@ export function Component() {
           )}
         </div>
         <div className="content-toolbar-actions">
+          {view === 'feed' && (
+            <Button
+              type="text"
+              icon={<FilterOutlined />}
+              aria-label="显示或收起筛选"
+              aria-expanded={showFeedFilters}
+              onClick={() => setShowFeedFilters(!showFeedFilters)}
+            >
+              筛选
+            </Button>
+          )}
           <Segmented
             className="library-view-switch"
             aria-label="本地空间视图"
@@ -324,13 +370,17 @@ export function Component() {
             ]}
             onChange={(value) => switchView(value as 'files' | 'authors' | 'feed')}
           />
-          <Tooltip title="刷新本地空间">
+          <Tooltip title={view === 'feed' ? '换一批作品' : '刷新本地空间'}>
             <Button
               type="text"
-              icon={<ReloadOutlined />}
-              aria-label="刷新本地空间"
+              icon={view === 'feed' ? <SwapOutlined /> : <ReloadOutlined />}
+              aria-label={view === 'feed' ? '换一批作品' : '刷新本地空间'}
               loading={backgroundBusy}
-              onClick={refresh}
+              onClick={() => {
+                if (view === 'feed') {
+                  setFeedState({ scope: feedBase, session: newFeedSession(feedBase) });
+                } else refresh();
+              }}
             />
           </Tooltip>
         </div>
@@ -396,7 +446,7 @@ export function Component() {
               { value: 'dy', label: '抖音' },
             ]}
           />
-          {showAuthorView ? (
+          {view === 'feed' ? null : showAuthorView ? (
             <Select
               aria-label="作者排序"
               value={authorSortValue}
@@ -499,6 +549,7 @@ export function Component() {
             ) : workItems.length && view === 'feed' ? (
               <ImmersiveFeed
                 key={workScope}
+                session={session}
                 works={workItems}
                 total={total}
                 hasMore={!!hasMoreWorks}

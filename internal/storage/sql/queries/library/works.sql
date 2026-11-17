@@ -1,5 +1,6 @@
 WITH deduplicated AS (
   SELECT t.note_id AS note_id,
+         t.rowid AS shuffle_id,
          COALESCE(NULLIF(t.title,''), n.title, '') AS title,
          COALESCE(t.author_user_id,'') AS author_id,
          COALESCE(NULLIF(t.author_name,''), a.nickname, '') AS author_name,
@@ -41,6 +42,7 @@ works AS (
          CASE :sort
            WHEN 0 THEN -MAX(downloaded_at_ms)
            WHEN 1 THEN MAX(downloaded_at_ms)
+           WHEN 3 THEN ((((MAX(shuffle_id)*1103515245+12345) & 2147483647)*(2*:seed+1)) & 2147483647)
            ELSE -SUM(bytes)
          END AS rank1
   FROM deduplicated
@@ -52,7 +54,7 @@ works AS (
       OR (:media=3 AND SUM(media_kind=1)=0 AND SUM(media_kind=3)>0)
 )
 SELECT note_id, title, author_id, author_name, author_avatar, platform, cover_url,
-       downloaded_at_ms, media_count, image_count, video_count, motion_count, bytes
+       downloaded_at_ms, media_count, image_count, video_count, motion_count, bytes, rank1
 FROM works
 WHERE :has_after=0 OR (rank1, note_id) > (:after, :after_id)
 ORDER BY rank1, note_id
