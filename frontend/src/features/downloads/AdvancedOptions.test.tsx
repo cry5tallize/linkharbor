@@ -49,8 +49,8 @@ describe('advanced download options', () => {
   it('retains independent motion settings and applies selected video/image strategies', async () => {
     const config = initialDownloadConfig(fixtureDownloadConfig());
     const { onApply, onClose } = renderOptions(config);
-    await choose('主视频策略', '每种编码各取最佳');
-    await choose('图片变体', '每图全部变体');
+    await choose('主视频策略', '每种编码保存一个最佳版本');
+    await choose('图片变体', '每张图片保存全部版本');
     fireEvent.click(screen.getByRole('button', { name: '应用选项' }));
     await waitFor(() => expect(onApply).toHaveBeenCalled());
     const next = onApply.mock.calls[0][0] as DownloadConfig;
@@ -65,7 +65,7 @@ describe('advanced download options', () => {
   it('searches actual media candidate labels, not opaque IDs', async () => {
     const { onApply } = renderOptions();
     fireEvent.click(screen.getByText('实况动态规格', { exact: true }));
-    await choose('实况动态策略', '自选具体流');
+    await choose('实况动态策略', '自选视频版本');
     const search = await screen.findByRole('combobox', { name: '实况视频候选' });
     fireEvent.change(search, { target: { value: 'EF4' } });
     const option = await screen.findByText(/LivePhoto 1 · EF4/, {
@@ -80,7 +80,7 @@ describe('advanced download options', () => {
   it('restores both mounted and unopened settings before applying', async () => {
     const config = initialDownloadConfig(fixtureDownloadConfig());
     const { onApply } = renderOptions(config);
-    await choose('图片变体', '每图全部变体');
+    await choose('图片变体', '每张图片保存全部版本');
     fireEvent.click(screen.getByRole('button', { name: '已有文件与下载历史' }));
     await choose('已有文件', '跳过已有文件');
     fireEvent.click(screen.getByRole('button', { name: '恢复本次设置' }));
@@ -92,9 +92,9 @@ describe('advanced download options', () => {
     const config = initialDownloadConfig(fixtureDownloadConfig());
     config.selection.video.mode = VideoMode.VideoDefault;
     renderOptions(config, true);
-    expect(screen.getByText('接口默认视频流')).toBeInTheDocument();
+    expect(screen.getByText('平台默认版本')).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '主视频策略' }));
-    const option = await screen.findByText('自选具体流', {
+    const option = await screen.findByText('自选视频版本', {
       selector: '.ant-select-item-option-content',
     });
     expect(option.closest('.ant-select-item-option')).toHaveAttribute('aria-disabled', 'true');

@@ -54,7 +54,8 @@ import {
 import { NoteContent } from '@/features/notes/NoteContent';
 import { NoteConfigModal } from '@/features/downloads/NoteConfigEditor';
 import { applyConfigPatch, configPatch, type ConfigPatch } from '@/features/downloads/config-patch';
-import { initialDownloadConfig, changeVideo, codecLabel } from '@/features/downloads/selection';
+import { initialDownloadConfig, advancedSelectionLabels } from '@/features/downloads/selection';
+import { DownloadOptions } from '@/features/downloads/DownloadOptions';
 import { formatBytes, formatTime } from '@/features/notes/labels';
 import { InputComposer } from './InputComposer';
 import {
@@ -234,6 +235,8 @@ function DefaultConfigCard({
   const { message } = App.useApp();
   const [value, setValue] = useState(() => initialDownloadConfig(defaults, defaults));
   const [open, setOpen] = useState(false);
+  const [presetOrigin, setPresetOrigin] = useState<{ id: string; config: string }>();
+  const filters = advancedSelectionLabels(value);
   const presets = useQuery({
     queryKey: ['download-presets'],
     queryFn: ({ signal }) => listDownloadPresets(signal),
@@ -249,7 +252,7 @@ function DefaultConfigCard({
       <Card
         size="small"
         className="parse-default-card"
-        title="默认下载配置"
+        title="本次解析下载配置"
         extra={
           <Space size={0}>
             <Tooltip title="设为解析默认">
@@ -259,7 +262,9 @@ function DefaultConfigCard({
                 aria-label="设为解析默认"
                 loading={save.isPending}
                 onClick={() => save.mutate()}
-              />
+              >
+                设为解析默认
+              </Button>
             </Tooltip>
             <Tooltip title="编辑默认配置">
               <Button
@@ -272,67 +277,42 @@ function DefaultConfigCard({
           </Space>
         }
       >
-        <div className="default-config-summary">
-          <Checkbox
-            checked={value.media.video}
-            onChange={(e) =>
-              setValue({ ...value, media: { ...value.media, video: e.target.checked } })
-            }
-          >
-            视频
-          </Checkbox>
-          <Checkbox
-            checked={value.media.images}
-            onChange={(e) =>
-              setValue({ ...value, media: { ...value.media, images: e.target.checked } })
-            }
-          >
-            普通图片
-          </Checkbox>
-        </div>
-        <Space.Compact block>
-          <Select
-            aria-label="默认视频编码"
-            value={value.selection.video.codec_groups?.[0] || ''}
-            onChange={(codec) =>
-              setValue(
-                changeVideo(value, { codec_groups: codec ? [codec] : [], candidate_ids: [] }),
-              )
-            }
-            options={[
-              { value: '', label: '自动编码' },
-              ...['h264', 'h265', 'av1', 'vp9'].map((codec) => ({
-                value: codec,
-                label: codecLabel(codec),
-              })),
-            ]}
-          />
-          <Select
-            aria-label="默认视频清晰度"
-            value={value.selection.video.max_short_edge || 0}
-            onChange={(max_short_edge) =>
-              setValue(changeVideo(value, { width: 0, height: 0, max_short_edge }))
-            }
-            options={[
-              { value: 0, label: '最佳清晰度' },
-              ...[2160, 1080, 720, 480].map((edge) => ({ value: edge, label: edge + 'p以内' })),
-            ]}
-          />
-        </Space.Compact>
+        <DownloadOptions config={value} onChange={setValue} batch />
+        <Button type="text" onClick={() => setOpen(true)}>
+          高级选项{filters.length ? ' · 已启用 ' + filters.length + ' 项筛选' : ''}
+        </Button>
+        {filters.length > 0 && <p className="workspace-muted">{filters.join(' · ')}</p>}
         <Select
           aria-label="下载预设"
           placeholder="使用预设"
-          allowClear
-          options={(presets.data || []).map((p) => ({ value: p.id, label: p.name }))}
+          value={presetOrigin?.id}
+          options={(presets.data || []).map((p) => ({
+            value: p.id,
+            label:
+              p.name +
+              (presetOrigin?.id === p.id && presetOrigin.config !== JSON.stringify(value)
+                ? '（已修改）'
+                : ''),
+          }))}
           onChange={(id) => {
             const p = presets.data?.find((v) => v.id === id);
             if (p) {
               const next = initialDownloadConfig(defaults, p.config);
               if (!next.output.directory) next.output.directory = defaults.output.directory;
               setValue(next);
+              setPresetOrigin({ id: p.id, config: JSON.stringify(next) });
             }
           }}
         />
+        <Button
+          type="text"
+          onClick={() => {
+            setValue(initialDownloadConfig(defaults, defaults));
+            setPresetOrigin(undefined);
+          }}
+        >
+          恢复解析默认
+        </Button>
         <TypographyPath path={value.output.directory} />
         {open && (
           <NoteConfigModal

@@ -11,6 +11,7 @@ import {
 } from '@/shared/contracts';
 import { getMediaCandidates } from './api';
 import { formatBytes } from '@/features/notes/labels';
+import { codecLabel } from './selection';
 
 function candidateLabel(c: MediaCandidate) {
   const r = c.representation;
@@ -49,18 +50,21 @@ export function SelectionFields({
     staleTime: Infinity,
   });
   const candidates = catalog.data?.candidates ?? [];
+  const codecOptions = [
+    ...new Set(['h264', 'h265', 'av1', 'vp9', ...(catalog.data?.codec_groups || [])]),
+  ].map((value) => ({ value, label: codecLabel(value) }));
   const videoModes = [
-    { value: VideoMode.VideoDefault, label: '接口默认视频流' },
-    { value: VideoMode.VideoBest, label: '最佳可用流' },
-    { value: VideoMode.VideoPerCodec, label: '每种编码各取最佳' },
-    { value: VideoMode.VideoAll, label: '全部流 / 全部清晰度' },
-    { value: VideoMode.VideoCustom, label: '自选具体流', disabled: batch },
+    { value: VideoMode.VideoDefault, label: '平台默认版本' },
+    { value: VideoMode.VideoBest, label: '最佳可用版本' },
+    { value: VideoMode.VideoPerCodec, label: '每种编码保存一个最佳版本' },
+    { value: VideoMode.VideoAll, label: '全部版本（含不同清晰度）' },
+    { value: VideoMode.VideoCustom, label: '自选视频版本', disabled: batch },
   ];
   const imageModes = [
-    { value: ImageMode.ImageBest, label: '每图最佳（WebDft 优先）' },
-    { value: ImageMode.ImageAll, label: '每图全部变体' },
-    { value: ImageMode.ImageScenes, label: '按 Scene 选择' },
-    { value: ImageMode.ImageCustom, label: '自选具体变体', disabled: batch },
+    { value: ImageMode.ImageBest, label: '每张图片保存最佳版本' },
+    { value: ImageMode.ImageAll, label: '每张图片保存全部版本' },
+    { value: ImageMode.ImageScenes, label: '按场景标识选择（专业）' },
+    { value: ImageMode.ImageCustom, label: '自选图片版本', disabled: batch },
   ];
   return (
     <Collapse
@@ -69,7 +73,7 @@ export function SelectionFields({
       items={[
         {
           key: 'selection',
-          label: '媒体规格与候选',
+          label: '媒体版本',
           children: (
             <>
               {catalog.isError && (
@@ -190,16 +194,12 @@ export function SelectionFields({
           : []),
         {
           key: 'filters',
-          label: '编码、尺寸和帧率筛选',
+          label: '规格筛选（编码、尺寸、帧率与 HDR）',
           children: (
             <>
               <div className="download-config-grid">
                 <Form.Item name={['selection', 'video', 'codec_groups']} label="视频编码组 / 编码">
-                  <Select
-                    mode="tags"
-                    options={catalog.data?.codec_groups?.map((value) => ({ value, label: value }))}
-                    placeholder="留空包含所有编码"
-                  />
+                  <Select mode="tags" options={codecOptions} placeholder="留空包含所有编码" />
                 </Form.Item>
                 <Form.Item name={['selection', 'video', 'containers']} label="视频容器">
                   <Select mode="tags" placeholder="例如 mp4、webm；留空不限制" />
@@ -260,7 +260,7 @@ export function SelectionFields({
         },
         {
           key: 'naming',
-          label: '目录与文件命名',
+          label: '文件与目录命名',
           children: (
             <>
               <Form.Item

@@ -1,37 +1,41 @@
-import { useState } from 'react';
-import {
-  Alert,
-  App,
-  Button,
-  Checkbox,
-  Collapse,
-  Form,
-  Input,
-  Select,
-  Skeleton,
-  Space,
-  Tabs,
-} from 'antd';
+import { lazy, Suspense, useState } from 'react';
+import { Alert, App, Button, Checkbox, Form, Input, Skeleton, Space, Tabs } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import { FolderOpenOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { AppModal } from '@/shared/components/AppModal';
-import { chooseOutputDirectory, getMediaCandidates } from '@/shared/bridge';
-import { type DownloadConfig, MediaKind, DedupMode, ExistingPolicy } from '@/shared/contracts';
-import { DownloadOptions } from './DownloadOptions';
+import { chooseOutputDirectory } from '@/shared/bridge';
+import { getMediaCandidates } from './api';
+import { type DownloadConfig, MediaKind } from '@/shared/contracts';
+import { DownloadOptions, type MediaHints } from './DownloadOptions';
+import { advancedSelectionLabels, clearAdvancedSelection } from './selection';
+
+const loadAdvancedOptions = () => import('./AdvancedOptions');
+const preloadAdvancedOptions = () => {
+  void loadAdvancedOptions().catch(() => undefined);
+};
+const AdvancedOptions = lazy(() =>
+  loadAdvancedOptions().then((module) => ({ default: module.AdvancedOptions })),
+);
 
 export function NoteConfigEditor({
   value,
   onChange,
   snapshotID = '',
   compact = false,
+  disabled = false,
+  hints,
 }: {
   value: DownloadConfig;
   onChange: (value: DownloadConfig) => void;
   snapshotID?: string;
   compact?: boolean;
+  disabled?: boolean;
+  hints?: MediaHints;
 }) {
   const { message } = App.useApp();
+  const [advanced, setAdvanced] = useState(false);
+  const filters = advancedSelectionLabels(value);
   const catalog = useQuery({
     queryKey: ['media-candidates', snapshotID],
     enabled: !!snapshotID,
@@ -68,12 +72,14 @@ export function NoteConfigEditor({
         onChange={onChange}
         catalog={catalog.data}
         batch={!snapshotID}
-        disabled={!!snapshotID && catalog.isError}
+        disabled={disabled || (!!snapshotID && catalog.isError)}
+        hints={catalog.data ? undefined : hints}
       />
       <Form.Item label="保存到" className="config-directory">
         <Space.Compact block>
           <Input
             aria-label="下载目录"
+            disabled={disabled}
             value={value.output.directory}
             onChange={(e) =>
               onChange({ ...value, output: { ...value.output, directory: e.target.value } })
@@ -81,6 +87,7 @@ export function NoteConfigEditor({
           />
           <Tooltip title="选择文件夹">
             <Button
+              disabled={disabled}
               icon={<FolderOpenOutlined />}
               aria-label="选择下载文件夹"
               onClick={() =>
@@ -95,58 +102,41 @@ export function NoteConfigEditor({
         </Space.Compact>
       </Form.Item>
       {!compact && (
-        <Collapse
-          ghost
-          items={[
-            {
-              key: 'advanced',
-              label: '高级选项',
-              children: (
-                <div className="config-advanced">
-                  <label>
-                    已有文件
-                    <Select
-                      value={value.output.existing_policy}
-                      onChange={(existing_policy) =>
-                        onChange({ ...value, output: { ...value.output, existing_policy } })
-                      }
-                      options={[
-                        { value: ExistingPolicy.Overwrite, label: '完成后替换' },
-                        { value: ExistingPolicy.SkipExisting, label: '跳过已有文件' },
-                      ]}
-                    />
-                  </label>
-                  <label>
-                    下载历史
-                    <Select
-                      value={value.dedup.mode}
-                      onChange={(mode) => onChange({ ...value, dedup: { ...value.dedup, mode } })}
-                      options={[
-                        { value: DedupMode.SameOutput, label: '复用有效文件' },
-                        { value: DedupMode.DedupOff, label: '重新下载' },
-                      ]}
-                    />
-                  </label>
-                  {(['text', 'pretty', 'raw', 'manifest'] as const).map((key) => (
-                    <Checkbox
-                      key={key}
-                      checked={value.media[key]}
-                      onChange={(e) =>
-                        onChange({ ...value, media: { ...value.media, [key]: e.target.checked } })
-                      }
-                    >
-                      {
-                        { text: '正文', pretty: '笔记JSON', raw: '原始响应', manifest: '文件清单' }[
-                          key
-                        ]
-                      }
-                    </Checkbox>
-                  ))}
-                </div>
-              ),
-            },
-          ]}
-        />
+        <div className="download-advanced-controls">
+          <Button
+            type="text"
+            disabled={disabled}
+            onPointerEnter={preloadAdvancedOptions}
+            onFocus={preloadAdvancedOptions}
+            onClick={() => setAdvanced(true)}
+          >
+            高级选项{filters.length > 0 ? ' · 已启用 ' + filters.length + ' 项筛选' : ''}
+          </Button>
+          {filters.length > 0 && (
+            <>
+              <p className="workspace-muted">{filters.join(' · ')}</p>
+              <Button
+                size="small"
+                disabled={disabled}
+                onClick={() => onChange(clearAdvancedSelection(value))}
+              >
+                清除高级筛选
+              </Button>
+            </>
+          )}
+          {advanced && (
+            <Suspense fallback={<Skeleton active paragraph={{ rows: 2 }} />}>
+              <AdvancedOptions
+                open
+                onClose={() => setAdvanced(false)}
+                config={value}
+                snapshotID={snapshotID}
+                batch={!snapshotID}
+                onApply={onChange}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
     </>
   );
@@ -154,6 +144,7 @@ export function NoteConfigEditor({
     <>
       <div className="image-choice-toolbar">
         <Checkbox
+          disabled={disabled}
           checked={excluded.length === 0}
           indeterminate={excluded.length > 0 && excluded.length < images.length}
           onChange={(e) =>
@@ -163,7 +154,8 @@ export function NoteConfigEditor({
           全选图片
         </Checkbox>
         <span>
-          已选 {images.length - excluded.length} / {images.length} 张
+          已选 {images.filter((c) => !excluded.includes(c.representation.image_index!)).length} /{' '}
+          {images.length} 张
         </span>
       </div>
       <div className="image-choice-grid">
@@ -181,6 +173,7 @@ export function NoteConfigEditor({
                 referrerPolicy="no-referrer"
               />
               <Checkbox
+                disabled={disabled}
                 checked={!excluded.includes(index)}
                 onChange={(e) =>
                   changeImages(

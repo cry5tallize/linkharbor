@@ -1,4 +1,4 @@
-import { Checkbox, Select } from 'antd';
+import { Button, Checkbox, Select } from 'antd';
 import {
   LiveMode,
   MediaKind,
@@ -6,7 +6,7 @@ import {
   type DownloadConfig,
   type CandidateCatalog,
 } from '@/shared/contracts';
-import { changeLive, changeVideo, candidateCodec, codecLabel, resolutionLabel } from './selection';
+import { changeLive, changeVideo, candidateCodec, resolutionLabel } from './selection';
 
 export type MediaHints = { images: boolean; videos: boolean; covers: boolean; live: boolean };
 export function DownloadOptions({
@@ -39,9 +39,6 @@ export function DownloadOptions({
           live: (catalog?.candidates || []).some((c) => c.live_photo),
         });
   const video = config.selection.video;
-  const codecs = batch
-    ? ['h264', 'h265', 'av1', 'vp9']
-    : [...new Set(main.map(candidateCodec).filter(Boolean))];
   const selectedCodec =
     video.codec_groups?.length === 1
       ? video.codec_groups[0]
@@ -55,8 +52,10 @@ export function DownloadOptions({
     const key = width + ':' + height;
     const matches =
       !selectedCodec ||
-      candidateCodec(candidate) === selectedCodec ||
-      candidate.representation.codec_group === selectedCodec;
+      video.codec_groups?.some(
+        (codec) =>
+          candidateCodec(candidate) === codec || candidate.representation.codec_group === codec,
+      );
     const old = resolutions.get(key);
     resolutions.set(key, { width, height, disabled: old ? old.disabled && !matches : !matches });
   }
@@ -67,9 +66,14 @@ export function DownloadOptions({
         ? video.width + ':' + video.height
         : video.max_short_edge
           ? 'cap:' + video.max_short_edge
-          : '';
+          : video.mode === VideoMode.VideoDefault
+            ? 'platform'
+            : '';
   const qualityOptions = [
     { value: '', label: '自动最佳' },
+    ...(quality === 'platform'
+      ? [{ value: 'platform', label: '平台默认版本', disabled: true }]
+      : []),
     ...(batch
       ? [2160, 1080, 720, 480].map((edge) => ({
           value: 'cap:' + edge,
@@ -77,8 +81,7 @@ export function DownloadOptions({
         }))
       : [...resolutions].map(([value, r]) => ({
           value,
-          label: resolutionLabel(r.width, r.height),
-          disabled: r.disabled,
+          label: resolutionLabel(r.width, r.height) + (r.disabled ? '（与当前编码不兼容）' : ''),
         }))),
     ...(!batch && quality.startsWith('cap:')
       ? [{ value: quality, label: '不超过 ' + video.max_short_edge + 'p' }]
@@ -157,47 +160,23 @@ export function DownloadOptions({
               }}
             />
           </label>
-          <label>
-            视频编码
-            <Select
-              aria-label="视频编码"
-              value={selectedCodec}
-              disabled={disabled}
-              options={[
-                { value: '', label: '自动推荐' },
-                ...codecs.map((value) => ({
-                  value,
-                  label: codecLabel(value),
-                  disabled:
-                    !batch &&
-                    !!video.width &&
-                    !main.some(
-                      (c) =>
-                        candidateCodec(c) === value &&
-                        c.representation.width === video.width &&
-                        c.representation.height === video.height,
-                    ),
-                })),
-                ...(selectedCodec === 'advanced'
-                  ? [{ value: 'advanced', label: '多编码（高级）', disabled: true }]
-                  : []),
-              ]}
-              onChange={(value) =>
-                onChange(
-                  changeVideo(config, {
-                    mode: VideoMode.VideoBest,
-                    candidate_ids: [],
-                    codec_groups: value ? [value] : [],
-                  }),
-                )
-              }
-            />
-          </label>
+          {selectedCodec && (
+            <div className="download-codec-hint">
+              <span>已限制视频编码：{video.codec_groups?.join('、')}</span>
+              <Button
+                size="small"
+                disabled={disabled}
+                onClick={() => onChange(changeVideo(config, { codec_groups: [] }))}
+              >
+                切换为自动编码
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {presence.live && (
         <label className="download-live-field">
-          LivePhoto
+          实况照片
           <Select
             aria-label="LivePhoto 保存方式"
             disabled={disabled}
@@ -207,9 +186,7 @@ export function DownloadOptions({
               { value: LiveMode.LiveBoth, label: '照片＋动态视频' },
               { value: LiveMode.LiveStatic, label: '只保存照片' },
               { value: LiveMode.LiveExclude, label: '跳过实况内容' },
-              ...(config.selection.live_photo === LiveMode.LiveMotion
-                ? [{ value: LiveMode.LiveMotion, label: '仅动态视频（高级）' }]
-                : []),
+              { value: LiveMode.LiveMotion, label: '只保存动态视频' },
             ]}
           />
           <small>照片与动态视频分别保存；实况规格独立于主视频。</small>

@@ -1,32 +1,22 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Collapse, Input, Modal, Select, Skeleton, Space } from 'antd';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   CheckCircleOutlined,
   DownloadOutlined,
-  FolderOpenOutlined,
   SaveOutlined,
-  SettingOutlined,
   DeleteOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { type DownloadConfig, type PlanPreview, MediaKind } from '@/shared/contracts';
-import { chooseOutputDirectory } from '@/shared/bridge';
 import { formatBytes } from '@/features/notes/labels';
-import { DownloadOptions, type MediaHints } from './DownloadOptions';
-const loadAdvancedOptions = () => import('./AdvancedOptions');
-const preloadAdvancedOptions = () => {
-  void loadAdvancedOptions().catch(() => undefined);
-};
-const AdvancedOptions = lazy(() =>
-  loadAdvancedOptions().then((module) => ({ default: module.AdvancedOptions })),
-);
+import type { MediaHints } from './DownloadOptions';
+import { NoteConfigEditor } from './NoteConfigEditor';
 import { initialDownloadConfig, isContentFile } from './selection';
 import {
   getDownloadDefaults,
   previewDownloadPlans,
-  getMediaCandidates,
   createDownloadTask,
   createDownloadBatch,
   listDownloadPresets,
@@ -93,11 +83,11 @@ function PanelContent({
     if (configDrafts.size > 16) configDrafts.delete(configDrafts.keys().next().value!);
   }, [config, draftKey]);
   const [settled, setSettled] = useState<Settled | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState('');
   const [withDirectory, setWithDirectory] = useState(false);
   const [presetID, setPresetID] = useState<string>();
+  const [presetModified, setPresetModified] = useState(false);
   const [submitted, setSubmitted] = useState('');
   const [exclusions, setExclusions] = useState({ key: '', ids: [] as string[] });
   const request = useRef({ key: '', id: '' });
@@ -120,12 +110,6 @@ function PanelContent({
     retry: false,
   });
   const single = targets.length === 1;
-  const catalog = useQuery({
-    queryKey: ['media-candidates', single ? targets[0] : ''],
-    enabled: single,
-    queryFn: ({ signal }) => getMediaCandidates(targets[0], signal),
-    staleTime: Infinity,
-  });
   const presets = useQuery({
     queryKey: ['download-presets'],
     queryFn: ({ signal }) => listDownloadPresets(signal),
@@ -162,15 +146,6 @@ function PanelContent({
     },
   });
   const [submittedTarget, setSubmittedTarget] = useState('');
-  const choose = useMutation({
-    mutationFn: chooseOutputDirectory,
-    onSuccess: (directory) => {
-      if (directory) change({ ...config, output: { ...config.output, directory } });
-    },
-    onError: (error: Error) => {
-      void message.error(error.message);
-    },
-  });
   const save = useMutation({
     mutationFn: () => {
       const next = structuredClone(config);
@@ -180,6 +155,7 @@ function PanelContent({
     onSuccess: (preset) => {
       void client.invalidateQueries({ queryKey: ['download-presets'] });
       setPresetID(preset.id);
+      setPresetModified(false);
       setSaveOpen(false);
       setName('');
       void message.success('预设已保存');
@@ -200,7 +176,7 @@ function PanelContent({
   });
   function change(next: DownloadConfig) {
     setConfig(next);
-    setPresetID(undefined);
+    setPresetModified(!!presetID);
   }
   const files = plans.flatMap((plan) => plan.files || []);
   const count = (kind: MediaKind) => files.filter((file) => file.kind === kind).length;
@@ -227,10 +203,12 @@ function PanelContent({
           <Select
             aria-label="下载预设"
             placeholder="使用下载预设"
-            allowClear
             value={presetID}
             disabled={create.isPending}
-            options={presets.data.map((preset) => ({ value: preset.id, label: preset.name }))}
+            options={presets.data.map((preset) => ({
+              value: preset.id,
+              label: preset.name + (preset.id === presetID && presetModified ? '（已修改）' : ''),
+            }))}
             onChange={(id) => {
               const preset = presets.data?.find((preset) => preset.id === id);
               if (!preset) {
@@ -241,6 +219,7 @@ function PanelContent({
               if (!next.output.directory) next.output.directory = defaults.output.directory;
               setConfig(next);
               setPresetID(id);
+              setPresetModified(false);
             }}
           />
           <Tooltip title="删除当前预设">
@@ -262,62 +241,24 @@ function PanelContent({
           </Tooltip>
         </div>
       )}
-      {catalog.isError && single && (
-        <Alert
-          type="warning"
-          title="无法读取媒体规格"
-          description={catalog.error.message}
-          action={
-            <Button size="small" onClick={() => void catalog.refetch()}>
-              重试
-            </Button>
-          }
-        />
-      )}
-      {single && catalog.isPending ? (
-        <Skeleton active paragraph={{ rows: 3 }} />
-      ) : (
-        <DownloadOptions
-          config={config}
-          onChange={change}
-          catalog={catalog.data}
-          batch={!single}
-          hints={single && catalog.data ? undefined : hints}
-          disabled={create.isPending}
-        />
-      )}
-      <label className="download-directory-label">
-        保存到
-        <div className="download-directory-field">
-          <Input
-            aria-label="下载目录"
-            value={config.output.directory}
-            disabled={create.isPending}
-            onChange={(event) =>
-              change({ ...config, output: { ...config.output, directory: event.target.value } })
-            }
-          />
-          <Tooltip title="选择文件夹">
-            <Button
-              icon={<FolderOpenOutlined />}
-              aria-label="选择下载文件夹"
-              loading={choose.isPending}
-              disabled={create.isPending}
-              onClick={() => choose.mutate()}
-            />
-          </Tooltip>
-        </div>
-      </label>
+      <NoteConfigEditor
+        value={config}
+        onChange={change}
+        snapshotID={single ? targets[0] : ''}
+        hints={hints}
+        disabled={create.isPending}
+      />
       <div className="download-panel-tools">
         <Button
           type="text"
-          icon={<SettingOutlined />}
-          onPointerEnter={preloadAdvancedOptions}
-          onFocus={preloadAdvancedOptions}
           disabled={create.isPending}
-          onClick={() => setAdvanced(true)}
+          onClick={() => {
+            setConfig(initialDownloadConfig(defaults, undefined, force));
+            setPresetID(undefined);
+            setPresetModified(false);
+          }}
         >
-          更多选项
+          恢复默认
         </Button>
         <Button
           type="text"
@@ -325,7 +266,7 @@ function PanelContent({
           disabled={create.isPending}
           onClick={() => setSaveOpen(true)}
         >
-          保存预设
+          另存为预设
         </Button>
       </div>
       {tooMany && <Alert type="warning" title="单次最多下载 200 条笔记，请减少选择。" />}
@@ -423,7 +364,7 @@ function PanelContent({
             create.mutate({ ...settled, requestID: request.current.id });
           }}
         >
-          {targets.length > 1 ? '下载所选笔记' : '下载笔记'}
+          {targets.length > 1 ? '下载所选 ' + targets.length + ' 条笔记' : '下载笔记'}
         </Button>
       )}
       {ready && files.length > 0 && (
@@ -439,20 +380,8 @@ function PanelContent({
           ]}
         />
       )}
-      {advanced && (
-        <Suspense fallback={null}>
-          <AdvancedOptions
-            open={advanced}
-            onClose={() => setAdvanced(false)}
-            config={config}
-            snapshotID={single ? targets[0] : ''}
-            batch={!single}
-            onApply={change}
-          />
-        </Suspense>
-      )}
       <Modal
-        title="保存下载预设"
+        title="另存为下载预设"
         open={saveOpen}
         confirmLoading={save.isPending}
         okText="保存"
