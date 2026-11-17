@@ -1,5 +1,128 @@
 # goavc CPU 解码评估与版本复测
 
+## v1.0.3：首帧耗时再降约 7%～8%，已更新应用
+
+复测日期：2026-11-17。正式模块版本 **`github.com/cry5tallize/goavc v1.0.3`**，注释标签解引用后的源码提交为 **9f493b3e318b4f9a38d991aa703b265b69db6dfa**；`931afbbc914fb0bc668fd5ef0f03117295438223` 是标签对象，不是源码提交。默认和 `purego` 评估二进制均以 `CGO_ENABLED=0` 构建，模块信息确认为 `v1.0.3`。
+
+GitHub [正式 Release](https://github.com/cry5tallize/goavc/releases/tag/v1.0.3) 发布于 **2026-11-17 10:42:04（UTC+8）**。发布后已于 10:44 再次核验：使用独立空模块缓存、`GOPROXY=direct` 从 GitHub 重新获取 `@v1.0.3`，源码提交与上面一致，模块校验和仍为 `h1:ZAofR/e+pscF7I6Ee//nBqS4n9Ux6JznqL6A2vA3Uho=`，默认/标量二进制嵌入的依赖版本及校验和均匹配。此前测试已经使用该标签的同一份源码；创建 Release 未改变标签或模块内容，因此以下数据仍对应正式 `v1.0.3`，没有改用 `@latest`、伪版本或其他提交。
+
+**本批首帧性能继续改善，像素、损坏输入拒绝和资源约束未见回退。** 隔离复测通过并核对正式 Release 后，按要求将应用根目录 `go.mod`、`go.sum` 升级到 `v1.0.3`。H.265、fallback、JPEG 和缓存逻辑保持不变，继续沿用 `video-cover-v5`。
+
+### 与 v1.0.2 的同轮交替对比
+
+沿用既有 `goavc-compare.mjs`、适配器和样本。Windows amd64、Ryzen 7 5700X、Go 1.27.4、GOAMD64=v1、CGO_ENABLED=0、GOMAXPROCS=2、decoder 单线程；保留原 `evaluator-goavc-v102.exe`，每项 5 轮独立进程交替新旧顺序，取中位数。每次新建 decoder，计入 AU 适配、解码和可见 YUV 打包，不计文件读取、公共首 AU 提取、进程启动及 JPEG。性能矩阵先于库内回归执行，没有与本轮后台测试并跑。
+
+| 输入 | v1.0.2（0e29cc3） | v1.0.3（9f493b3） | 耗时下降 |
+| --- | --- | --- | --- |
+| 1080p 首帧 | 28.66 ms | 26.40 ms | **7.9%** |
+| 4K 首帧 | 103.95 ms | 96.54 ms | **7.1%** |
+
+同一组独立进程单次解码的 Go 累计分配中位数：1080p **26.93 → 26.93 MiB**，4K **104.71 → 104.71 MiB**，基本不变。这是 TotalAlloc，包含调用方打包，不是峰值内存；不与单进程内重复 5 次的平均分配混算。
+
+同轮其他库的首帧结果如下，各自为进程内新建 decoder 重复 5 次的中位数，并非与 goavc 配对测量：
+
+| CPU 解码库 | 1080p 首帧 | 4K 首帧 |
+| --- | --- | --- |
+| hi264 v0.12.2 | 31.89 ms | 121.43 ms |
+| goh264 | 11.99 ms | 48.11 ms |
+| oops1/go.264 v1.14.0 | 18.72 ms | 70.25 ms |
+| go-avkit/h264 v0.10.0 | 19.28 ms | 71.29 ms |
+
+本批 goavc 首帧仍快于 hi264，慢于其余三个候选；其他候选的格式与损坏输入局限仍见前轮报告，不能只按延迟替换。新版改善幅度仅依据上面的同轮 v1.0.2 配对值计算，不使用历史表。小分辨率短序列用于正确性回归，本次未重新测量长视频吞吐，不据此作整体实时性能承诺。
+
+### 正确性、坏输入与调用契约
+
+- 首帧 **15/15**、短序列 **13/13** 的帧数和可见 YUV 字节全部与既有 FFmpeg 参考一致，最大样本误差 **0**。覆盖 420/422/444 的 8/10-bit、CAVLC/CABAC、P/B、多切片、MBAFF、普通裁剪和左/顶部裁剪。
+- 空输入正常结束且无帧；无 VCL、截断 IDR、缺失 IDR、丢切片继续明确返回 invalid data，丢切片首帧与完整序列均未被当成成功输出。
+- 像素预算继续返回 resource limit exceeded；独立调用方测试覆盖分辨率、单帧字节、NAL 字节、slice 数和 DPB 数量五类预算。
+- 直接 AU 和 `purego` 标量对照 **10/10** 逐字节匹配参考，最大误差 **0**；包括 10-bit、444、1080p/4K，标量路径另覆盖 12 帧 High P/B 序列。
+- 帧持有、Clone、损坏后新 IDR 恢复和五类预算：**8 个测试/子测试通过，0 跳过、0 失败，race 模式通过**。
+- 完整库内测试：**7,871 个测试/子测试通过，78 个跳过，0 失败**；25 个包通过，另 11 个包无测试。跳过项不计入通过。
+- `go vet github.com/cry5tallize/goavc/...` 通过；默认与标量 Windows amd64 无 CGo 构建通过。
+- 应用 `go test -p 1 ./... -count=1`、`go vet ./...` 全部通过；Windows production 无 CGo 构建成功，产物 `bin/linkharbor.exe` 的模块信息确认为 `goavc v1.0.3`，校验和与正式模块一致。二进制受 `.gitignore` 排除，不纳入 Git 提交。
+
+新版源码包含整边去块滤波 SIMD、预测均值/加权、分数像素运动补偿、IDCT＋重建融合及读位缓存/扫描等优化。本轮验证的是版本整体效果，不把首帧收益归因于单个内核，也不将默认构建解释为全部路径都使用 AVX2。未扩展样本外的 Profile/格式支持声明，未执行无限期 fuzz、完整官方语料或长期稳定性测试。
+
+### 原始记录与复现
+
+本轮文件均在 `test-output/codec-evaluation`，保留历史二进制和历史 JSON，不覆盖旧版结果：
+
+| 文件 | 内容 |
+| --- | --- |
+| `goavc-v1.0.3-results.json` | 63 项主矩阵记录：像素、坏输入、预算、新旧交替计时和同轮其他库基线 |
+| `goavc-v103-extra-results.json` | 10 项直接 AU / 标量输出对照 |
+| `goavc-v103-tests.jsonl` | 完整库内测试、子测试、跳过和包结果 |
+| `goavc-v103-contract-tests.jsonl` | 调用方所有权、恢复和资源预算 race 回归 |
+| `goavc-v103-release-verification.json` / `goavc-verify-release.mjs` | Release 发布后重新直连获取、标签解引用、模块校验和及二进制版本核验记录 / 脚本 |
+| `evaluator-goavc-v103.exe` / `evaluator-goavc-v103-scalar.exe` | 本轮默认 / 标量评估程序 |
+
+在隔离模块目录执行（`go get` 不在应用根目录执行）：
+
+```powershell
+go get github.com/cry5tallize/goavc@v1.0.3
+$env:CGO_ENABLED='0'
+go build -o evaluator-goavc-v103.exe .
+go build -tags purego -o evaluator-goavc-v103-scalar.exe .
+$env:GOMAXPROCS='2'
+cmd /d /c "go test github.com/cry5tallize/goavc/... -count=1 -timeout=3m -json > goavc-v103-tests.jsonl"
+go vet github.com/cry5tallize/goavc/...
+$env:CGO_ENABLED='1' # 仅 race 检测需要 C 工具链；评估二进制仍为 CGO=0
+cmd /d /c "go test -race -run ^TestGoAVC -count=1 -timeout=3m -json . > goavc-v103-contract-tests.jsonl"
+```
+
+JSONL 应保留 Go 输出的原始 UTF-8 字节；本轮用 Node.js `spawnSync` 直接保存 stdout Buffer。上面的 `cmd` 重定向同样避免 Windows PowerShell 文本管道按本机代码页解码，导致中文测试名乱码甚至破坏 JSON；复现时同时检查各命令退出码。
+
+从仓库根目录运行矩阵；性能计时应与上述测试分开执行：
+
+```powershell
+node test-output/codec-evaluation/goavc-compare.mjs v1.0.3 evaluator-goavc-v103.exe 9f493b3e318b4f9a38d991aa703b265b69db6dfa evaluator-goavc-v102.exe v1.0.2-0e29cc3
+node test-output/codec-evaluation/goavc-extra.mjs v103
+```
+
+源码：[v1.0.3 固定提交](https://github.com/cry5tallize/goavc/tree/9f493b3e318b4f9a38d991aa703b265b69db6dfa)。隔离评估模块目录受 `.gitignore` 排除；上述原始文件保存在本地，不随本报告自动进入版本控制。
+
+## v1.0.2：首帧耗时再降 12%～15%，已更新应用
+
+复测日期：2026-11-17。使用正式模块版本 **`github.com/cry5tallize/goavc v1.0.2`**，对应提交 **0e29cc366e659a495de3ec9f0c546ef8f7f87b64**。应用 `go.mod`、`go.sum` 和 `bin/linkharbor.exe` 已更新；H.265 依赖与现有 fallback、指标统计逻辑保持不变。
+
+### 与应用原用 rc1 的同轮对比
+
+Windows amd64、Ryzen 7 5700X、Go 1.27.4、CGO_ENABLED=0、GOMAXPROCS=2、decoder 单线程。保留 rc1 二进制，使用相同适配器和输入，每项 5 轮独立进程交替先后顺序，取中位数。每次新建 decoder，计入 AU 适配、解码和可见 YUV 打包，不计文件读取、进程启动和 JPEG。
+
+| 输入 | rc1（6af0bec） | v1.0.2（0e29cc3） | 耗时下降 |
+| --- | --- | --- | --- |
+| 1080p 首帧 | 32.51 ms | 27.66 ms | **14.9%** |
+| 4K 首帧 | 126.54 ms | 111.19 ms | **12.1%** |
+
+同一组独立进程单次解码的 Go 累计分配：1080p **27.93 → 26.93 MiB**，4K **108.64 → 104.71 MiB**；这是 TotalAlloc，不是峰值内存。
+
+同轮 hi264 的 1080p/4K 首帧为 30.27/116.90 ms，goh264 为 11.97/46.03 ms（各自进程内 5 次中位数）。本批首帧 goavc 已略快于 hi264；改善幅度只用上表配对的 rc1 基线计算。结果适用于本批 CPU 首帧输入，完整视频吞吐需按对应工作负载测量。
+
+### 正确性、资源约束与应用回归
+
+- 首帧 **15/15**、短序列 **13/13** 与 FFmpeg 逐像素一致，最大样本误差 **0**。覆盖 420/422/444 的 8/10-bit、CAVLC/CABAC、P/B、多切片、MBAFF 和左/顶部裁剪。
+- 截断、缺失 IDR、丢切片、无 VCL 继续明确报错；空输入无帧；像素预算返回 ErrResourceLimit。
+- 直接 AU 和 `purego` 标量构建共 **10/10** 项匹配参考，包含 10-bit、444、1080p/4K 与 12 帧 P/B 序列。
+- 完整库测试：**7,315 个测试/子测试通过，78 个跳过，0 失败**；25 个包通过，另 11 个包无测试。跳过项不计入通过。
+- 调用方帧持有、Clone、损坏后恢复和五类资源预算：**8 项 race 回归通过**。
+- 应用 `go test -p 1 ./... -count=1`、`go vet ./...` 通过；Windows production 构建成功，二进制模块信息确认为 `goavc v1.0.2`。
+
+新版变更集中于运动补偿任务合并、B 预测快路、零/DC 残差、CABAC 位读取及网格访问。当前应用仍只放行 8-bit YUV420 独立同步样本，未因库的格式覆盖扩大 JPEG 路径；输出回归一致，本次沿用 `video-cover-v5` 缓存。
+
+### 原始记录与复现
+
+原始数据位于 `test-output/codec-evaluation`：
+
+- `goavc-v1.0.2-results.json`：正确性、损坏输入、预算、配对计时与同轮基线。
+- `goavc-v102-extra-results.json`：直接 AU 和标量输出对照。
+- `goavc-v102-tests.jsonl`、`goavc-v102-contract-tests.jsonl`：库内及调用方回归。
+
+在隔离评估模块升级至 `v1.0.2` 后构建 `evaluator-goavc-v102.exe`，保留原 `evaluator-goavc-rc1.exe`，从仓库根目录运行：
+
+```powershell
+node test-output/codec-evaluation/goavc-compare.mjs v1.0.2 evaluator-goavc-v102.exe 0e29cc366e659a495de3ec9f0c546ef8f7f87b64 evaluator-goavc-rc1.exe rc1-6af0bec
+```
+
 ## v1.0.1.rc1：首帧耗时下降约 21%，正确性保持
 
 复测日期：2026-11-16。标签 `v1.0.1.rc1` 指向提交 **6af0bec86e593ac320fa80b7f29098684df50c83**；本轮固定该提交，Go 模块记录为 `v1.0.2-0.20261115192221-6af0bec86e59`。旧版二进制保留为 `0d89f0f`，没有用新版本覆盖旧版本再作比较。
