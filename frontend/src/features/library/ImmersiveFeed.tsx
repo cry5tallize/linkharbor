@@ -300,7 +300,7 @@ function FeedWork({
       </div>
       <aside className="immersive-work-info" aria-label="当前作品信息">
         <span className="immersive-work-platform">{platformLabel(work.platform)} · 本地已保存</span>
-        <h2>{title}</h2>
+        <h2 title={title}>{title}</h2>
         <button
           type="button"
           className="immersive-work-author"

@@ -572,6 +572,9 @@ html[data-theme='dark'] .library-card:hover .library-card-frame {
 }
 .library-viewer-canvas {
   display: grid;
+  /* Intrinsic video dimensions must not enlarge the grid beyond the stage. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   width: 100%;
   height: 100%;
@@ -581,6 +584,8 @@ html[data-theme='dark'] .library-card:hover .library-card-frame {
   overflow: hidden;
 }
 .library-viewer-image {
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
   max-width: 100%;
@@ -593,6 +598,8 @@ html[data-theme='dark'] .library-card:hover .library-card-frame {
   opacity: 1;
 }
 .library-viewer-video {
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
   max-width: 100%;
