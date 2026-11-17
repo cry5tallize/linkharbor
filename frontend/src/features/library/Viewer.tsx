@@ -17,6 +17,8 @@ import { AppModal } from '@/shared/components/AppModal';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { copyText } from './clipboard';
 import { MediaStage } from './MediaStage';
+import { mediaSlides, slideMedia } from './media-slides';
+import { LivePhotoToggle } from './LivePhotoToggle';
 import { downloadMediaURL, openDownloadDirectory, openDownloadFile } from './api';
 import {
   formatBytesValue,
@@ -48,13 +50,18 @@ export function LibraryViewer({
   onNextWork: () => void;
   onOpenAuthor: () => void;
 }) {
-  const media = work.media ?? [];
+  const slides = mediaSlides(work.media ?? []);
+  const media = slides.map((slide) => slide.media);
+  const [variant, setVariant] = useState({ key: '', id: '' });
   const [selection, setSelection] = useState({ noteID: work.note_id, index: 0 });
   const { message } = App.useApp();
   const navigate = useNavigate();
   const mediaIndex = selection.noteID === work.note_id ? selection.index : 0;
   const safeIndex = media.length ? Math.min(Math.max(mediaIndex, 0), media.length - 1) : 0;
-  const current = media[safeIndex];
+  const slide = slides[safeIndex];
+  const current = slide
+    ? slideMedia(slide, variant.key === work.note_id + ':' + slide.key ? variant.id : undefined)
+    : undefined;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -125,9 +132,22 @@ export function LibraryViewer({
           <MediaStage
             key={current.id}
             media={current}
+            onNext={
+              mediaIndex < media.length - 1
+                ? () => setSelection({ noteID: work.note_id, index: mediaIndex + 1 })
+                : workIndex < workTotal - 1
+                  ? onNextWork
+                  : undefined
+            }
+            nextLabel={mediaIndex < media.length - 1 ? '下一个媒体' : '下一个作品'}
             onOpenFallback={() =>
               void open(() => openDownloadFile(current.task_id, current.id), '无法打开文件')
             }
+          />
+          <LivePhotoToggle
+            slide={slide}
+            mediaID={current.id}
+            onChange={(id) => setVariant({ key: work.note_id + ':' + slide.key, id })}
           />
           <nav className="library-viewer-nav" aria-label="媒体导航">
             <Tooltip title="上一个媒体" placement="right">
@@ -210,7 +230,7 @@ export function LibraryViewer({
               </button>
             )}
             <div className="library-viewer-work-summary">
-              <strong>{media.length} 个媒体</strong>
+              <strong>{media.length} 组内容</strong>
               <span>{formatBytesValue(work.bytes)}</span>
               <small>{workMediaLabel(work)}</small>
             </div>

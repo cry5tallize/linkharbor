@@ -27,12 +27,18 @@ import {
 } from '@ant-design/icons';
 import { PlayerFeedback } from './PlayerFeedback';
 
-export function PlayerControls({ variant }: { variant: 'preview' | 'feed' }) {
+export function PlayerControls({
+  variant,
+  hideStart = false,
+}: {
+  variant: 'preview' | 'feed';
+  hideStart?: boolean;
+}) {
   const paused = usePlayer((state) => state.paused);
   const started = usePlayer((state) => state.started);
   return (
     <>
-      {paused && (
+      {paused && !hideStart && (
         <PlayButton
           className="lh-player-start"
           render={(props) => (

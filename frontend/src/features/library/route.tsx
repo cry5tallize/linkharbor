@@ -40,7 +40,7 @@ import { WorkCard } from './WorkCard';
 import { LibraryViewer } from './Viewer';
 import { Waterfall } from './Waterfall';
 import { ImmersiveFeed } from './ImmersiveFeed';
-import { feedSession, newFeedSession } from './feed-session';
+import { feedSession, newFeedSession, cacheFeedPages } from './feed-session';
 import { formatBytesValue, formatCount, formatDay, platformLabel, workCardRatio } from './labels';
 
 const WORK_PAGE_SIZE = 30;
@@ -160,7 +160,7 @@ export function Component() {
     [authors.data],
   );
   useEffect(() => {
-    if (view === 'feed' && works.data) session.data = works.data;
+    if (view === 'feed' && works.data) cacheFeedPages(session, works.data);
   }, [view, works.data, session]);
   const firstPage = works.data?.pages[0];
   const facets = firstPage?.facets;

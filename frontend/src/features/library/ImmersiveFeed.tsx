@@ -15,7 +15,13 @@ import { UserAvatar } from '@/shared/components/UserAvatar';
 import { MediaStage } from './MediaStage';
 import { downloadMediaURL, openDownloadDirectory, openDownloadFile } from './api';
 import { isImageMedia, platformLabel, workCover, workKindLabel } from './labels';
-import { rememberFeedNote, type FeedSession } from './feed-session';
+import { rememberFeedNote, rememberFeedPosition, type FeedSession } from './feed-session';
+import { mediaSlides, slideMedia } from './media-slides';
+import { LivePhotoToggle } from './LivePhotoToggle';
+import {
+  playbackPreferences,
+  hasStoredPlaybackPreferences,
+} from '@/shared/components/media/playback-session';
 
 type Props = {
   session: FeedSession;
@@ -40,20 +46,28 @@ export function ImmersiveFeed({
   onOpenAuthor,
 }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      works.findIndex((work) => work.note_id === session.noteID),
-    ),
+  const [selectedNoteID, setSelectedNoteID] = useState(
+    () => session.noteID || works[0]?.note_id || '',
   );
-  const [muted, setMuted] = useState(true);
-  const active = Math.min(index, Math.max(0, works.length - 1));
+  const [muted, setMuted] = useState(() =>
+    hasStoredPlaybackPreferences() ? playbackPreferences().muted : true,
+  );
+  const active = Math.max(
+    0,
+    works.findIndex((item) => item.note_id === selectedNoteID),
+  );
+  const previousWorks = useRef(works);
   const activeIndex = useRef(active);
   useEffect(() => {
     activeIndex.current = active;
     if (works[active]) rememberFeedNote(session, works[active].note_id);
   }, [active, works, session]);
   const work = works[active];
+  useLayoutEffect(() => {
+    if (previousWorks.current === works) return;
+    previousWorks.current = works;
+    if (viewport.current) viewport.current.scrollTop = active * viewport.current.clientHeight;
+  }, [works, active]);
   useLayoutEffect(() => {
     const element = viewport.current;
     if (element) {
@@ -77,7 +91,7 @@ export function ImmersiveFeed({
   function go(next: number) {
     if (next < 0 || next >= works.length) return;
     rememberFeedNote(session, works[next].note_id);
-    setIndex(next);
+    setSelectedNoteID(works[next].note_id);
     viewport.current?.scrollTo({ top: next * viewport.current.clientHeight, behavior: 'instant' });
   }
 
@@ -113,7 +127,10 @@ export function ImmersiveFeed({
         aria-label="作品流：上下切换作品，左右切换图片"
         onScroll={(event) => {
           const element = event.currentTarget;
-          if (element.clientHeight) setIndex(Math.round(element.scrollTop / element.clientHeight));
+          if (element.clientHeight) {
+            const next = works[Math.round(element.scrollTop / element.clientHeight)];
+            if (next) setSelectedNoteID(next.note_id);
+          }
         }}
       >
         {works.map((item, itemIndex) => (
@@ -213,15 +230,39 @@ function FeedWork({
   const navigate = useNavigate();
   const media = work.media || [];
   // A video's cover belongs to the gallery, not the playback sequence.
-  const slides =
-    work.kind === LibraryWorkKind.WorkVideo ? media.filter((item) => !isImageMedia(item)) : media;
+  const slides = mediaSlides(
+    work.kind === LibraryWorkKind.WorkVideo ? media.filter((item) => !isImageMedia(item)) : media,
+  );
   const [index, setIndex] = useState(() =>
     Math.max(
       0,
-      slides.findIndex((item) => item.id === session.positions.get(work.note_id)?.mediaID),
+      slides.findIndex(
+        (item) =>
+          item.media.id === session.positions.get(work.note_id)?.mediaID ||
+          item.motion?.id === session.positions.get(work.note_id)?.mediaID,
+      ),
     ),
   );
-  const current = slides[Math.min(index, slides.length - 1)];
+  const [selectedID, setSelectedID] = useState(
+    () => session.positions.get(work.note_id)?.mediaID || '',
+  );
+  const [resumePoint] = useState(() => session.positions.get(work.note_id));
+  const slide = slides[Math.min(index, slides.length - 1)];
+  const current = slide
+    ? slideMedia(
+        slide,
+        selectedID === slide.media.id || selectedID === slide.motion?.id
+          ? selectedID
+          : slide.motion?.id,
+      )
+    : undefined;
+  const selectMedia = (next: number) => {
+    if (!slides[next]) return;
+    const id = slides[next].motion?.id || slides[next].media.id;
+    setSelectedID(id);
+    rememberFeedPosition(session, work.note_id, id, 0);
+    setIndex(next);
+  };
   const cover = workCover(work);
   const title = work.title || '未命名作品';
   const run = async (action: () => Promise<void>) => {
@@ -248,16 +289,16 @@ function FeedWork({
         return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        setIndex((value) => Math.max(0, value - 1));
+        selectMedia(index - 1);
       }
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        setIndex((value) => Math.min(slides.length - 1, value + 1));
+        selectMedia(index + 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [slides.length]);
+  });
   if (!current) return <div className="immersive-feed-unavailable">此作品没有可预览的媒体</div>;
   return (
     <div className="immersive-work">
@@ -275,17 +316,27 @@ function FeedWork({
             dx = point.clientX - start.x,
             dy = point.clientY - start.y;
           if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy))
-            setIndex(Math.min(slides.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1))));
+            selectMedia(index + (dx < 0 ? 1 : -1));
         }}
       >
         <MediaStage
           key={current.id}
           media={current}
           variant="feed"
+          initialTime={resumePoint?.mediaID === current.id ? resumePoint.time : 0}
+          onProgress={(time) => rememberFeedPosition(session, work.note_id, current.id, time)}
           muted={muted}
           onMutedChange={onMutedChange}
           loop
           onOpenFallback={() => void run(() => openDownloadFile(current.task_id, current.id))}
+        />
+        <LivePhotoToggle
+          slide={slide}
+          mediaID={current.id}
+          onChange={(id) => {
+            setSelectedID(id);
+            rememberFeedPosition(session, work.note_id, id, 0);
+          }}
         />
         <button
           type="button"
@@ -307,7 +358,7 @@ function FeedWork({
               icon={<LeftOutlined />}
               aria-label="上一张图片或媒体"
               disabled={index === 0}
-              onClick={() => setIndex(index - 1)}
+              onClick={() => selectMedia(index - 1)}
             />
             <span>
               {index + 1} / {slides.length}
@@ -317,7 +368,7 @@ function FeedWork({
               icon={<RightOutlined />}
               aria-label="下一张图片或媒体"
               disabled={index === slides.length - 1}
-              onClick={() => setIndex(index + 1)}
+              onClick={() => selectMedia(index + 1)}
             />
           </nav>
         )}
@@ -354,10 +405,10 @@ function FeedWork({
           {cover &&
             isImageMedia(current) &&
             slides[index + 1] &&
-            isImageMedia(slides[index + 1]) && (
+            isImageMedia(slides[index + 1].media) && (
               <img
                 className="immersive-feed-preload"
-                src={downloadMediaURL(slides[index + 1].task_id, slides[index + 1].id)}
+                src={downloadMediaURL(slides[index + 1].media.task_id, slides[index + 1].media.id)}
                 alt=""
                 aria-hidden="true"
               />

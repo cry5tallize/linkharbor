@@ -297,6 +297,34 @@
   border: 1px solid #696b74;
   border-radius: 8px;
 }
+.lh-player-ended {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 80%);
+  color: #fff;
+}
+.lh-player-ended > div {
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+.lh-player-ended button {
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 8px;
+}
+.lh-player-ended button:hover {
+  background: rgb(255 255 255 / 15%);
+}
 .lh-player--feed .lh-player-controls:not([data-visible]):not(:focus-within) .lh-player-toolbar {
   visibility: hidden;
 }

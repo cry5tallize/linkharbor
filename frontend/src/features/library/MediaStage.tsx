@@ -14,9 +14,17 @@ export function MediaStage({
   loop = false,
   onMutedChange,
   variant = 'preview',
+  initialTime,
+  onProgress,
+  onNext,
+  nextLabel,
 }: {
   media: LibraryMedia;
   variant?: 'preview' | 'feed';
+  initialTime?: number;
+  onProgress?: (time: number) => void;
+  onNext?: () => void;
+  nextLabel?: string;
   onOpenFallback: () => void;
   active?: boolean;
   muted?: boolean;
@@ -59,6 +67,10 @@ export function MediaStage({
         src={source}
         title={fileName(media.relative_path)}
         variant={variant}
+        initialTime={initialTime}
+        onProgress={onProgress}
+        onNext={onNext}
+        nextLabel={nextLabel}
         active={active}
         autoPlay={active}
         muted={muted}

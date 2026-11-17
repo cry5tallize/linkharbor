@@ -63,8 +63,13 @@ export const SavedMedia = memo(function SavedMedia({
     );
   const index = media.indexOf(selected);
   const url = downloadMediaURL(task.id, selected.id);
-  const pair = task.live_pairs?.find((pair) => pair.static_keys?.includes(selected.asset_key));
+  const pair = task.live_pairs?.find(
+    (pair) =>
+      pair.static_keys?.includes(selected.asset_key) ||
+      pair.motion_keys?.includes(selected.asset_key),
+  );
   const motion = pair && media.find((item) => pair.motion_keys?.includes(item.asset_key));
+  const still = pair && media.find((item) => pair.static_keys?.includes(item.asset_key));
   const open = async () => {
     setOpening(true);
     try {
@@ -120,6 +125,10 @@ export const SavedMedia = memo(function SavedMedia({
                 src={url}
                 title={selected.result.relative_path.split(/[\\/]/).at(-1)}
                 onOpenFallback={() => void open()}
+                onNext={
+                  index < media.length - 1 ? () => selectFile(media[index + 1].id) : undefined
+                }
+                nextLabel="下一个文件"
               />
             )}
           </div>
@@ -164,13 +173,18 @@ export const SavedMedia = memo(function SavedMedia({
             <span title={selected.result.relative_path}>
               {selected.result.relative_path.split(/[\\/]/).at(-1)}
             </span>
-            {motion && (
+            {motion && selected.id !== motion.id && (
               <Button
                 size="small"
                 icon={<PlayCircleOutlined />}
                 onClick={() => selectFile(motion.id)}
               >
                 播放实况
+              </Button>
+            )}
+            {still && selected.id !== still.id && (
+              <Button size="small" onClick={() => selectFile(still.id)}>
+                查看照片
               </Button>
             )}
           </div>

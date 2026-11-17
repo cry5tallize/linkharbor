@@ -2,6 +2,38 @@
    Cards carry the content; chrome is limited to hover actions and a single
    source of truth for type, author and size. */
 
+.live-photo-toggle {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 70%);
+}
+.live-photo-toggle button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.live-photo-toggle button[aria-pressed='true'] {
+  background: #fff;
+  color: #16171b;
+}
+.live-photo-toggle button:focus-visible {
+  outline: 2px solid #aab7ff;
+  outline-offset: 2px;
+}
+
 .library-space-page .content-toolbar {
   margin-bottom: 14px;
 }

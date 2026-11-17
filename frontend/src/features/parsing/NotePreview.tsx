@@ -165,7 +165,6 @@ export function NotePreview({
                       title="实况视频"
                       layout="inline"
                       autoPlay
-                      loop
                       errorHint="实况暂时无法播放，可重试或下载后查看。"
                     />
                   )}

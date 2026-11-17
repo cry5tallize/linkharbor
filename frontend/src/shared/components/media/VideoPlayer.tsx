@@ -24,6 +24,10 @@ export type VideoPlayerProps = {
   onOpenFallback?: () => void;
   onError?: ReactEventHandler<HTMLVideoElement>;
   onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>;
+  initialTime?: number;
+  onProgress?: (time: number) => void;
+  onNext?: () => void;
+  nextLabel?: string;
 };
 
 export function VideoPlayer(props: VideoPlayerProps) {
@@ -54,11 +58,16 @@ function PlayerContent({
   onOpenFallback,
   onError,
   onLoadedMetadata,
+  initialTime = 0,
+  onProgress,
+  onNext,
+  nextLabel = '下一个',
   onRetry,
 }: VideoPlayerProps & { onRetry: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [initial] = useState(playbackPreferences);
   const onBlocked = useCallback(() => setBlocked(true), []);
   usePlaybackCoordinator(
@@ -86,13 +95,31 @@ function PlayerContent({
         autoPlay={active && autoPlay}
         muted={muted ?? initial.muted}
         loop={loop ?? variant === 'feed'}
-        onPlaying={() => setBlocked(false)}
+        onPlaying={() => {
+          setBlocked(false);
+          setEnded(false);
+        }}
+        onEnded={() => setEnded(true)}
+        onSeeked={(event) => {
+          if (event.currentTarget.currentTime < event.currentTarget.duration) setEnded(false);
+        }}
+        onTimeUpdate={(event) => onProgress?.(event.currentTarget.currentTime)}
+        onPause={(event) => onProgress?.(event.currentTarget.currentTime)}
         onVolumeChange={(event) => {
           rememberPlayback(event.currentTarget);
           onMutedChange?.(event.currentTarget.muted);
         }}
         onRateChange={(event) => rememberPlayback(event.currentTarget)}
-        onLoadedMetadata={onLoadedMetadata}
+        onLoadedMetadata={(event) => {
+          const element = event.currentTarget;
+          if (
+            initialTime > 0 &&
+            Number.isFinite(element.duration) &&
+            initialTime < element.duration
+          )
+            element.currentTime = initialTime;
+          onLoadedMetadata?.(event);
+        }}
         onError={(event) => {
           setFailed(true);
           onError?.(event);
@@ -117,7 +144,32 @@ function PlayerContent({
         </div>
       ) : (
         <>
-          <PlayerControls variant={variant === 'feed' ? 'feed' : 'preview'} />
+          <PlayerControls variant={variant === 'feed' ? 'feed' : 'preview'} hideStart={ended} />
+          {ended && variant !== 'feed' && (
+            <div className="lh-player-ended" role="group" aria-label="播放结束操作">
+              <span>播放结束</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const element = video.current;
+                    if (element) {
+                      setEnded(false);
+                      element.currentTime = 0;
+                      void element.play().catch(onBlocked);
+                    }
+                  }}
+                >
+                  重新播放
+                </button>
+                {onNext && (
+                  <button type="button" onClick={onNext}>
+                    {nextLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {blocked && (
             <span className="lh-player-autoplay-hint" role="status">
               点击播放视频
