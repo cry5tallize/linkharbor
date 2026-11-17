@@ -25,6 +25,7 @@ import {
   PlayCircleFilled,
   SoundOutlined,
 } from '@ant-design/icons';
+import { PlayerFeedback } from './PlayerFeedback';
 
 export function PlayerControls({ variant }: { variant: 'preview' | 'feed' }) {
   const paused = usePlayer((state) => state.paused);
@@ -55,12 +56,19 @@ export function PlayerControls({ variant }: { variant: 'preview' | 'feed' }) {
       />
       <Controls.Root>
         <Controls.Content className="lh-player-controls">
-          <TimeSlider.Root className="lh-player-timeline" aria-label="播放进度">
+          <TimeSlider.Root className="lh-player-timeline" label="播放进度">
             <TimeSlider.Track className="lh-player-track">
               <TimeSlider.Buffer className="lh-player-buffer" />
               <TimeSlider.Fill className="lh-player-fill" />
             </TimeSlider.Track>
             <TimeSlider.Thumb className="lh-player-thumb" />
+            <TimeSlider.Preview
+              className="lh-player-time-preview"
+              overflow="clamp"
+              aria-hidden="true"
+            >
+              <TimeSlider.Value type="pointer" />
+            </TimeSlider.Preview>
           </TimeSlider.Root>
           <Controls.Group className="lh-player-toolbar" aria-label="视频播放控制">
             <PlayButton
@@ -91,7 +99,7 @@ export function PlayerControls({ variant }: { variant: 'preview' | 'feed' }) {
                 </button>
               )}
             />
-            <VolumeSlider.Root className="lh-player-volume" aria-label="音量">
+            <VolumeSlider.Root className="lh-player-volume" label="音量">
               <VolumeSlider.Track className="lh-player-track">
                 <VolumeSlider.Fill className="lh-player-fill" />
               </VolumeSlider.Track>
@@ -148,6 +156,7 @@ export function PlayerControls({ variant }: { variant: 'preview' | 'feed' }) {
       <Hotkey keys="f" action="toggleFullscreen" />
       <Hotkey keys="ArrowLeft" action="seekStep" value={-5} />
       <Hotkey keys="ArrowRight" action="seekStep" value={5} />
+      <PlayerFeedback />
       {variant === 'preview' && (
         <>
           <Hotkey keys="ArrowUp" action="volumeStep" value={0.1} />
