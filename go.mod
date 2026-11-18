@@ -7,7 +7,7 @@ require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/bogdanfinn/fhttp v0.7.3
 	github.com/bogdanfinn/tls-client v1.18.1
-	github.com/cry5tallize/goavc v1.0.3
+	github.com/cry5tallize/goavc v1.0.4
 	github.com/gen2brain/h265 v0.2.5
 	github.com/gen2brain/webp v0.6.4
 	github.com/joho/godotenv v1.5.1

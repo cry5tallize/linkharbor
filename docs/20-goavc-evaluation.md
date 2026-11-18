@@ -1,5 +1,98 @@
 # goavc CPU 解码评估与版本复测
 
+## v1.0.4：单线程复测与并发解码
+
+复测日期：2026-11-18。使用 [正式 Release `v1.0.4`](https://github.com/cry5tallize/goavc/releases/tag/v1.0.4)，在独立空模块缓存中以 `GOPROXY=direct` 重新获取，确认源码提交为 `bc5a5a80d81c6edcfe79f6cf7c27cd086e31c753`，模块校验和为 `h1:niJ7QUfIHvYSz62zYM23M2LE6D0tdhrwyKEJU5ZlgZQ=`，与评估二进制一致。
+
+应用依赖已升级至 `v1.0.4`。缩略图生成并发限制和 decoder 的 `Threads=1` 均保持不变，未启用下文评估的并行路径；H.265、FFmpeg 兜底和缓存逻辑也未改动。应用 `go test -p 1 ./... -count=1`、`go vet ./...` 和 Windows amd64 无 CGo production 验证构建通过，构建产物的模块信息确认为正式 `v1.0.4`。
+
+### 原口径：单线程同轮对比
+
+沿用 Windows amd64、Ryzen 7 5700X、Go 1.27.4、`CGO_ENABLED=0`、`GOMAXPROCS=2`、`Threads=1`，复用同一适配器、FFmpeg 参考和输入。保留 v1.0.3 二进制，每项 5 轮独立进程交替顺序，取中位数；计入 AU 适配、解码、可见 YUV 打包，不计读盘、公共首 AU 提取、进程启动及 JPEG。
+
+| 输入 | v1.0.3 | v1.0.4 | 耗时变化 |
+| --- | ---: | ---: | ---: |
+| 1080p 首帧 | 30.94 ms | 30.36 ms | -1.9% |
+| 4K 首帧 | 107.07 ms | 99.46 ms | -7.1% |
+
+1080p 的差异小于本轮样本波动，不视为稳定提速；4K 在 5 对中有 4 对更快。累计分配仍约 **26.93 / 104.71 MiB**（1080p / 4K；TotalAlloc，不是峰值）。同轮进程内 5 次中位数的 1080p/4K 基线分别为 hi264 43.33/155.01 ms、goh264 14.85/49.87 ms、oops1/go.264 22.12/72.29 ms、go-avkit/h264 18.20/68.80 ms；未用这些非配对基线计算版本提速。
+
+- 首帧 **15/15**、短序列 **13/13**、直接 AU / `purego` **10/10** 与 FFmpeg 参考字节一致，最大样本误差 0。
+- 空输入正常结束且无帧；无 VCL、截断、缺失 IDR、丢切片继续拒绝；像素预算仍返回资源上限错误。
+- 全库 **7,940 个测试/子测试通过，79 个跳过，0 失败**；25 个包通过，另 11 个包无测试。调用方所有权、恢复、预算 **8 项 race 回归**通过；库内 `ParallelSlice` **29 个测试/子测试在 race 下通过**，包括六种像素格式和串行回退。
+- 默认、`purego` 及并发评估程序 Windows amd64 无 CGo 构建通过，`go vet` 通过。
+
+### 单实例：整宏块行 slice 并行
+
+v1.0.4 的 `DecoderConfig.Threads` 限制单张图内的 slice 并行度：`1` 强制串行，`0` 为自动。有效并行度受 slice 数、`GOMAXPROCS` 和库内上限约束；单 slice、行内切分、MBAFF 等不满足条件的输入仍串行。**同一个 decoder 的公开 API 仍不支持并发调用**。
+
+并发评估单独使用 **`GOMAXPROCS=8`**（本机 8 物理核 / 16 逻辑线程），固定 Go 内存软限制 768 MiB。FFmpeg 8.0 / libx264 生成 `testsrc2` 逐行 4:2:0 输入：1080p 为 24 FPS、96 帧、GOP=48、B=3；4K 为单 IDR。用 `trace_headers` 逐帧确认 slice 数及整宏块行起点。每个配置 5 次独立进程、轮换顺序取中位数；每任务新建 decoder，计入 AU 适配、解码、帧校验与释放，**不计 YUV 拷贝/打包、哈希、I/O 或 JPEG**，所以绝对耗时不与上面的旧矩阵横比。另行在每个配置下用 FFmpeg `framehash` 的 SHA-256 对照所有输出帧：**41 组配置、1,970 帧**全部匹配；计时独立保留 205 条记录。
+
+| 1080p 连续解码（FPS） | `Threads=1` | `2` | `4` | `8` | `0`（自动） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High，1 slice | 54.78 | 53.94 | 55.75 | 55.74 | 54.79 |
+| High，4 slices | 54.74 | 76.82 | **87.56** | 86.44 | 86.94 |
+| High，8 slices | 54.34 | 80.11 | 88.62 | **95.98** | 95.33 |
+| High10，4 slices | 46.28 | 61.75 | **65.08** | 66.53 | 67.99 |
+
+在同一码流上，High 4-slice 从 1 到 4 线程为 **1.60×**，High 8-slice 从 1 到 8 线程为 **1.77×**，High10 4-slice 从 1 到 4 线程为 **1.41×**。4-slice 时设为 8 或自动也最多用 4 个 slice worker，表中的小差异不代表额外线程提速。
+
+| 独立 IDR 延迟（ms） | `Threads=1` | `2` | `4` | `8` | `0`（自动） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p High，4 slices | 23.35 | 15.92 | **11.88** | 11.44 | 11.61 |
+| 4K High，8 slices | 83.64 | 55.08 | 44.52 | **39.23** | 38.91 |
+
+IDR 每进程依次解 8 次，表值为各进程任务中位延迟再取中位数。相对 `Threads=1`，4-slice 1080p 设 4 线程耗时下降约 **49%**，8-slice 4K 设 8 线程下降约 **53%**。这不适用于单 slice 首帧。
+
+### 多实例：批量缩略图的吞吐与延迟
+
+同一进程内以 1～8 个 worker 分摊 32 个独立 1080p IDR 解码任务，每任务新建实例；各实例只由自己的 worker 串行驱动。总吞吐为任务数除以整批墙钟时间，任务延迟从实际开始解码算起，**不含排队**；表值为 5 次进程各自统计量的中位数。
+
+| 1-slice 输入，各实例 `Threads=1` | 总吞吐（任务/s） | 任务 p50（ms） | 任务 p95（ms） |
+| --- | ---: | ---: | ---: |
+| 1 个 worker | 41.36 | 23.94 | 27.79 |
+| 2 个 worker | 79.70 | 24.51 | 30.86 |
+| 4 个 worker | 151.29 | 26.23 | 29.97 |
+| 8 个 worker | **229.72** | 33.35 | 40.44 |
+
+| 4-slice 输入，worker × `Threads` | 总吞吐（任务/s） | 任务 p50（ms） | 任务 p95（ms） |
+| --- | ---: | ---: | ---: |
+| 1 × 1 | 42.05 | 22.32 | 27.88 |
+| 1 × 2 | 63.00 | 16.62 | 20.29 |
+| 1 × 4 | 82.72 | **11.16** | **16.66** |
+| 2 × 4 | 143.45 | 13.74 | 17.11 |
+| 4 × 2 | 202.22 | 19.50 | 22.61 |
+| 8 × 1 | **227.92** | 33.08 | 40.21 |
+| 8 × 自动 | 223.10 | 33.10 | 46.00 |
+
+本批单 slice 靠 8 个独立实例达到约 **5.55×** 总吞吐，但单任务中位延迟从 23.94 增到 33.35 ms。对 4-slice 样本，**1 × 4** 更适合单张低延迟，**8 × 1** 批量吞吐最高，**4 × 2** 是更低尾延迟的折中。8 个实例全开自动没有提高吞吐，p95 更高；应用若接入，应限制外层并发和每实例线程数，而不是两个层面一起放开。多实例并行不是 v1.0.4 新增能力，本轮未对其单独做跨版本配对，也未测生产并发、峰值内存、实际素材的 slice 分布或长稳。另对 **4 × 2、8 × 自动** 做了带 `-race` 的多实例像素校验，两项均通过。
+
+### 原始记录与复现
+
+本地目录 `test-output/codec-evaluation`（受 `.gitignore` 排除）：
+
+- `goavc-v1.0.4-results.json` / `goavc-v104-extra-results.json`：原矩阵 / 直接 AU 与标量对照。
+- `goavc-v104-concurrency-results.json`：slice 起点、41 组像素校验及 205 条计时记录；夹具和哈希为 `samples/v104-concurrency-*`。
+- `goavc-v104-tests.jsonl`、`goavc-v104-contract-tests.jsonl`、`goavc-v104-parallel-race-tests.jsonl`、`goavc-v104-concurrency-race-results.json`：库内、调用契约与并发 race 回归。
+
+在隔离评估模块目录构建（保留 `evaluator-goavc-v103.exe`）：
+
+```powershell
+go get github.com/cry5tallize/goavc@v1.0.4
+$env:CGO_ENABLED='0'
+go build -o evaluator-goavc-v104.exe .
+go build -tags purego -o evaluator-goavc-v104-scalar.exe .
+go build -o evaluator-goavc-v104-concurrency.exe ./cmd/goavcconcurrency
+```
+
+从仓库根目录依次执行；不要与其它测试并行计时。夹具已生成时可省略 `--prepare`：
+
+```powershell
+node test-output/codec-evaluation/goavc-compare.mjs v1.0.4 evaluator-goavc-v104.exe bc5a5a80d81c6edcfe79f6cf7c27cd086e31c753 evaluator-goavc-v103.exe v1.0.3-9f493b3
+node test-output/codec-evaluation/goavc-extra.mjs v104
+node test-output/codec-evaluation/goavc-concurrency.mjs --prepare
+```
+
 ## v1.0.3：首帧耗时再降约 7%～8%，已更新应用
 
 复测日期：2026-11-17。正式模块版本 **`github.com/cry5tallize/goavc v1.0.3`**，注释标签解引用后的源码提交为 **9f493b3e318b4f9a38d991aa703b265b69db6dfa**；`931afbbc914fb0bc668fd5ef0f03117295438223` 是标签对象，不是源码提交。默认和 `purego` 评估二进制均以 `CGO_ENABLED=0` 构建，模块信息确认为 `v1.0.3`。

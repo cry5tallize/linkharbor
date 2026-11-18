@@ -21,7 +21,7 @@
 | 组件 | 职责 |
 | --- | --- |
 | `github.com/Eyevinn/mp4ff` | MP4/MOV/fMP4 容器解析、视频轨道和样本提取、同步样本定位、`avcC`/`hvcC` 读取 |
-| `github.com/cry5tallize/goavc`（v1.0.3，9f493b3） | H.264/AVC 纯 Go 解码，完整 AU 输入、严格拒绝损坏图片 |
+| `github.com/cry5tallize/goavc`（v1.0.4，bc5a5a8） | H.264/AVC 纯 Go 解码，完整 AU 输入、严格拒绝损坏图片 |
 | `github.com/gen2brain/h265/hevc`（v0.2.5） | H.265/HEVC 纯 Go 解码，单线程、限制像素、拒绝损坏图片 |
 | FFmpeg/FFprobe | 纯 Go 路径无法覆盖时的兼容性兜底，以及保持任意时间点抽帧能力 |
 | 项目现有 JPEG/图像处理代码 | YUV 转 RGB、缩放、旋转、像素宽高比处理和 JPEG 输出 |
@@ -53,7 +53,7 @@ GET /download-media/{taskID}/{fileID}?thumb=1
 
 ### 1.3 不承诺的行为
 
-H.264 使用 `goavc v1.0.3`（9f493b3），H.265 使用 `gen2brain/h265 v0.2.5`。当前缩略图只取独立同步样本，并只放行 8-bit YUV420；10-bit、非 4:2:0、HDR 和其他编码继续由 FFmpeg 兜底。
+H.264 使用 `goavc v1.0.4`（bc5a5a8），H.265 使用 `gen2brain/h265 v0.2.5`。缩略图生成并发限制不变，H.264 decoder 继续使用 `Threads=1`。当前缩略图只取独立同步样本，并只放行 8-bit YUV420；10-bit、非 4:2:0、HDR 和其他编码继续由 FFmpeg 兜底。
 
 这些情况必须进入 FFmpeg fallback，而不是返回一张可能错误的图片。
 
@@ -90,7 +90,7 @@ H.264 使用 `goavc v1.0.3`（9f493b3），H.265 使用 `gen2brain/h265 v0.2.5`�
 
 ### P0：方案与依赖冻结
 
-- [x] P0-01 固定 `mp4ff v0.63.0`、`goavc v1.0.3`（9f493b3）、`gen2brain/h265 v0.2.5`，验证 Go module 与 Windows 构建兼容性；goavc 版本复测见 [CPU 解码评估](20-goavc-evaluation.md)。
+- [x] P0-01 固定 `mp4ff v0.63.0`、`goavc v1.0.4`（bc5a5a8）、`gen2brain/h265 v0.2.5`，验证 Go module 与 Windows 构建兼容性；goavc 版本复测见 [CPU 解码评估](20-goavc-evaluation.md)。
 - [ ] P0-02 核对当前下载样本的容器分布：MP4、MOV、M4V、WebM、FLV。
 - [ ] P0-03 核对当前下载样本的编码分布：H.264、HEVC、10-bit、HDR、其他编码。
 - [ ] P0-04 固定纯 Go 路径的输入契约：MP4/MOV/fMP4、H.264/HEVC、8-bit、4:2:0。
