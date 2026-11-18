@@ -11,6 +11,7 @@ import {
 import { LibraryWorkKind, type LibraryMedia, type LibraryWork } from '@/shared/contracts';
 import { NoteCover } from '@/shared/components/NoteCover';
 import { UserAvatar } from '@/shared/components/UserAvatar';
+import { useCoverRevision } from '@/shared/cover-store';
 import { downloadMediaURL } from './api';
 import { VideoPlayer } from '@/shared/components/media/VideoPlayer';
 import { useCardPreview } from '@/shared/components/media/useCardPreview';
@@ -45,6 +46,7 @@ export function WorkCard({
   const title = work.title || '未命名作品';
   const display = workDisplayMedia(work);
   const cover = workCover(work);
+  const revision = useCoverRevision(work.note_id);
   const mediaKey = [work.note_id, display?.task_id, display?.id, cover?.id, work.cover_url].join(
     ':',
   );
@@ -62,6 +64,9 @@ export function WorkCard({
   const dimensions = display ? mediaDimensions(display) : '';
   const size = formatBytesValue(work.bytes);
   const video = display && (isVideoMedia(display) || isMotionMedia(display)) ? display : undefined;
+  const thumbnail = video
+    ? `${downloadMediaURL(video.task_id, video.id, true)}&v=${encodeURIComponent(revision)}`
+    : '';
   return (
     <article ref={previewRef} className="library-card">
       <div className="library-card-frame">
@@ -94,7 +99,7 @@ export function WorkCard({
               <VideoPlayer
                 variant="card"
                 src={downloadMediaURL(video.task_id, video.id)}
-                poster={downloadMediaURL(video.task_id, video.id, true)}
+                poster={thumbnail}
                 title={title}
                 className="library-card-video is-ready"
                 onLoadedMetadata={(event) => {
@@ -106,8 +111,9 @@ export function WorkCard({
               />
             ) : video && failedVideo !== mediaKey ? (
               <VideoCover
-                key={mediaKey}
+                key={thumbnail}
                 media={video}
+                thumbnail={thumbnail}
                 poster={cover ? downloadMediaURL(cover.task_id, cover.id) : undefined}
                 title={title}
                 onRatio={measure}
@@ -191,14 +197,17 @@ export function WorkCard({
   );
 }
 
-function VideoCover(props: Parameters<typeof CardVideo>[0]) {
+function VideoCover({
+  thumbnail,
+  ...props
+}: Parameters<typeof CardVideo>[0] & { thumbnail: string }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   if (failed) return <CardVideo {...props} />;
   return (
     <img
       className={'library-card-image' + (loaded ? ' is-loaded' : '')}
-      src={downloadMediaURL(props.media.task_id, props.media.id, true)}
+      src={thumbnail}
       alt={props.title + ' 视频封面'}
       loading="lazy"
       decoding="async"

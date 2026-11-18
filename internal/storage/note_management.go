@@ -12,7 +12,7 @@ import (
 
 func scanCover(row scanner) (covers.Record, error) {
 	var r covers.Record
-	err := row.Scan(&r.NoteID, &r.SnapshotID, &r.Generation, &r.State, &r.Suppressed, &r.Bytes, &r.CachedAtMS, &r.Error, &r.CachedSnapshotID)
+	err := row.Scan(&r.NoteID, &r.SnapshotID, &r.Generation, &r.State, &r.Suppressed, &r.Bytes, &r.CachedAtMS, &r.Error, &r.CachedSnapshotID, &r.Platform)
 	return r, err
 }
 func (s *Store) ClaimCover(ctx context.Context) (covers.Record, error) {
@@ -34,7 +34,7 @@ func (s *Store) RecoverCovers(ctx context.Context) error {
 	_, err := s.writer.ExecContext(ctx, query("notes/cover_recover"))
 	return err
 }
-func (s *Store) ClearCovers(ctx context.Context, ids []string) ([]string, error) {
+func (s *Store) ClearCovers(ctx context.Context, ids []string) ([]covers.Record, error) {
 	raw, _ := json.Marshal(ids)
 	if ids == nil {
 		raw = []byte("[]")
@@ -51,14 +51,14 @@ func (s *Store) ClearCovers(ctx context.Context, ids []string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	out := []string{}
+	out := []covers.Record{}
 	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
+		var r covers.Record
+		if err = rows.Scan(&r.NoteID, &r.Platform); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, r)
 	}
 	err = rows.Err()
 	rows.Close()

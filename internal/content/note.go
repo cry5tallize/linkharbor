@@ -66,10 +66,26 @@ type NoteVideoInfo struct {
 	Metadata        VideoMetadata              `json:"metadata"`
 	CapaDurationSec *float64                   `json:"capa_duration_sec,omitempty"`
 	Image           VideoImageInfo             `json:"image"`
+	CoverVariants   []ImageVariant             `json:"cover_variants,omitempty"`
 	Streams         []VideoStream              `json:"streams"`
 	Sources         []VideoMediaSource         `json:"sources"`
 	Extra           map[string]json.RawMessage `json:"extra,omitempty"`
 	Raw             json.RawMessage            `json:"-"`
+}
+
+// VideoCover returns explicit poster variants, or the first image of a legacy
+// video snapshot. A LivePhoto's still image is not a video-work poster.
+func (n Note) VideoCover() []ImageVariant {
+	if n.Type != "video" {
+		return nil
+	}
+	if n.Video != nil && len(n.Video.CoverVariants) > 0 {
+		return n.Video.CoverVariants
+	}
+	if len(n.Images) > 0 {
+		return n.Images[0].Variants
+	}
+	return nil
 }
 
 // VideoMetadata is distinct from StreamMetadata: its duration is in seconds.

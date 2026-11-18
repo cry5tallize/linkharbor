@@ -123,6 +123,7 @@ export const SavedMedia = memo(function SavedMedia({
               <VideoPlayer
                 key={selected.id}
                 src={url}
+                poster={downloadMediaURL(task.id, selected.id, true)}
                 title={selected.result.relative_path.split(/[\\/]/).at(-1)}
                 onOpenFallback={() => void open()}
                 onNext={

@@ -120,8 +120,12 @@ func (v *videoThumbnailer) frame(parent context.Context, path string, info os.Fi
 	// Include a version for extraction settings. File replacement invalidates
 	// the cover even when its name and size have not changed.
 	key := sha256.Sum256([]byte(fmt.Sprintf("video-cover-v5\x00%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())))
-	cachePath := filepath.Join(v.cacheDir, fmt.Sprintf("video-%x.jpg", key))
+	name := fmt.Sprintf("video-%x.jpg", key)
+	cachePath := filepath.Join(v.cacheDir, "video-covers", fmt.Sprintf("%02x", key[0]), name)
 	if body, err := readVideoThumbnail(cachePath); err == nil {
+		return body, nil
+	}
+	if body, err := readVideoThumbnail(filepath.Join(v.cacheDir, name)); err == nil {
 		return body, nil
 	}
 	var lastErr error

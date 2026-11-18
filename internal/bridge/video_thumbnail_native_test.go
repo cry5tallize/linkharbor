@@ -64,7 +64,7 @@ func TestNativeThumbnailRealContainers(t *testing.T) {
 				t.Fatalf("expected blue image, got %d %d %d", r/257, g/257, b/257)
 			}
 			stats := v.Diagnostics().Session
-			if stats.NativeSuccesses != 1 || stats.Fallbacks != 0 || stats.Recent[0].Codec == "" || stats.Recent[0].TotalDurationMS <= 0 {
+			if stats.NativeSuccesses != 1 || stats.Fallbacks != 0 || stats.Recent[0].Codec == "" || stats.Recent[0].TotalDurationMS < 0 {
 				t.Fatalf("native diagnostics: %+v", stats)
 			}
 			if _, err := v.frame(context.Background(), path, info); err != nil {

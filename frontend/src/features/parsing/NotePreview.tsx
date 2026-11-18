@@ -48,7 +48,9 @@ export function NotePreview({
     image.variants?.some((variant) => variant.url),
   );
   const video = note.video?.streams?.find((stream) => stream.url || stream.master_url);
-  const cover = images[0]?.variants?.find((variant) => variant.url)?.url;
+  const cover =
+    note.video?.cover_variants?.find((variant) => variant.url)?.url ||
+    images[0]?.variants?.find((variant) => variant.url)?.url;
   const showAuthor = () => {
     void openAuthorProfile(note.user.id, snapshot.platform).catch((error) =>
       message.error(error.message),

@@ -94,6 +94,14 @@ func (r *Runtime) OpenNoteCover(caller context.Context, id, snapshot string) (*o
 	defer done()
 	return r.covers.Open(ctx, id, snapshot)
 }
+func (r *Runtime) OpenVideoCover(caller context.Context, id, snapshot string) (*os.File, error) {
+	ctx, done, err := r.beginCommand(caller)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	return r.covers.OpenVideo(ctx, id, snapshot)
+}
 func (r *Runtime) NoteCoverStats(caller context.Context) (covers.Stats, error) {
 	ctx, done, err := r.beginCommand(caller)
 	if err != nil {

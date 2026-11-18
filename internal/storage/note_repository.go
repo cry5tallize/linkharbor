@@ -89,11 +89,11 @@ func saveNoteSnapshotTx(ctx context.Context, tx *sql.Tx, d notes.Detail, p notes
 		string(pretty), string(raw), d.Snapshot.RawSHA256, string(warnings), at, platform); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, query("notes/cover_refresh"), d.Note.ID)
-	if err != nil {
-		return err
+	// Video posters are scheduled only when the user creates a video download.
+	if projection.Kind != notes.KindVideo {
+		_, err = tx.ExecContext(ctx, query("notes/cover_refresh"), d.Note.ID)
 	}
-	return nil
+	return err
 }
 func (s *Store) ListNotes(ctx context.Context, input notes.ListInput) (notes.Page, error) {
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})

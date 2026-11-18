@@ -41,6 +41,9 @@ func TestNoteResponseFixture(t *testing.T) {
 	if notes[0].Type != "video" || video == nil || len(video.Streams) != 5 {
 		t.Fatal("fixture video streams were lost or duplicated")
 	}
+	if covers := notes[0].VideoCover(); len(covers) == 0 || covers[0].URL == "" {
+		t.Fatal("video poster from image_list was not preserved")
+	}
 	if video.VideoID != "138130672442988094" || len(video.Sources) != 2 || video.Sources[1].VideoID != video.VideoID {
 		t.Fatal("large numeric/string video ID lost precision")
 	}
@@ -104,6 +107,20 @@ func TestNoteResponseFixture(t *testing.T) {
 	pretty, err := json.Marshal(notes)
 	if err != nil || !json.Valid(pretty) {
 		t.Fatal("normalized notes cannot be serialized", err)
+	}
+}
+
+func TestVideoCardCoverDoesNotBecomeAnImageAttachment(t *testing.T) {
+	raw := json.RawMessage(`[{"id":"video-note","note_card":{"type":"video","video":{},"cover":{"url_default":"https://cdn.example/poster.jpg"}}}]`)
+	notes, err := ParseNoteItems(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || len(notes[0].Images) != 0 {
+		t.Fatalf("unexpected images: %+v", notes)
+	}
+	if covers := notes[0].VideoCover(); len(covers) != 1 || covers[0].URL != "https://cdn.example/poster.jpg" {
+		t.Fatalf("video card poster lost: %+v", covers)
 	}
 }
 

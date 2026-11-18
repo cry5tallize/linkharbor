@@ -89,6 +89,16 @@ func decodeNoteItem(raw json.RawMessage, path string, errs *[]error) Note {
 	}
 	if video := c.raw("video"); !absentJSON(video) {
 		n.Video = decodeNoteVideo(video, c.path+".video", errs)
+		if n.Type == "video" {
+			if cover := c.raw("cover"); !absentJSON(cover) {
+				// Optional poster metadata must not make otherwise playable media fail to parse.
+				var coverErrors []error
+				n.Video.CoverVariants = decodeNoteImage(cover, 0, c.path+".cover", &coverErrors).Variants
+			}
+			if len(n.Video.CoverVariants) != 0 && len(n.Images) != 0 {
+				n.Video.CoverVariants = append(n.Video.CoverVariants, n.Images[0].Variants...)
+			}
+		}
 	}
 	n.Extra, n.ItemExtra = c.extra(), d.extra()
 	return n

@@ -8,7 +8,7 @@ files AS (
  FROM files WHERE media_kind IN (1,2,3)
 )
 SELECT t.id,
- COALESCE(json_extract(n.pretty_json,'$.images[0].variants[0].url'),''),
+ COALESCE(NULLIF(json_extract(n.pretty_json,'$.video.cover_variants[0].url'),''),json_extract(n.pretty_json,'$.images[0].variants[0].url'),''),
  COALESCE(SUM(f.media_kind=2),0), COALESCE(SUM(f.media_kind=1),0),
  COALESCE(SUM(f.media_kind=3),0), COALESCE(SUM(f.media_kind=5),0),
  COALESCE(SUM(f.media_kind IN (4,6,7)),0),

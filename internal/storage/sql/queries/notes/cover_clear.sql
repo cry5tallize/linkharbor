@@ -1,1 +1,1 @@
-UPDATE note_cover_cache SET generation=generation+1,state=0,suppressed=1,bytes=0,cached_at_ms=0,error='' WHERE (?='[]' OR note_id IN (SELECT value FROM json_each(?))) RETURNING note_id;
+UPDATE note_cover_cache SET generation=generation+1,state=0,suppressed=1,bytes=0,cached_at_ms=0,cached_snapshot_id='',error='' WHERE (?='[]' OR note_id IN (SELECT value FROM json_each(?))) RETURNING note_id,(SELECT platform FROM notes WHERE notes.note_id=note_cover_cache.note_id);

@@ -15,11 +15,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
+	"github.com/cry5tallize/linkharbor/internal/modules/site"
 	"github.com/gen2brain/webp"
 	"golang.org/x/image/draw"
 
@@ -39,6 +41,7 @@ const (
 
 type Record struct {
 	NoteID, SnapshotID string
+	Platform           site.Platform
 	CachedSnapshotID   string
 	Generation         int64
 	State              State
@@ -55,7 +58,7 @@ type Repository interface {
 	ClaimCover(context.Context) (Record, error)
 	GetCover(context.Context, string) (Record, error)
 	FinishCover(context.Context, Record, State, int64, string) error
-	ClearCovers(context.Context, []string) ([]string, error)
+	ClearCovers(context.Context, []string) ([]Record, error)
 	EnsureCovers(context.Context, []string) error
 	RecoverCovers(context.Context) error
 	GetSnapshot(context.Context, string) (notes.Detail, error)
@@ -87,6 +90,8 @@ func New(parent context.Context, r Repository, root string, notify func(string),
 		return nil, err
 	}
 	stale, _ := filepath.Glob(filepath.Join(root, ".cover-*.tmp"))
+	sharded, _ := filepath.Glob(filepath.Join(root, "[0-9a-f][0-9a-f]", ".cover-*.tmp"))
+	stale = append(stale, sharded...)
 	for _, name := range stale {
 		_ = os.Remove(name)
 	}
@@ -107,9 +112,28 @@ func New(parent context.Context, r Repository, root string, notify func(string),
 	}
 	return s, nil
 }
-func Path(id string) string {
+func legacyPath(id string) string {
 	h := sha256.Sum256([]byte(id))
 	return hex.EncodeToString(h[:]) + ".webp"
+}
+
+func (r Record) path() string {
+	h := sha256.Sum256([]byte(strconv.Itoa(int(r.Platform)) + "\x00" + r.NoteID))
+	key := hex.EncodeToString(h[:])
+	return filepath.Join(key[:2], key+".webp")
+}
+
+func (s *Service) openFile(r Record) (*os.File, error) {
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(r.path())
+	if errors.Is(err, os.ErrNotExist) {
+		return root.Open(legacyPath(r.NoteID))
+	}
+	return f, err
 }
 func (s *Service) worker() {
 	defer s.wg.Done()
@@ -132,10 +156,16 @@ func (s *Service) worker() {
 	}
 }
 func candidateURLs(d notes.Detail) []string {
-	if len(d.Note.Images) == 0 {
+	var variants []content.ImageVariant
+	if d.Note.Type == "video" {
+		variants = d.Note.VideoCover()
+	} else if len(d.Note.Images) > 0 {
+		variants = d.Note.Images[0].Variants
+	}
+	if len(variants) == 0 {
 		return nil
 	}
-	variants := slices.Clone(d.Note.Images[0].Variants)
+	variants = slices.Clone(variants)
 	rank := func(scene, source string) int {
 		v := strings.ToUpper(scene)
 		if strings.Contains(v, "DFT") || source == "url_default" {
@@ -146,13 +176,19 @@ func candidateURLs(d notes.Detail) []string {
 		}
 		return 2
 	}
-	slices.SortStableFunc(variants, func(a, b content.ImageVariant) int { return rank(a.Scene, a.Source) - rank(b.Scene, b.Source) })
+	if d.Note.Type != "video" || d.Note.Video == nil || len(d.Note.Video.CoverVariants) == 0 {
+		slices.SortStableFunc(variants, func(a, b content.ImageVariant) int { return rank(a.Scene, a.Source) - rank(b.Scene, b.Source) })
+	}
 	out := []string{}
 	seen := map[string]bool{}
 	for _, v := range variants {
-		if v.URL != "" && !seen[v.URL] {
-			seen[v.URL] = true
-			out = append(out, v.URL)
+		for _, address := range append([]string{v.URL}, v.BackupURLs...) {
+			address = strings.TrimSpace(address)
+			u, err := url.Parse(address)
+			if err == nil && u.Hostname() != "" && (u.Scheme == "http" || u.Scheme == "https") && u.User == nil && !seen[address] {
+				seen[address] = true
+				out = append(out, address)
+			}
 		}
 	}
 	return out
@@ -181,13 +217,21 @@ func (s *Service) build(r Record) {
 	d, err := s.repo.GetSnapshot(ctx, r.SnapshotID)
 	var body []byte
 	if err == nil {
+		if s.reuseVideoCover(ctx, r, d) {
+			return
+		}
 		body, err = s.fetchCover(ctx, d)
 	}
 	if err != nil {
 		_ = s.repo.FinishCover(s.ctx, r, Failed, 0, "封面缓存失败，可重新解析后重试")
 		return
 	}
-	temp, err := os.CreateTemp(s.root, ".cover-*.tmp")
+	dest := filepath.Join(s.root, r.path())
+	if err = os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		_ = s.repo.FinishCover(s.ctx, r, Failed, 0, "缓存目录不可写")
+		return
+	}
+	temp, err := os.CreateTemp(filepath.Dir(dest), ".cover-*.tmp")
 	if err != nil {
 		_ = s.repo.FinishCover(s.ctx, r, Failed, 0, "缓存目录不可写")
 		return
@@ -200,6 +244,7 @@ func (s *Service) build(r Record) {
 		err = closeErr
 	}
 	if err != nil {
+		_ = s.repo.FinishCover(s.ctx, r, Failed, 0, "封面文件无法写入")
 		return
 	}
 	s.publish.Lock()
@@ -208,7 +253,7 @@ func (s *Service) build(r Record) {
 	if err != nil || current.Generation != r.Generation || current.Suppressed {
 		return
 	}
-	if err = replaceFile(name, filepath.Join(s.root, Path(r.NoteID))); err != nil {
+	if err = replaceFile(name, dest); err != nil {
 		_ = s.repo.FinishCover(s.ctx, r, Failed, 0, "封面文件无法更新")
 		return
 	}
@@ -217,7 +262,46 @@ func (s *Service) build(r Record) {
 		s.notify(r.NoteID)
 	}
 }
+
+// A reparse that returns the same poster candidates does not need to fetch
+// them again. Keep the generation check used by ordinary publishing.
+func (s *Service) reuseVideoCover(ctx context.Context, r Record, d notes.Detail) bool {
+	if d.Note.Type != "video" || r.Bytes == 0 || r.CachedSnapshotID == "" {
+		return false
+	}
+	previous, err := s.repo.GetSnapshot(ctx, r.CachedSnapshotID)
+	urls := candidateURLs(d)
+	if err != nil || previous.Note.Type != "video" || len(urls) == 0 || !slices.Equal(urls, candidateURLs(previous)) {
+		return false
+	}
+	s.publish.Lock()
+	defer s.publish.Unlock()
+	current, err := s.repo.GetCover(ctx, r.NoteID)
+	if err != nil || current.Generation != r.Generation || current.Suppressed {
+		return false
+	}
+	f, err := s.openFile(current)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if !validVideoCover(f) {
+		return false
+	}
+	if err = s.repo.FinishCover(ctx, r, Ready, r.Bytes, ""); err != nil {
+		return false
+	}
+	if s.notify != nil {
+		s.notify(r.NoteID)
+	}
+	return true
+}
 func (s *Service) fetchCover(ctx context.Context, d notes.Detail) ([]byte, error) {
+	if d.Note.Type == "video" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+	}
 	urls := candidateURLs(d)
 	for n, address := range urls {
 		if n >= 4 {
@@ -225,10 +309,6 @@ func (s *Service) fetchCover(ctx context.Context, d notes.Detail) ([]byte, error
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
-		}
-		u, err := url.Parse(address)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			continue
 		}
 		req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 		if err != nil {
@@ -274,9 +354,12 @@ func (s *Service) Ensure(ctx context.Context, ids []string) error {
 	defer s.publish.Unlock()
 	for _, id := range ids {
 		record, err := s.repo.GetCover(ctx, id)
-		if err == nil && !record.Suppressed && record.Bytes > 0 {
-			if _, err = os.Stat(filepath.Join(s.root, Path(id))); errors.Is(err, os.ErrNotExist) {
+		if err == nil && !record.Suppressed && record.State == Ready && record.Bytes > 0 {
+			var f *os.File
+			if f, err = s.openFile(record); errors.Is(err, os.ErrNotExist) {
 				_ = s.repo.FinishCover(ctx, record, Missing, 0, "")
+			} else if err == nil {
+				_ = f.Close()
 			}
 		}
 	}
@@ -289,12 +372,14 @@ func (s *Service) Clear(ctx context.Context, ids []string) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range removed {
-		if work, ok := s.active[id]; ok {
+	for _, r := range removed {
+		if work, ok := s.active[r.NoteID]; ok {
 			work.cancel()
 		}
-		if e := os.Remove(filepath.Join(s.root, Path(id))); e != nil && !errors.Is(e, os.ErrNotExist) {
-			err = errors.Join(err, e)
+		for _, path := range []string{r.path(), legacyPath(r.NoteID)} {
+			if e := os.Remove(filepath.Join(s.root, path)); e != nil && !errors.Is(e, os.ErrNotExist) {
+				err = errors.Join(err, e)
+			}
 		}
 	}
 	if s.notify != nil {
@@ -309,12 +394,98 @@ func (s *Service) Open(ctx context.Context, id, snapshot string) (*os.File, erro
 	if err != nil || r.Suppressed || r.Bytes == 0 || (snapshot != "" && snapshot != r.CachedSnapshotID) {
 		return nil, os.ErrNotExist
 	}
-	root, err := os.OpenRoot(s.root)
-	if err != nil {
-		return nil, err
+	return s.openFile(r)
+}
+
+func validVideoCover(f *os.File) bool {
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
+		return false
 	}
-	defer root.Close()
-	return root.Open(Path(id))
+	cfg, err := webp.DecodeConfig(io.LimitReader(f, 2<<20))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 640 || cfg.Height > 640 {
+		return false
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	if _, err = webp.Decode(io.LimitReader(f, 2<<20)); err != nil {
+		return false
+	}
+	_, err = f.Seek(0, io.SeekStart)
+	return err == nil
+}
+
+// OpenVideo gives an already queued video poster a bounded head start without
+// holding the decode gate. A matching poster from a reparse can serve older downloads.
+func (s *Service) OpenVideo(ctx context.Context, id, snapshot string) (*os.File, error) {
+	if snapshot == "" {
+		return nil, os.ErrNotExist
+	}
+	var requested []string
+	var loaded, videoSnapshot bool
+	loadRequested := func() {
+		if !loaded {
+			loaded = true
+			d, err := s.repo.GetSnapshot(ctx, snapshot)
+			videoSnapshot = err == nil && d.Note.ID == id && d.Note.Type == "video"
+			if videoSnapshot {
+				requested = candidateURLs(d)
+			}
+		}
+	}
+	var poll *time.Ticker
+	var deadline *time.Timer
+	for {
+		s.publish.Lock()
+		r, err := s.repo.GetCover(ctx, id)
+		if err != nil || r.Suppressed {
+			s.publish.Unlock()
+			return nil, os.ErrNotExist
+		}
+		var f *os.File
+		if r.Bytes > 0 && r.CachedSnapshotID != "" {
+			f, _ = s.openFile(r)
+		}
+		s.publish.Unlock()
+		if f != nil {
+			matches := r.CachedSnapshotID == snapshot
+			if !matches {
+				loadRequested()
+				if videoSnapshot {
+					cached, err := s.repo.GetSnapshot(ctx, r.CachedSnapshotID)
+					// A historical video without a poster can use the poster found by
+					// a later parse of the same work. Do not replace a different poster.
+					matches = err == nil && cached.Note.ID == id && cached.Note.Type == "video" &&
+						(len(requested) == 0 || slices.Equal(requested, candidateURLs(cached)))
+				}
+			}
+			if matches && validVideoCover(f) {
+				return f, nil
+			}
+			_ = f.Close()
+		}
+		if r.SnapshotID != snapshot || (r.State != Pending && r.State != Working) {
+			return nil, os.ErrNotExist
+		}
+		loadRequested()
+		if len(requested) == 0 {
+			return nil, os.ErrNotExist
+		}
+		if poll == nil {
+			poll = time.NewTicker(100 * time.Millisecond)
+			defer poll.Stop()
+			deadline = time.NewTimer(15 * time.Second)
+			defer deadline.Stop()
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-deadline.C:
+			return nil, os.ErrNotExist
+		case <-poll.C:
+		}
+	}
 }
 func (s *Service) Stats(ctx context.Context) (Stats, error) { return s.repo.CoverStats(ctx) }
 func (s *Service) Close() error {

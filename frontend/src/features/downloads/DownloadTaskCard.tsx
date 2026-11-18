@@ -103,7 +103,7 @@ export function DownloadTaskCard({
             <LocalVideoCover
               taskID={task.id}
               fileID={video.id}
-              coverURL={preview?.cover_url || ''}
+              noteID={task.note_id}
               title={task.title}
             />
           ) : (

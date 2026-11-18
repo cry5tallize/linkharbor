@@ -104,6 +104,7 @@ export interface NoteVideoInfo {
     "metadata": VideoMetadata;
     "capa_duration_sec"?: number | null;
     "image": VideoImageInfo;
+    "cover_variants"?: ImageVariant[] | null;
     "streams": VideoStream[] | null;
     "sources": VideoMediaSource[] | null;
     "extra"?: { [_ in string]?: json$0.RawMessage } | null;

@@ -111,10 +111,18 @@ func createDownloadTaskTx(ctx context.Context, tx *sql.Tx, id, request, batch st
 	if _, err := tx.ExecContext(ctx, query("downloads/create_metrics"), id); err != nil {
 		return err
 	}
+	var hasVideo bool
 	for _, item := range p.Items {
 		if _, err := tx.ExecContext(ctx, query("downloads/create_item"), rand.Text(), id, item.Sequence, item.Kind, item.AssetKey, item.Confidence, jsonText(item), item.Inline, at, at); err != nil {
 			return err
 		}
+		hasVideo = hasVideo || item.Kind == downloads.MediaVideo
+	}
+	if hasVideo {
+		// Both single and batch submissions reach this point only for new tasks.
+		// The worker can see the cover job only after the download transaction commits.
+		_, err := tx.ExecContext(ctx, query("notes/cover_enqueue_video"), p.NoteID, p.SnapshotID)
+		return err
 	}
 	return nil
 }

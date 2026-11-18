@@ -34,7 +34,9 @@ func videoWork() *kssdk.Work {
 }
 
 func TestNoteMapsVideoWork(t *testing.T) {
-	note, warnings, err := Note(videoWork())
+	work := videoWork()
+	work.CoverURL = "https://cdn.test/poster.jpg"
+	note, warnings, err := Note(work)
 	if err != nil {
 		t.Fatalf("convert video work: %v", err)
 	}
@@ -64,6 +66,9 @@ func TestNoteMapsVideoWork(t *testing.T) {
 	}
 	if len(note.Images) != 0 {
 		t.Fatalf("a video work must not invent images: %d", len(note.Images))
+	}
+	if variants := note.VideoCover(); len(variants) != 1 || variants[0].URL != "https://cdn.test/poster.jpg" {
+		t.Fatalf("missing platform poster: %+v", variants)
 	}
 	if len(warnings) != 0 {
 		t.Fatalf("this work should convert without warnings: %v", warnings)

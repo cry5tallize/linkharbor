@@ -65,6 +65,7 @@ export function MediaStage({
     <div className="library-viewer-canvas is-dark">
       <VideoPlayer
         src={source}
+        poster={downloadMediaURL(media.task_id, media.id, true)}
         title={fileName(media.relative_path)}
         variant={variant}
         initialTime={initialTime}

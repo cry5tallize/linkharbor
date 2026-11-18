@@ -22,6 +22,9 @@ func DownloadMediaHandler(backend DownloadBackend, assets http.Handler, thumbnai
 		video = newVideoThumbnailer()
 	}
 	cache := &thumbnailCache{files: make(map[string]thumbnailEntry), gate: make(chan struct{}, 1), video: video}
+	coverSource, hasCoverSource := backend.(interface {
+		OpenVideoCover(context.Context, string, string) (*os.File, error)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/download-media/") {
 			assets.ServeHTTP(w, r)
@@ -39,11 +42,16 @@ func DownloadMediaHandler(backend DownloadBackend, assets http.Handler, thumbnai
 		}
 		var file *os.File
 		var item downloads.Item
+		var task downloads.Task
+		thumb := r.URL.Query().Get("thumb") == "1"
 		err := backend.WithDownloads(r.Context(), func(ctx context.Context, d *downloads.Service) error {
 			var err error
 			item, err = d.File(ctx, parts[0], parts[1])
 			if err != nil {
 				return err
+			}
+			if thumb && item.Kind == downloads.MediaVideo && hasCoverSource {
+				task, _ = d.GetTask(ctx, item.TaskID)
 			}
 			file, err = openResult(item.Result)
 			return err
@@ -58,6 +66,22 @@ func DownloadMediaHandler(backend DownloadBackend, assets http.Handler, thumbnai
 			http.NotFound(w, r)
 			return
 		}
+		if task.NoteID != "" && task.SnapshotID != "" {
+			cover, err := coverSource.OpenVideoCover(r.Context(), task.NoteID, task.SnapshotID)
+			if err == nil {
+				defer cover.Close()
+				if coverInfo, statErr := cover.Stat(); statErr == nil {
+					w.Header().Set("Content-Type", "image/webp")
+					w.Header().Set("X-Content-Type-Options", "nosniff")
+					w.Header().Set("Cache-Control", "private, no-cache")
+					http.ServeContent(w, r, "cover.webp", coverInfo.ModTime(), cover)
+					return
+				}
+			}
+			if r.Context().Err() != nil {
+				return
+			}
+		}
 		contentType := mime.TypeByExtension(filepath.Ext(item.Result.RelativePath))
 		if contentType == "" || contentType == "application/octet-stream" {
 			var header [512]byte
@@ -68,7 +92,7 @@ func DownloadMediaHandler(backend DownloadBackend, assets http.Handler, thumbnai
 				return
 			}
 		}
-		if r.URL.Query().Get("thumb") == "1" && (item.Kind == downloads.MediaImage || item.Kind == downloads.MediaVideo || item.Kind == downloads.MediaMotion) {
+		if thumb && (item.Kind == downloads.MediaImage || item.Kind == downloads.MediaVideo || item.Kind == downloads.MediaMotion) {
 			body, err := cache.get(r.Context(), item.ID, file, info, item.Kind != downloads.MediaImage)
 			if err == nil {
 				w.Header().Set("Content-Type", "image/jpeg")

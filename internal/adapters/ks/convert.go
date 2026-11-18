@@ -131,6 +131,9 @@ func Note(work *kssdk.Work) (content.Note, []string, error) {
 		if note.Video == nil || len(note.Video.Streams) == 0 {
 			return content.Note{}, warnings, ErrNoMedia
 		}
+		if cover := strings.TrimSpace(work.CoverURL); cover != "" {
+			note.Video.CoverVariants = []content.ImageVariant{{URL: cover, Source: "poster", Format: urlFormat(cover, imageContainers)}}
+		}
 	case "normal":
 		if len(note.Images) == 0 {
 			return content.Note{}, warnings, ErrNoMedia

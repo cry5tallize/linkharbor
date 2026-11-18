@@ -236,6 +236,8 @@ func Note(a *dysdk.Aweme, raw json.RawMessage) (content.Note, []string, error) {
 			}
 		}
 		if len(variants) > 0 {
+			n.Video.CoverVariants = variants
+			// Keep the existing optional cover-download and gallery candidates.
 			n.Images = append(n.Images, content.NoteImageInfo{Index: 0, Variants: variants})
 		}
 	}

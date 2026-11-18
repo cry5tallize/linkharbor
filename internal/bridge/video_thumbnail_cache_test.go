@@ -1,12 +1,52 @@
 package bridge
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestVideoThumbnailReadsLegacyAndWritesShardedCache(t *testing.T) {
+	source := filepathForThumbnailTest(t)
+	info, err := os.Stat(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("video-cover-v5\x00%s\x00%d\x00%d", source, info.Size(), info.ModTime().UnixNano()))))
+	name := "video-" + key + ".jpg"
+	old := filepath.Join(root, name)
+	want := testThumbnailJPEG(t)
+	if err = os.WriteFile(old, want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	v := &videoThumbnailer{cacheDir: root, providers: []videoThumbnailProvider{thumbnailProviderFunc(func(context.Context, string, os.FileInfo) ([]byte, error) {
+		calls++
+		return want, nil
+	})}}
+	if got, err := v.frame(context.Background(), source, info); err != nil || !bytes.Equal(got, want) || calls != 0 {
+		t.Fatalf("legacy cache was not used: calls=%d, %v", calls, err)
+	}
+	if _, err = os.Stat(old); err != nil {
+		t.Fatalf("legacy file was moved: %v", err)
+	}
+	if err = os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = v.frame(context.Background(), source, info); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "video-covers", key[:2], name))
+	if err != nil || !bytes.Equal(got, want) || calls != 1 {
+		t.Fatalf("new cache missing from shard: calls=%d, %v", calls, err)
+	}
+}
 
 func TestThumbnailCacheSuppressesRepeatedVideoFailure(t *testing.T) {
 	source := filepathForThumbnailTest(t)

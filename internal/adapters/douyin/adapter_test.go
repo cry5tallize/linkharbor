@@ -132,6 +132,9 @@ func TestDetailPreservesMediaAndCreatesStableCatalog(t *testing.T) {
 			if len(p.Note.Video.Streams) != 2 || len(p.Note.Video.Streams[1].BackupURLs) != 1 || p.Note.Interactions.Likes == nil || *p.Note.Interactions.Likes != 0 || p.Note.Interactions.Collections != nil {
 				t.Fatal("video renditions/statistics lost")
 			}
+			if covers := p.Note.Video.CoverVariants; len(covers) == 0 || covers[0].URL != "https://p.douyinpic.com/cover.jpg" {
+				t.Fatalf("platform poster lost: %+v", covers)
+			}
 		}
 		if len(a.Images) == 2 && len(p.Note.Images[0].Variants[0].BackupURLs) != 1 {
 			t.Fatal("image backup lost")

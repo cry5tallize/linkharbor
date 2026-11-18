@@ -192,6 +192,12 @@ func Project(detail Detail) Summary {
 	if n.Video != nil {
 		s.VideoStreamCount = len(n.Video.Streams)
 	}
+	for _, cover := range n.VideoCover() {
+		if cover.URL != "" {
+			s.CoverURL = cover.URL
+			break
+		}
+	}
 	for _, image := range n.Images {
 		s.MotionStreamCount += len(image.MotionStreams)
 		if s.CoverURL == "" && len(image.Variants) > 0 {
