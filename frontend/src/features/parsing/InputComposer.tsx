@@ -125,7 +125,7 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
         aria-label="笔记链接输入"
         value={text}
         onChange={(e) => changeText(e.target.value)}
-        autoSize={{ minRows: 3, maxRows: 5 }}
+        autoSize={{ minRows: 1, maxRows: 2 }}
         maxLength={1048576}
         placeholder="粘贴小红书、快手或抖音作品链接、分享文本；小红书和快手也支持 ID"
         autoComplete="off"
@@ -187,6 +187,7 @@ export function InputComposer({ defaults, accounts, onCreated }: Props) {
         </Button>
         <Button
           type="primary"
+          className="parse-start-button"
           icon={<ArrowRightOutlined />}
           loading={create.isPending}
           disabled={

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   App,
@@ -52,10 +52,9 @@ import {
   ensureNoteCovers,
 } from '@/shared/bridge';
 import { NoteContent } from '@/features/notes/NoteContent';
-import { NoteConfigModal } from '@/features/downloads/NoteConfigEditor';
+import { NoteConfigEditor, NoteConfigModal } from '@/features/downloads/NoteConfigEditor';
 import { applyConfigPatch, configPatch, type ConfigPatch } from '@/features/downloads/config-patch';
-import { initialDownloadConfig, advancedSelectionLabels } from '@/features/downloads/selection';
-import { DownloadOptions } from '@/features/downloads/DownloadOptions';
+import { initialDownloadConfig } from '@/features/downloads/selection';
 import { formatBytes, formatTime } from '@/features/notes/labels';
 import { InputComposer } from './InputComposer';
 import {
@@ -117,6 +116,15 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
     if (initialJobID) void navigate('/parse?job=' + next.id);
     else update({ job: next.id, mode: undefined });
   };
+  const historyButton = (
+    <Tooltip title="解析任务">
+      <Button
+        icon={<HistoryOutlined />}
+        aria-label="解析任务"
+        onClick={() => setHistoryOpen(true)}
+      />
+    </Tooltip>
+  );
   return (
     <div className="page workspace-page parse-workspace parse-workbench">
       {accounts.isError && (
@@ -126,38 +134,21 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
           action={<Button onClick={() => void accounts.refetch()}>重试</Button>}
         />
       )}
-      <div className="parse-top-tools">
-        {config.isSuccess ? (
-          <InputComposer
-            defaults={config.data}
-            accounts={accounts.data || []}
-            onCreated={onCreated}
-          />
-        ) : config.isError ? (
-          <Alert
-            type="error"
-            title="解析选项加载失败"
-            action={<Button onClick={() => void config.refetch()}>重试</Button>}
-          />
-        ) : (
-          <Skeleton active />
-        )}
-        {defaults.isSuccess ? (
-          <DefaultConfigCard defaults={defaults.data}>
-            {(value) => (
-              <Results key={jobID || 'empty'} jobID={jobID} job={job.data} config={value} />
-            )}
-          </DefaultConfigCard>
-        ) : defaults.isError ? (
-          <Alert
-            type="error"
-            title="下载默认配置加载失败"
-            action={<Button onClick={() => void defaults.refetch()}>重试</Button>}
-          />
-        ) : (
-          <Skeleton active />
-        )}
-      </div>
+      {config.isSuccess ? (
+        <InputComposer
+          defaults={config.data}
+          accounts={accounts.data || []}
+          onCreated={onCreated}
+        />
+      ) : config.isError ? (
+        <Alert
+          type="error"
+          title="解析选项加载失败"
+          action={<Button onClick={() => void config.refetch()}>重试</Button>}
+        />
+      ) : (
+        <Skeleton active />
+      )}
       {job.isError && (
         <Alert
           type="error"
@@ -166,14 +157,37 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
           action={<Button onClick={() => void job.refetch()}>重试</Button>}
         />
       )}
-      <Tooltip title="解析任务">
-        <Button
-          className="parse-history-button"
-          icon={<HistoryOutlined />}
-          aria-label="解析任务"
-          onClick={() => setHistoryOpen(true)}
-        />
-      </Tooltip>
+      {defaults.isSuccess ? (
+        <BatchDownloadSettings defaults={defaults.data}>
+          {(value, settingsButton) => (
+            <Results
+              key={jobID || 'empty'}
+              jobID={jobID}
+              job={job.data}
+              config={value}
+              actions={
+                <>
+                  {settingsButton}
+                  {historyButton}
+                </>
+              }
+            />
+          )}
+        </BatchDownloadSettings>
+      ) : (
+        <>
+          {defaults.isError ? (
+            <Alert
+              type="error"
+              title="下载默认配置加载失败"
+              action={<Button onClick={() => void defaults.refetch()}>重试</Button>}
+            />
+          ) : (
+            <Skeleton active />
+          )}
+          <div className="parse-result-actions">{historyButton}</div>
+        </>
+      )}
       <AppModal
         title="解析任务"
         open={historyOpen}
@@ -225,18 +239,17 @@ export function ParseWorkspace({ initialJobID = '' }: { initialJobID?: string })
   );
 }
 
-function DefaultConfigCard({
+function BatchDownloadSettings({
   defaults,
   children,
 }: {
   defaults: DownloadConfig;
-  children: (value: DownloadConfig) => React.ReactNode;
+  children: (value: DownloadConfig, settingsButton: ReactNode) => ReactNode;
 }) {
   const { message } = App.useApp();
   const [value, setValue] = useState(() => initialDownloadConfig(defaults, defaults));
   const [open, setOpen] = useState(false);
   const [presetOrigin, setPresetOrigin] = useState<{ id: string; config: string }>();
-  const filters = advancedSelectionLabels(value);
   const presets = useQuery({
     queryKey: ['download-presets'],
     queryFn: ({ signal }) => listDownloadPresets(signal),
@@ -249,102 +262,76 @@ function DefaultConfigCard({
   });
   return (
     <>
-      <Card
-        size="small"
-        className="parse-default-card"
+      {children(
+        value,
+        <Button icon={<SettingOutlined />} onClick={() => setOpen(true)}>
+          本次下载设置
+        </Button>,
+      )}
+      <AppModal
         title="本次解析下载配置"
-        extra={
-          <Space size={0}>
-            <Tooltip title="设为解析默认">
-              <Button
-                type="text"
-                icon={<SaveOutlined />}
-                aria-label="设为解析默认"
-                loading={save.isPending}
-                onClick={() => save.mutate()}
-              >
-                设为解析默认
-              </Button>
-            </Tooltip>
-            <Tooltip title="编辑默认配置">
-              <Button
-                type="text"
-                icon={<SettingOutlined />}
-                aria-label="编辑默认配置"
-                onClick={() => setOpen(true)}
-              />
-            </Tooltip>
-          </Space>
-        }
-      >
-        <DownloadOptions config={value} onChange={setValue} batch />
-        <Button type="text" onClick={() => setOpen(true)}>
-          高级选项{filters.length ? ' · 已启用 ' + filters.length + ' 项筛选' : ''}
-        </Button>
-        {filters.length > 0 && <p className="workspace-muted">{filters.join(' · ')}</p>}
-        <Select
-          aria-label="下载预设"
-          placeholder="使用预设"
-          value={presetOrigin?.id}
-          options={(presets.data || []).map((p) => ({
-            value: p.id,
-            label:
-              p.name +
-              (presetOrigin?.id === p.id && presetOrigin.config !== JSON.stringify(value)
-                ? '（已修改）'
-                : ''),
-          }))}
-          onChange={(id) => {
-            const p = presets.data?.find((v) => v.id === id);
-            if (p) {
-              const next = initialDownloadConfig(defaults, p.config);
-              if (!next.output.directory) next.output.directory = defaults.output.directory;
-              setValue(next);
-              setPresetOrigin({ id: p.id, config: JSON.stringify(next) });
-            }
-          }}
-        />
-        <Button
-          type="text"
-          onClick={() => {
-            setValue(initialDownloadConfig(defaults, defaults));
-            setPresetOrigin(undefined);
-          }}
-        >
-          恢复解析默认
-        </Button>
-        <TypographyPath path={value.output.directory} />
-        {open && (
-          <NoteConfigModal
-            open
-            value={value}
-            defaults={defaults}
-            title="默认下载配置"
-            onClose={() => setOpen(false)}
-            onApply={(next) => setValue(next || defaults)}
-          />
+        width={640}
+        open={open}
+        onCancel={() => setOpen(false)}
+        onOk={() => setOpen(false)}
+        okText="完成"
+        destroyOnHidden
+        footer={(_, { OkBtn }) => (
+          <>
+            <Button
+              onClick={() => {
+                setValue(initialDownloadConfig(defaults, defaults));
+                setPresetOrigin(undefined);
+              }}
+            >
+              恢复解析默认
+            </Button>
+            <Button icon={<SaveOutlined />} loading={save.isPending} onClick={() => save.mutate()}>
+              设为解析默认
+            </Button>
+            <OkBtn />
+          </>
         )}
-      </Card>
-      {children(value)}
+      >
+        <div className="parse-batch-options">
+          <Select
+            aria-label="下载预设"
+            placeholder="使用预设"
+            value={presetOrigin?.id}
+            options={(presets.data || []).map((p) => ({
+              value: p.id,
+              label:
+                p.name +
+                (presetOrigin?.id === p.id && presetOrigin.config !== JSON.stringify(value)
+                  ? '（已修改）'
+                  : ''),
+            }))}
+            onChange={(id) => {
+              const p = presets.data?.find((v) => v.id === id);
+              if (p) {
+                const next = initialDownloadConfig(defaults, p.config);
+                if (!next.output.directory) next.output.directory = defaults.output.directory;
+                setValue(next);
+                setPresetOrigin({ id: p.id, config: JSON.stringify(next) });
+              }
+            }}
+          />
+          <NoteConfigEditor value={value} onChange={setValue} />
+        </div>
+      </AppModal>
     </>
   );
 }
-function TypographyPath({ path }: { path: string }) {
-  return (
-    <span className="default-output-path" title={path}>
-      {path}
-    </span>
-  );
-}
-
 function Results({
   jobID,
   job,
   config,
+  actions,
 }: {
   jobID: string;
   job?: CollectionJob;
   config: DownloadConfig;
+  actions: ReactNode;
 }) {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
@@ -511,49 +498,54 @@ function Results({
             { key: 'failed', label: '失败' },
           ]}
         />
-        {job && (
-          <Space wrap>
-            <Tag color={collectionStates[job.state].color}>{collectionStates[job.state].label}</Tag>
-            <span>
-              {job.completed} 已解析{job.failed_items ? ' · ' + job.failed_items + ' 失败' : ''}
-            </span>
-            {active && (
-              <Tooltip title="暂停解析">
-                <Button
-                  icon={<PauseOutlined />}
-                  onClick={() => action.mutate('pause')}
-                  disabled={action.isPending}
-                />
-              </Tooltip>
-            )}
-            {[CollectionState.Paused, CollectionState.Interrupted].includes(job.state) && (
-              <Button icon={<CaretRightOutlined />} onClick={() => action.mutate('resume')}>
-                继续
-              </Button>
-            )}
-            {[CollectionState.Partial, CollectionState.Failed].includes(job.state) && (
-              <Button icon={<ReloadOutlined />} onClick={() => action.mutate('retry')}>
-                重试失败
-              </Button>
-            )}
-            {active && (
-              <Tooltip title="取消解析">
-                <Button
-                  icon={<StopOutlined />}
-                  onClick={() =>
-                    confirmWithWindowGuard(modal, {
-                      title: '取消本次解析？',
-                      content: '已解析笔记会保留。',
-                      onOk: () => action.mutateAsync('cancel'),
-                    })
-                  }
-                />
-              </Tooltip>
-            )}
-          </Space>
-        )}
+        <div className="parse-result-actions">
+          {job && (
+            <Space wrap>
+              <Tag color={collectionStates[job.state].color}>
+                {collectionStates[job.state].label}
+              </Tag>
+              <span>
+                {job.completed} 已解析{job.failed_items ? ' · ' + job.failed_items + ' 失败' : ''}
+              </span>
+              {active && (
+                <Tooltip title="暂停解析">
+                  <Button
+                    icon={<PauseOutlined />}
+                    onClick={() => action.mutate('pause')}
+                    disabled={action.isPending}
+                  />
+                </Tooltip>
+              )}
+              {[CollectionState.Paused, CollectionState.Interrupted].includes(job.state) && (
+                <Button icon={<CaretRightOutlined />} onClick={() => action.mutate('resume')}>
+                  继续
+                </Button>
+              )}
+              {[CollectionState.Partial, CollectionState.Failed].includes(job.state) && (
+                <Button icon={<ReloadOutlined />} onClick={() => action.mutate('retry')}>
+                  重试失败
+                </Button>
+              )}
+              {active && (
+                <Tooltip title="取消解析">
+                  <Button
+                    icon={<StopOutlined />}
+                    onClick={() =>
+                      confirmWithWindowGuard(modal, {
+                        title: '取消本次解析？',
+                        content: '已解析笔记会保留。',
+                        onOk: () => action.mutateAsync('cancel'),
+                      })
+                    }
+                  />
+                </Tooltip>
+              )}
+            </Space>
+          )}
+          {actions}
+        </div>
       </div>
-      <div className="parse-results-scroll" role="region" aria-label="解析结果">
+      <div className="parse-results-scroll" role="region" aria-label="解析结果" tabIndex={0}>
         {!!sourceFailures.length && (
           <Collapse
             items={[

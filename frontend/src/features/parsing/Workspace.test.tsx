@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/theme/ThemeProvider';
@@ -54,7 +55,8 @@ vi.mock('@/features/notes/NoteContent', () => ({
     <div data-testid="note-content">{snapshotID}</div>
   ),
 }));
-vi.mock('@/features/downloads/NoteConfigEditor', () => ({
+vi.mock('@/features/downloads/NoteConfigEditor', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/downloads/NoteConfigEditor')>()),
   NoteConfigModal: ({
     onApply,
     onClose,
@@ -82,9 +84,11 @@ function mount(path = '/parse?job=job') {
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <ThemeProvider mode={ThemeMode.ThemeLight}>
-        <MemoryRouter initialEntries={[path]}>
-          <ParseWorkspace />
-        </MemoryRouter>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <MemoryRouter initialEntries={[path]}>
+            <ParseWorkspace />
+          </MemoryRouter>
+        </ConfigProvider>
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -147,4 +151,49 @@ it('opens full detail in a modal without changing selection', async () => {
   expect(within(dialog).getByTestId('note-content')).toHaveTextContent(fixtureItem.snapshot_id);
   expect(selected).toBeChecked();
   expect(screen.getByRole('textbox', { name: '笔记链接输入' })).toBeVisible();
+});
+
+it('shows results after submitting a batch without hiding or clearing the input', async () => {
+  mount('/parse');
+  const input = await screen.findByRole('textbox', { name: '笔记链接输入' });
+  const text = [
+    'https://www.xiaohongshu.com/explore/' + fixtureNoteID,
+    'https://www.xiaohongshu.com/explore/' + 'c'.repeat(24),
+  ].join('\n');
+  fireEvent.change(input, { target: { value: text } });
+  const parse = screen.getByRole('button', { name: /解析$/ });
+  await waitFor(() => expect(parse).toBeEnabled());
+  fireEvent.click(parse);
+  const result = await screen.findByLabelText('选择解析笔记：解析结果');
+  expect(result).toBeChecked();
+  expect(input).toHaveValue(text);
+  expect(input).not.toBeDisabled();
+});
+
+it('opens batch settings on demand and updates the download plan without resetting results', async () => {
+  mount('/parse?job=download-settings');
+  const result = await screen.findByLabelText('选择解析笔记：解析结果');
+  expect(screen.queryByRole('combobox', { name: '下载预设' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /本次下载设置/ }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('本次解析下载配置')).toBeInTheDocument();
+  const saveText = within(dialog).getByRole('checkbox', { name: '笔记正文' });
+  expect(saveText).not.toBeChecked();
+  fireEvent.click(saveText);
+  fireEvent.click(within(dialog).getByRole('button', { name: /完\s*成/ }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(result).toBeInTheDocument();
+  expect(result).toBeChecked();
+  await waitFor(() =>
+    expect(previewConfiguredPlans).toHaveBeenLastCalledWith(
+      [
+        expect.objectContaining({
+          config: expect.objectContaining({
+            media: expect.objectContaining({ text: true }),
+          }),
+        }),
+      ],
+      expect.any(AbortSignal),
+    ),
+  );
 });
