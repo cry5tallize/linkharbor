@@ -31,6 +31,7 @@ import {
 } from '@/shared/contracts';
 import { FilterTabs, WorkspaceEmpty } from '@/shared/components/Workspace';
 import { UserAvatar } from '@/shared/components/UserAvatar';
+import { useSearchInput } from '@/shared/hooks/use-search-input';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import { useDebounced } from '@/shared/hooks/use-debounced';
 import { isUserID } from '@/shared/navigation/user-space-target';
@@ -58,6 +59,7 @@ export function Component() {
   const authorID = (params.get('author') || '').trim();
   const fromAuthors = params.get('from') === 'authors';
   const search = params.get('q') || '';
+  const searchInput = useSearchInput(search, (q) => update({ q: q || undefined }));
   const settledSearch = useDebounced(search.trim(), 220);
   const mediaParam = params.get('media') || 'all';
   const media = mediaFromParam(mediaParam);
@@ -434,8 +436,7 @@ export function Component() {
             aria-label={showAuthorView ? '搜索本地作者' : '搜索本地作品'}
             placeholder={showAuthorView ? '搜索本地作者' : '搜索标题或作者'}
             allowClear
-            value={search}
-            onChange={(event) => update({ q: event.target.value || undefined })}
+            {...searchInput}
           />
           <Select
             aria-label="来源平台"

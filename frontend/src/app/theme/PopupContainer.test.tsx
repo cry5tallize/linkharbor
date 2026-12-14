@@ -48,6 +48,9 @@ describe('popup ownership', () => {
         selector: '.ant-select-item-option-content',
       });
       expect(trigger.closest('[role="dialog"]')).toContainElement(option);
+      if (surface === 'modal') {
+        expect(trigger.closest('.ant-modal-container')).toContainElement(option);
+      }
       expect(document.getElementById('workspace-popups')).not.toContainElement(option);
       fireEvent.click(option);
       await waitFor(() =>

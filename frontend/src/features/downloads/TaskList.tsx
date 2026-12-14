@@ -43,6 +43,7 @@ import {
 import { confirmWithWindowGuard } from '@/shared/overlay-state';
 import { useDebounced } from '@/shared/hooks/use-debounced';
 import { WorkspaceEmpty, WorkspaceSkeleton } from '@/shared/components/Workspace';
+import { useSearchInput } from '@/shared/hooks/use-search-input';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import {
   listDownloadTasks,
@@ -155,6 +156,7 @@ export function TaskList() {
   const noteID = params.get('note') || '';
   const authorID = params.get('author') || '';
   const search = params.get('q') || '';
+  const searchInput = useSearchInput(search, (q) => update({ q: q || undefined }));
   const settledSearch = useDebounced(search.trim());
   const batchID = params.get('batch') || '';
   const period = ['7', '30'].includes(params.get('period') || '') ? params.get('period')! : 'all';
@@ -747,8 +749,7 @@ export function TaskList() {
               placeholder="搜索标题或作者"
               aria-label="搜索下载记录"
               allowClear
-              value={search}
-              onChange={(event) => update({ q: event.target.value || undefined })}
+              {...searchInput}
             />
             <Popover
               trigger="click"

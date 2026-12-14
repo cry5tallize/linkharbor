@@ -60,8 +60,8 @@ export function ThemeProvider({
         getPopupContainer={(trigger) =>
           !trigger || trigger === document.body || trigger === document.documentElement
             ? document.body
-            : // Use the semantic owner: Drawer class names changed in Ant Design 6.
-              trigger.closest<HTMLElement>('[role="dialog"]') ||
+            : // The modal shell ignores pointer events; its content accepts them.
+              trigger.closest<HTMLElement>('.ant-modal-container, [role="dialog"]') ||
               document.getElementById('workspace-popups') ||
               document.body
         }
