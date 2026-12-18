@@ -3,23 +3,23 @@ module github.com/cry5tallize/linkharbor
 go 1.27.0
 
 require (
-	github.com/Eyevinn/mp4ff v0.63.0
+	github.com/Eyevinn/mp4ff v0.65.0
 	github.com/andybalholm/brotli v1.3.0
-	github.com/bogdanfinn/fhttp v0.7.3
+	github.com/bogdanfinn/fhttp v0.7.4
 	github.com/bogdanfinn/tls-client v1.18.1
 	github.com/cry5tallize/goavc v1.0.4
-	github.com/gen2brain/h265 v0.2.5
+	github.com/gen2brain/h265 v0.3.3
 	github.com/gen2brain/webp v0.6.4
 	github.com/joho/godotenv v1.5.1
-	github.com/klauspost/compress v1.20.4
+	github.com/klauspost/compress v1.21.0
 	github.com/refraction-networking/utls v1.8.2
 	github.com/samber/hot v0.13.1
 	github.com/wailsapp/wails/v3 v3.1.0
 	go.uber.org/atomic v1.12.0
-	golang.org/x/image v0.48.0
-	golang.org/x/net v0.62.0
-	golang.org/x/sys v0.50.0
-	modernc.org/sqlite v1.62.0
+	golang.org/x/image v0.49.0
+	golang.org/x/net v0.65.0
+	golang.org/x/sys v0.51.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
@@ -28,7 +28,7 @@ require (
 	github.com/bdandy/go-socks4 v1.2.3 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bogdanfinn/quic-go-utls v1.0.13-utls // indirect
-	github.com/bogdanfinn/utls v1.8.2-barnius // indirect
+	github.com/bogdanfinn/utls v1.8.3-barnius // indirect
 	github.com/bogdanfinn/websocket v1.5.9-barnius // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
@@ -49,9 +49,9 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/samber/go-singleflightx v0.3.2 // indirect
 	github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5 // indirect
-	golang.org/x/crypto v0.58.0 // indirect
-	golang.org/x/term v0.47.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/protobuf v1.36.5 // indirect
 	modernc.org/libc v1.81.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
