@@ -55,6 +55,36 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 			t.Fatalf("targets %+v: got %v, err=%v", tc, got, err)
 		}
 	}
+	// All states are represented once. Compare smart page boundaries against
+	// the chronological SQL filter, including the legacy overlapping groups.
+	for group := downloads.GroupAll; group <= downloads.GroupEnded; group++ {
+		input := downloads.ListInput{Group: group, Search: "UNIFIED", Sort: "newest", Page: 1, Limit: 20}
+		full, err := s.ListDownloadTasks(ctx, input, false)
+		if err != nil || full.Total != int64(len(full.Items)) {
+			t.Fatalf("group %d: count disagrees with SQL: %d vs %d, %v", group, full.Total, len(full.Items), err)
+		}
+		remaining := make(map[string]bool)
+		for _, task := range full.Items {
+			remaining[task.ID] = true
+		}
+		input.Sort, input.Limit = "smart", 2
+		for len(remaining) > 0 {
+			page, err := s.ListDownloadTasks(ctx, input, false)
+			if err != nil || len(page.Items) != min(2, len(remaining)) || page.Facets != full.Facets || page.Total != full.Total {
+				t.Fatalf("group %d page %d: unexpected smart page: %+v, %v", group, input.Page, page, err)
+			}
+			for _, task := range page.Items {
+				if !remaining[task.ID] {
+					t.Fatalf("group %d: unexpected or repeated %s", group, task.ID)
+				}
+				delete(remaining, task.ID)
+			}
+			if page.HasMore != (len(remaining) > 0) || (page.HasMore && page.NextID != page.Items[len(page.Items)-1].ID) {
+				t.Fatalf("group %d page %d: invalid pagination", group, input.Page)
+			}
+			input.Page++
+		}
+	}
 	for _, tc := range []struct {
 		sort  string
 		group downloads.ListGroup

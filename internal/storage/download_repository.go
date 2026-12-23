@@ -142,13 +142,16 @@ func (s *Store) FindDownloadRequest(ctx context.Context, id string) (downloads.T
 	}
 	return task, err
 }
-func downloadFilterArgs(input downloads.ListInput) []any {
+func downloadScopeArgs(input downloads.ListInput) []any {
 	return []any{
-		sql.Named("state", input.State), sql.Named("group", input.Group),
 		sql.Named("note", input.NoteID), sql.Named("author", input.AuthorID),
 		sql.Named("search", input.Search), sql.Named("since", input.SinceMS),
 		sql.Named("until", input.UntilMS), sql.Named("batch", input.BatchID),
 	}
+}
+
+func downloadFilterArgs(input downloads.ListInput) []any {
+	return append(downloadScopeArgs(input), sql.Named("state", input.State), sql.Named("group", input.Group))
 }
 
 func (s *Store) DownloadActionTargets(ctx context.Context, input downloads.ListInput, action downloads.BatchAction) ([]string, error) {
@@ -170,42 +173,46 @@ func (s *Store) DownloadActionTargets(ctx context.Context, input downloads.ListI
 }
 
 func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput, history bool) (downloads.Page, error) {
-	name := "downloads/list"
-	if history {
-		name = "downloads/history"
-	} else if input.Group == downloads.GroupFinished && input.Sort == "" {
-		name = "downloads/finished"
-	}
-	args := downloadFilterArgs(input)
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return downloads.Page{}, err
 	}
 	defer tx.Rollback()
 	p := downloads.Page{Items: []downloads.Task{}}
-	if err = tx.QueryRowContext(ctx, query("downloads/counts"), append(args, sql.Named("history", history))...).Scan(&p.Facets.Transferring, &p.Facets.Waiting, &p.Facets.Ended, &p.Facets.All, &p.Facets.Pending, &p.Facets.Active, &p.Facets.Paused, &p.Facets.Attention, &p.Facets.Ongoing, &p.Facets.Finished, &p.Total); err != nil {
+	counts, err := countDownloads(ctx, tx, input, history, &p)
+	if err != nil {
 		return p, err
 	}
 	var offset int64
 	if input.Page > 0 {
 		offset = int64(input.Page-1) * int64(input.Limit)
 	}
-	if name == "downloads/list" {
-		args = append(args, sql.Named("sort", input.Sort))
-	}
-	rows, err := tx.QueryContext(ctx, query(name), append(args, sql.Named("at", input.BeforeAtMS), sql.Named("cursor", input.BeforeID), sql.Named("limit", input.Limit+1), sql.Named("offset", offset))...)
-	if err != nil {
-		return downloads.Page{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		t, err := scanTask(rows)
-		if err != nil {
-			return p, err
+	args := append(downloadFilterArgs(input), sql.Named("at", input.BeforeAtMS), sql.Named("cursor", input.BeforeID))
+	if !history && input.Sort == "smart" {
+		// Counts share this snapshot. Avoid sorting the next bucket just to
+		// probe for an extra row when the page ends on a bucket boundary.
+		err = smartDownloadPage(ctx, tx, args, counts, offset, input.Limit, &p)
+		p.HasMore = offset+int64(len(p.Items)) < p.Total
+	} else {
+		var statement string
+		switch {
+		case history:
+			statement = query("downloads/history")
+		case input.Group == downloads.GroupFinished && input.Sort == "":
+			statement = query("downloads/finished")
+		case input.Sort == "oldest":
+			statement = downloadPageSQL()["oldest"]
+		default:
+			statement = downloadPageSQL()["newest"]
 		}
-		p.Items = append(p.Items, t)
-		if history || input.Group == downloads.GroupFinished {
-			last := &p.Items[len(p.Items)-1]
+		err = readDownloadPage(ctx, tx, statement, args, offset, input.Limit+1, &p)
+	}
+	if err != nil {
+		return p, err
+	}
+	if history || input.Group == downloads.GroupFinished {
+		for i := range p.Items {
+			last := &p.Items[i]
 			last.HistoryAtMS = last.CreatedAtMS
 			if last.StartedAtMS != nil {
 				last.HistoryAtMS = *last.StartedAtMS
@@ -215,15 +222,11 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 			}
 		}
 	}
-	if err = rows.Err(); err != nil {
-		return p, err
-	}
-	if err = rows.Close(); err != nil {
-		return p, err
-	}
 	if len(p.Items) > input.Limit {
 		p.HasMore = true
 		p.Items = p.Items[:input.Limit]
+	}
+	if p.HasMore && len(p.Items) > 0 {
 		last := p.Items[len(p.Items)-1]
 		p.NextAtMS, p.NextID = last.CreatedAtMS, last.ID
 		if history || input.Group == downloads.GroupFinished {
@@ -257,10 +260,14 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 func populateQueuePositions(ctx context.Context, tx *sql.Tx, tasks []downloads.Task) error {
 	visible := make(map[string]*downloads.Task)
 	var ids []string
+	var last *downloads.Task
 	for i := range tasks {
 		if tasks[i].State == downloads.Queued {
 			visible[tasks[i].ID] = &tasks[i]
 			ids = append(ids, tasks[i].ID)
+			if last == nil || tasks[i].CreatedAtMS > last.CreatedAtMS || (tasks[i].CreatedAtMS == last.CreatedAtMS && tasks[i].ID > last.ID) {
+				last = &tasks[i]
+			}
 		}
 	}
 	if len(ids) == 0 {
@@ -270,7 +277,7 @@ func populateQueuePositions(ctx context.Context, tx *sql.Tx, tasks []downloads.T
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, query("downloads/queue_positions"), string(raw))
+	rows, err := tx.QueryContext(ctx, query("downloads/queue_positions"), last.CreatedAtMS, last.ID, string(raw))
 	if err != nil {
 		return err
 	}
