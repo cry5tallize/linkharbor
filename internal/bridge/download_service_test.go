@@ -63,6 +63,14 @@ func TestDownloadHistoryOpensPersistedNoteDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	summary, err := service.ListSummaries(ctx, downloads.ListInput{Page: 1, Limit: 20, Sort: "smart"})
+	if err != nil || len(summary.Items) != 1 || summary.Items[0].ID != task.ID || summary.Items[0].Preview == nil {
+		t.Fatalf("summary = %+v, error = %v", summary, err)
+	}
+	original, err := service.GetTask(ctx, summary.Items[0].ID)
+	if err != nil || original.Config.Output.Directory != config.Output.Directory || original.SnapshotID != summary.Items[0].SnapshotID {
+		t.Fatalf("original download configuration unavailable: %v", err)
+	}
 	history, err := service.QueryHistory(ctx, downloads.ListInput{Limit: 50})
 	if err != nil || len(history.Items) != 1 {
 		t.Fatalf("history = %+v, error = %v", history, err)

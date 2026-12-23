@@ -1,8 +1,14 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { DownloadEventBatch, DownloadTask } from '@/shared/contracts';
+import {
+  DownloadState,
+  type DownloadEventBatch,
+  type DownloadProgress,
+  type DownloadTask,
+} from '@/shared/contracts';
 import { getDownloadActive, getDownloadChanges, subscribeDownloads } from './api';
-import { progressStore } from './progress-store';
+import { overlayProgress, progressStore } from './progress-store';
+import { cancelDownloadRefresh, scheduleDownloadRefresh } from './refresh';
 
 // Mounted once at application root. Routes consume the store, never SDK events.
 export function DownloadEventSync() {
@@ -15,47 +21,43 @@ export function DownloadEventSync() {
       busy = false,
       force = false;
     let pending: DownloadEventBatch[] = [];
-    const dirty = new Set<string>();
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const invalidate = (tasks: DownloadTask[]) => {
+    const mergeChanges = (tasks: DownloadProgress[]) => {
       const old = progressStore.snapshot().tasks;
-      const changed = tasks.filter((task) => {
+      progressStore.merge(tasks, true);
+      const merged = progressStore.snapshot().tasks;
+      for (const task of tasks) {
         const previous = old.get(task.id);
-        return (
-          !previous ||
-          previous.state !== task.state ||
-          previous.successful_items !== task.successful_items ||
-          previous.skipped_items !== task.skipped_items ||
-          previous.failed_items !== task.failed_items
+        if (merged.has(task.id) && merged.get(task.id) !== task) continue;
+        const stateChanged = previous?.state !== task.state;
+        const saved = task.successful_items + task.skipped_items;
+        const mediaChanged =
+          (previous?.successful_items ?? 0) !== task.successful_items ||
+          (previous?.skipped_items ?? 0) !== task.skipped_items ||
+          (saved > 0 &&
+            (previous?.finished_at_ms !== task.finished_at_ms ||
+              previous?.started_at_ms !== task.started_at_ms));
+        if (!stateChanged && !mediaChanged && previous?.failed_items === task.failed_items)
+          continue;
+        const refresh = scheduleDownloadRefresh(client);
+        refresh.items.add(task.id);
+        if (mediaChanged || stateChanged) refresh.previews.add(task.id);
+        refresh.library ||= mediaChanged;
+        refresh.notes ||=
+          stateChanged &&
+          (task.state === DownloadState.Succeeded || previous?.state === DownloadState.Succeeded);
+        client.setQueryData<DownloadTask>(['download-task', task.id], (detail) =>
+          detail ? overlayProgress(detail, merged) : undefined,
         );
-      });
-      if (changed.length) {
-        for (const task of changed) dirty.add(task.id);
-        if (!refreshTimer)
-          refreshTimer = setTimeout(() => {
-            refreshTimer = undefined;
-            void client.invalidateQueries({ queryKey: ['downloads'] });
-            void client.invalidateQueries({ queryKey: ['workspace'] });
-            void client.invalidateQueries({ queryKey: ['notes'] });
-            void client.invalidateQueries({ queryKey: ['library'] });
-            for (const id of dirty) {
-              void client.invalidateQueries({ queryKey: ['download-items', id] });
-              void client.invalidateQueries({ queryKey: ['download-task', id] });
-              void client.invalidateQueries({ queryKey: ['download-preview-result', id] });
-            }
-            dirty.clear();
-          }, 300);
       }
     };
     const apply = (batch: DownloadEventBatch) => {
+      if (batch.run_id === run && batch.sequence <= sequence) return true;
       if (batch.run_id !== run || batch.needs_resync) {
         force = true;
         return false;
       }
-      if (batch.sequence <= sequence) return true;
       if (batch.sequence !== sequence + 1) return false;
-      invalidate(batch.changes ?? []);
-      progressStore.merge(batch.changes ?? [], true);
+      mergeChanges(batch.changes ?? []);
       progressStore.setMetrics(batch.metrics);
       sequence = batch.sequence;
       return true;
@@ -65,6 +67,10 @@ export function DownloadEventSync() {
       busy = true;
       try {
         if (!ready || force) {
+          const recovering = !!run;
+          // The next checkpoint covers all batches already received. Only
+          // buffer events arriving while the snapshot request is in flight.
+          pending = [];
           const current = await getDownloadActive(controller.signal);
           if (controller.signal.aborted) return;
           run = current.run_id;
@@ -76,6 +82,17 @@ export function DownloadEventSync() {
           progressStore.setMetrics(current.metrics);
           void client.invalidateQueries({ queryKey: ['downloads'] });
           void client.invalidateQueries({ queryKey: ['workspace'] });
+          if (recovering) {
+            cancelDownloadRefresh(client);
+            for (const key of [
+              'notes',
+              'library',
+              'download-task',
+              'download-items',
+              'download-preview-result',
+            ])
+              void client.invalidateQueries({ queryKey: [key] });
+          }
         }
         const changes = await getDownloadChanges({ run_id: run, sequence }, controller.signal);
         if (controller.signal.aborted) return;
@@ -123,7 +140,7 @@ export function DownloadEventSync() {
     return () => {
       controller.abort();
       clearInterval(timer);
-      clearTimeout(refreshTimer);
+      cancelDownloadRefresh(client);
       off();
       progressStore.release();
     };

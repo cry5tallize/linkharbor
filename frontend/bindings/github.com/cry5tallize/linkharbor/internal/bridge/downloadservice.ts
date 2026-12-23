@@ -73,6 +73,10 @@ export function ListPresets(): $CancellablePromise<downloads$0.Preset[] | null> 
     return $Call.ByID(3158880048);
 }
 
+export function ListSummaries(i: downloads$0.ListInput): $CancellablePromise<downloads$0.SummaryPage> {
+    return $Call.ByID(962020880, i);
+}
+
 export function ListTaskItems(id: string): $CancellablePromise<downloads$0.Item[] | null> {
     return $Call.ByID(3084623075, id);
 }

@@ -9,7 +9,7 @@ import {
   DownloadOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { DownloadState, MediaKind, type DownloadTask } from '@/shared/contracts';
+import { DownloadState, MediaKind, type DownloadSummary } from '@/shared/contracts';
 import { NoteCover } from '@/shared/components/NoteCover';
 import { AuthorLink } from '@/shared/components/AuthorLink';
 import { formatBytes, formatTime } from '@/features/notes/labels';
@@ -32,7 +32,7 @@ export function DownloadTaskCard({
   selected,
   featured,
 }: {
-  task: DownloadTask;
+  task: DownloadSummary;
   onOpen: (fileID?: string) => void;
   actions: ReactNode;
   selection?: ReactNode;

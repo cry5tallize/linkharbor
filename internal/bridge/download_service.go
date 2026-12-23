@@ -133,6 +133,12 @@ func (s *DownloadService) ActionTargets(ctx context.Context, input downloads.Lis
 	})
 }
 
+func (s *DownloadService) ListSummaries(ctx context.Context, i downloads.ListInput) (downloads.SummaryPage, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.SummaryPage, error) {
+		return d.Summaries(ctx, i)
+	})
+}
+
 func (s *DownloadService) ListTasks(ctx context.Context, i downloads.ListInput) (downloads.Page, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Page, error) { return d.List(ctx, i, false) })
 }

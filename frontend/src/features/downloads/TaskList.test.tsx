@@ -14,6 +14,7 @@ import {
 import { TaskList } from './TaskList';
 import {
   listDownloadTasks,
+  getDownloadTask,
   downloadActionTargets,
   resumeDownload,
   openDownloadDirectory,
@@ -26,6 +27,7 @@ import { executeTargets } from './quick-actions';
 
 vi.mock('./api', () => ({
   listDownloadTasks: vi.fn(),
+  getDownloadTask: vi.fn(),
   downloadActionTargets: vi.fn(),
   pauseDownload: vi.fn(),
   resumeDownload: vi.fn(),
@@ -577,6 +579,13 @@ describe('task list commands and filters', () => {
 
   it('shows successful and failed results in the finished tab and preserves result actions', async () => {
     const today = task('今天完成', DownloadState.Succeeded);
+    const original = {
+      ...today.config,
+      output: { ...today.config.output, directory: 'D:/Original' },
+    };
+    vi.mocked(getDownloadTask)
+      .mockReset()
+      .mockResolvedValue({ ...today, config: original });
     const yesterday = task('昨天失败', DownloadState.Failed);
     yesterday.finished_at_ms = new Date().setHours(-12, 0, 0, 0);
     today.finished_at_ms = Date.now();
@@ -602,11 +611,16 @@ describe('task list commands and filters', () => {
       expect(vi.mocked(openDownloadDirectory).mock.calls[0]?.[0]).toBe('今天完成'),
     );
     fireEvent.click(screen.getByLabelText('更多操作：今天完成'));
+    expect(getDownloadTask).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByText('重新下载'));
+    await waitFor(() =>
+      expect(getDownloadTask).toHaveBeenCalledWith(today.id, expect.any(AbortSignal)),
+    );
     await waitFor(() =>
       expect(vi.mocked(CreateDownloadDrawer).mock.lastCall?.[0]).toMatchObject({
         open: true,
         snapshotID: today.snapshot_id,
+        initialConfig: original,
         force: true,
       }),
     );

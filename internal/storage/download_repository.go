@@ -172,6 +172,58 @@ func (s *Store) DownloadActionTargets(ctx context.Context, input downloads.ListI
 	return ids, rows.Err()
 }
 
+func (s *Store) ListDownloadSummaries(ctx context.Context, input downloads.ListInput) (downloads.SummaryPage, error) {
+	var page downloads.SummaryPage
+	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return page, err
+	}
+	defer tx.Rollback()
+	var metadata downloads.Page
+	counts, err := countDownloads(ctx, tx, input, false, &metadata)
+	if err != nil {
+		return page, err
+	}
+	page.Total, page.Facets = metadata.Total, metadata.Facets
+	offset := int64(input.Page-1) * int64(input.Limit)
+	page.Items = make([]downloads.TaskSummary, 0, min(int64(input.Limit), max(0, page.Total-offset)))
+	args := append(downloadFilterArgs(input), sql.Named("at", 0), sql.Named("cursor", ""))
+	if input.Sort == "smart" {
+		err = smartDownloadPage(ctx, tx, args, counts, offset, input.Limit, summaryPageSQL(), scanSummary, &page.Items)
+	} else {
+		err = readDownloadPage(ctx, tx, summaryPageSQL()[input.Sort], args, offset, input.Limit, scanSummary, &page.Items)
+	}
+	if err != nil {
+		return page, err
+	}
+	page.HasMore = offset+int64(len(page.Items)) < page.Total
+	var queue queuePage
+	ids := make([]string, len(page.Items))
+	for i := range page.Items {
+		task := &page.Items[i]
+		ids[i] = task.ID
+		if task.State == downloads.Queued {
+			queue.add(task.ID, task.CreatedAtMS, &task.QueuePosition)
+		}
+	}
+	if err := queue.populate(ctx, tx); err != nil {
+		return page, err
+	}
+	if err := tx.Commit(); err != nil {
+		return page, err
+	}
+	previews, err := s.DownloadPreviews(ctx, ids)
+	if err != nil {
+		return page, err
+	}
+	for i := range page.Items {
+		if preview, ok := previews[ids[i]]; ok {
+			page.Items[i].Preview = &preview
+		}
+	}
+	return page, nil
+}
+
 func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput, history bool) (downloads.Page, error) {
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -191,7 +243,7 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	if !history && input.Sort == "smart" {
 		// Counts share this snapshot. Avoid sorting the next bucket just to
 		// probe for an extra row when the page ends on a bucket boundary.
-		err = smartDownloadPage(ctx, tx, args, counts, offset, input.Limit, &p)
+		err = smartDownloadPage(ctx, tx, args, counts, offset, input.Limit, downloadPageSQL(), scanTask, &p.Items)
 		p.HasMore = offset+int64(len(p.Items)) < p.Total
 	} else {
 		var statement string
@@ -205,7 +257,7 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 		default:
 			statement = downloadPageSQL()["newest"]
 		}
-		err = readDownloadPage(ctx, tx, statement, args, offset, input.Limit+1, &p)
+		err = readDownloadPage(ctx, tx, statement, args, offset, input.Limit+1, scanTask, &p.Items)
 	}
 	if err != nil {
 		return p, err
@@ -234,7 +286,14 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 		}
 	}
 	if input.Page > 0 && !history {
-		if err := populateQueuePositions(ctx, tx, p.Items); err != nil {
+		var queue queuePage
+		for i := range p.Items {
+			task := &p.Items[i]
+			if task.State == downloads.Queued {
+				queue.add(task.ID, task.CreatedAtMS, &task.QueuePosition)
+			}
+		}
+		if err := queue.populate(ctx, tx); err != nil {
 			return p, err
 		}
 	}
@@ -257,27 +316,33 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	return p, nil
 }
 
-func populateQueuePositions(ctx context.Context, tx *sql.Tx, tasks []downloads.Task) error {
-	visible := make(map[string]*downloads.Task)
-	var ids []string
-	var last *downloads.Task
-	for i := range tasks {
-		if tasks[i].State == downloads.Queued {
-			visible[tasks[i].ID] = &tasks[i]
-			ids = append(ids, tasks[i].ID)
-			if last == nil || tasks[i].CreatedAtMS > last.CreatedAtMS || (tasks[i].CreatedAtMS == last.CreatedAtMS && tasks[i].ID > last.ID) {
-				last = &tasks[i]
-			}
-		}
+type queuePage struct {
+	positions map[string]*int
+	ids       []string
+	lastAt    int64
+	lastID    string
+}
+
+func (q *queuePage) add(id string, created int64, position *int) {
+	if q.positions == nil {
+		q.positions = make(map[string]*int)
 	}
-	if len(ids) == 0 {
+	q.positions[id] = position
+	q.ids = append(q.ids, id)
+	if created > q.lastAt || (created == q.lastAt && id > q.lastID) {
+		q.lastAt, q.lastID = created, id
+	}
+}
+
+func (q *queuePage) populate(ctx context.Context, tx *sql.Tx) error {
+	if len(q.ids) == 0 {
 		return nil
 	}
-	raw, err := json.Marshal(ids)
+	raw, err := json.Marshal(q.ids)
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, query("downloads/queue_positions"), last.CreatedAtMS, last.ID, string(raw))
+	rows, err := tx.QueryContext(ctx, query("downloads/queue_positions"), q.lastAt, q.lastID, string(raw))
 	if err != nil {
 		return err
 	}
@@ -288,7 +353,7 @@ func populateQueuePositions(ctx context.Context, tx *sql.Tx, tasks []downloads.T
 		if err := rows.Scan(&id, &position); err != nil {
 			return err
 		}
-		visible[id].QueuePosition = position
+		*q.positions[id] = position
 	}
 	return rows.Err()
 }
@@ -320,16 +385,16 @@ func (s *Store) DownloadPreviews(ctx context.Context, ids []string) (map[string]
 	}
 	return out, rows.Err()
 }
-func (s *Store) ActiveDownloadTasks(ctx context.Context) ([]downloads.Task, error) {
-	rows, err := s.reader.QueryContext(ctx, query("downloads/active"))
+func (s *Store) ActiveDownloadTasks(ctx context.Context) ([]downloads.TaskProgress, error) {
+	rows, err := s.reader.QueryContext(ctx, query("downloads/progress_columns")+"\n"+query("downloads/active"))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []downloads.Task{}
+	out := []downloads.TaskProgress{}
 	for rows.Next() {
-		t, err := scanTask(rows)
-		if err != nil {
+		var t downloads.TaskProgress
+		if err := scanProgress(rows, &t); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

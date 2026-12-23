@@ -1,4 +1,4 @@
-import type { DownloadTask } from '@/shared/contracts';
+import type { DownloadSummary } from '@/shared/contracts';
 export type TaskLayout = 'list' | 'grid';
 const sortKey = 'xhs-desktop.downloads.sort';
 export function readTaskSort() {
@@ -20,7 +20,12 @@ export function saveTaskSort(value: string) {
 export const downloadMetricsView: { collapsed?: boolean } = {};
 const contexts = new Map<
   string,
-  { selecting: boolean; selected: Map<string, DownloadTask>; layout: TaskLayout; pageSize: number }
+  {
+    selecting: boolean;
+    selected: Map<string, DownloadSummary>;
+    layout: TaskLayout;
+    pageSize: number;
+  }
 >();
 const pages = new Map<string, number>();
 export function taskPage(scope: string) {
@@ -35,7 +40,7 @@ export function taskViewState(key: string) {
   return (
     contexts.get(key) || {
       selecting: false,
-      selected: new Map<string, DownloadTask>(),
+      selected: new Map<string, DownloadSummary>(),
       layout: 'list' as TaskLayout,
       pageSize: 20,
     }
@@ -44,7 +49,7 @@ export function taskViewState(key: string) {
 export function saveTaskView(
   key: string,
   selecting: boolean,
-  selected: Map<string, DownloadTask>,
+  selected: Map<string, DownloadSummary>,
   layout: TaskLayout = 'list',
   pageSize = 20,
 ) {

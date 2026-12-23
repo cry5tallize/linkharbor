@@ -4,7 +4,7 @@ export {
   getDownloadDefaults,
   buildDownloadPlan,
   createDownloadTask,
-  listDownloadTasks,
+  listDownloadSummaries as listDownloadTasks,
   queryDownloadHistory,
   getDownloadTask,
   getDownloadPreview,

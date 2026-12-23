@@ -59,7 +59,7 @@ func newMetricSampler() *metricSampler {
 func ongoingMetric(state State) bool {
 	return state == Queued || state == Resolving || state == Running || state == Paused || state == WaitingRetry || state == Interrupted
 }
-func (m *metricSampler) update(t Task, now time.Time) {
+func (m *metricSampler) update(t TaskProgress, now time.Time) {
 	old, known := m.tasks[t.ID]
 	if known && (t.Revision < old.revision || (t.Revision == old.revision && (t.UpdatedAtMS < old.updated || t.TransferredBytes < old.bytes))) {
 		return

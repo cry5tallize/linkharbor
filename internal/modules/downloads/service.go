@@ -21,8 +21,9 @@ type Repository interface {
 	GetDownloadTask(context.Context, string) (Task, error)
 	FindDownloadRequest(context.Context, string) (Task, error)
 	ListDownloadTasks(context.Context, ListInput, bool) (Page, error)
+	ListDownloadSummaries(context.Context, ListInput) (SummaryPage, error)
 	DownloadActionTargets(context.Context, ListInput, BatchAction) ([]string, error)
-	ActiveDownloadTasks(context.Context) ([]Task, error)
+	ActiveDownloadTasks(context.Context) ([]TaskProgress, error)
 	ClaimDownloadTask(context.Context) (Task, error)
 	DownloadItems(context.Context, string) ([]Item, error)
 	GetDownloadItem(context.Context, string) (Item, error)
@@ -567,6 +568,14 @@ func (s *Service) List(ctx context.Context, input ListInput, history bool) (Page
 	return s.repository.ListDownloadTasks(ctx, input, history)
 }
 
+func (s *Service) Summaries(ctx context.Context, input ListInput) (SummaryPage, error) {
+	if !validFilters(input) || input.Page < 1 || input.Page > 1000000 || input.Limit < 1 || input.Limit > 200 ||
+		input.BeforeID != "" || input.BeforeAtMS != 0 || (input.Sort != "smart" && input.Sort != "oldest" && input.Sort != "newest") {
+		return SummaryPage{}, errors.New("无效的下载分页参数")
+	}
+	return s.repository.ListDownloadSummaries(ctx, input)
+}
+
 func validFilters(input ListInput) bool {
 	return input.SinceMS >= 0 && input.UntilMS >= 0 && (input.UntilMS == 0 || input.UntilMS > input.SinceMS) &&
 		input.Group >= GroupAll && input.Group <= GroupEnded && input.State >= 0 && input.State <= Interrupted &&
@@ -646,7 +655,7 @@ func (s *Service) Active(ctx context.Context) (ActiveSnapshot, error) {
 		if a := s.active[t.ID]; a != nil {
 			a.mu.Lock()
 			if a.task.Revision >= t.Revision {
-				tasks[i] = a.task
+				tasks[i] = a.task.progress()
 			}
 			a.mu.Unlock()
 		}

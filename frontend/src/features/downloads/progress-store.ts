@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import type { DownloadTask, DownloadMetricsSnapshot } from '@/shared/contracts';
+import type { DownloadProgress, DownloadMetricsSnapshot } from '@/shared/contracts';
 import { DownloadState } from '@/shared/contracts';
 
 const listeners = new Set<() => void>();
-let snapshot = { tasks: new Map<string, DownloadTask>(), connected: false };
+let snapshot = { tasks: new Map<string, DownloadProgress>(), connected: false };
 let structure = 0;
 const emptyMetrics = () => ({
   speed: 0,
@@ -39,7 +39,7 @@ export const isFinishedDownload = (state: DownloadState) =>
     DownloadState.Failed,
     DownloadState.Canceled,
   ].includes(state);
-const newer = (a: DownloadTask, b: DownloadTask) =>
+const newer = (a: DownloadProgress, b: DownloadProgress) =>
   a.revision > b.revision ||
   (a.revision === b.revision &&
     a.updated_at_ms >= b.updated_at_ms &&
@@ -139,7 +139,7 @@ export const progressStore = {
     notify();
   },
   merge(
-    tasks: DownloadTask[],
+    tasks: DownloadProgress[],
     connected = snapshot.connected,
     replaceActive = false,
     _at?: number,
@@ -221,13 +221,17 @@ export const useDownloadMetrics = () =>
   useSyncExternalStore(progressStore.subscribe, progressStore.metrics);
 export const useTaskSpeed = (id: string) =>
   useSyncExternalStore(progressStore.subscribe, () => progressStore.speed(id));
-export const useTaskProgress = (task: DownloadTask) => {
+function mergeProgress<T extends DownloadProgress>(task: T, current?: DownloadProgress): T {
+  if (!current || current === task || !newer(current, task)) return task;
+  return { ...task, ...current };
+}
+export const useTaskProgress = <T extends DownloadProgress>(task: T) => {
   const current = useSyncExternalStore(progressStore.subscribe, () =>
     progressStore.snapshot().tasks.get(task.id),
   );
-  return current && newer(current, task) ? current : task;
+  return mergeProgress(task, current);
 };
-export const overlayProgress = (task: DownloadTask, live: Map<string, DownloadTask>) => {
-  const current = live.get(task.id);
-  return current && newer(current, task) ? current : task;
-};
+export const overlayProgress = <T extends DownloadProgress>(
+  task: T,
+  live: Map<string, DownloadProgress>,
+) => mergeProgress(task, live.get(task.id));

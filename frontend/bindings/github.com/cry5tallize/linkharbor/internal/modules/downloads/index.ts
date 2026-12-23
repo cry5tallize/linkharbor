@@ -61,8 +61,11 @@ export type {
     SavedPreviewFile,
     Selection,
     SpeedSample,
+    SummaryPage,
     Task,
     TaskPreview,
+    TaskProgress,
     TaskRate,
+    TaskSummary,
     VideoSelection
 } from "./models.js";

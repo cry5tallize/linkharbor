@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"sync"
 
@@ -13,12 +14,42 @@ type downloadCounts [downloads.Interrupted + 1]int64
 
 // Compose only embedded fragments and reuse the fixed statements across pages.
 var downloadPageSQL = sync.OnceValue(func() map[string]string {
+	return pageStatements(query("downloads/task_columns"))
+})
+
+var summaryPageSQL = sync.OnceValue(func() map[string]string {
+	return pageStatements(query("downloads/progress_columns") + query("downloads/summary_columns"))
+})
+
+func pageStatements(columns string) map[string]string {
 	statements := make(map[string]string)
 	for _, order := range []string{"newest", "oldest", "started", "queue", "attention", "paused", "ended"} {
-		statements[order] = query("downloads/list") + "\n" + query("downloads/order_"+order)
+		statements[order] = columns + "\n" + query("downloads/list") + "\n" + query("downloads/order_"+order)
 	}
 	return statements
-})
+}
+
+func scanProgress(row scanner, t *downloads.TaskProgress, extra ...any) error {
+	var failure sql.NullString
+	fields := []any{&t.ID, &t.State, &t.PlannedItems, &t.SuccessfulItems, &t.SkippedItems,
+		&t.FailedItems, &t.FulfilledItems, &t.CompletedBytes, &t.TransferredBytes,
+		&t.CurrentItemID, &t.CurrentSequence, &t.CurrentBytes, &t.CurrentTotal,
+		&failure, &t.StartedAtMS, &t.FinishedAtMS, &t.UpdatedAtMS, &t.Revision}
+	if err := row.Scan(append(fields, extra...)...); err != nil {
+		return err
+	}
+	if failure.Valid {
+		return json.Unmarshal([]byte(failure.String), &t.Failure)
+	}
+	return nil
+}
+
+func scanSummary(row scanner) (downloads.TaskSummary, error) {
+	var t downloads.TaskSummary
+	err := scanProgress(row, &t.TaskProgress, &t.Platform, &t.NoteID, &t.SnapshotID, &t.Title,
+		&t.AuthorID, &t.AuthorName, &t.AccountID, &t.CreatedAtMS)
+	return t, err
+}
 
 func (counts downloadCounts) sum(group downloads.ListGroup) int64 {
 	var total int64
@@ -97,7 +128,7 @@ func matchesDownloadState(state downloads.State, input downloads.ListInput) bool
 
 // Read only buckets intersecting the page, in the same snapshot as the counts.
 // In particular, queued tasks use (state, created_at_ms, id) in FIFO order.
-func smartDownloadPage(ctx context.Context, tx *sql.Tx, args []any, counts downloadCounts, offset int64, limit int, p *downloads.Page) error {
+func smartDownloadPage[T any](ctx context.Context, tx *sql.Tx, args []any, counts downloadCounts, offset int64, limit int, statements map[string]string, scan func(scanner) (T, error), items *[]T) error {
 	for _, bucket := range []struct {
 		order string
 		state downloads.State
@@ -119,11 +150,10 @@ func smartDownloadPage(ctx context.Context, tx *sql.Tx, args []any, counts downl
 		if bucket.state != 0 {
 			params = append(params, sql.Named("bucket", bucket.state))
 		}
-		statement := downloadPageSQL()[bucket.order]
-		if err := readDownloadPage(ctx, tx, statement, params, offset, limit-len(p.Items), p); err != nil {
+		if err := readDownloadPage(ctx, tx, statements[bucket.order], params, offset, limit-len(*items), scan, items); err != nil {
 			return err
 		}
-		if len(p.Items) == limit {
+		if len(*items) == limit {
 			break
 		}
 		offset = 0
@@ -131,18 +161,18 @@ func smartDownloadPage(ctx context.Context, tx *sql.Tx, args []any, counts downl
 	return nil
 }
 
-func readDownloadPage(ctx context.Context, tx *sql.Tx, statement string, args []any, offset int64, limit int, p *downloads.Page) error {
+func readDownloadPage[T any](ctx context.Context, tx *sql.Tx, statement string, args []any, offset int64, limit int, scan func(scanner) (T, error), items *[]T) error {
 	rows, err := tx.QueryContext(ctx, statement, append(args, sql.Named("limit", limit), sql.Named("offset", offset))...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		task, err := scanTask(rows)
+		task, err := scan(rows)
 		if err != nil {
 			return err
 		}
-		p.Items = append(p.Items, task)
+		*items = append(*items, task)
 	}
 	return rows.Err()
 }

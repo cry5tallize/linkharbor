@@ -397,6 +397,62 @@ type Task struct {
 	HistoryAtMS       int64         `json:"history_at_ms"`
 	QueuePosition     int           `json:"queue_position,omitempty"` // 1-based; -1 when the note is claimed.
 }
+
+// TaskProgress is a complete dynamic snapshot for one changed task. It can
+// replace missed byte updates without carrying static configuration or media.
+type TaskProgress struct {
+	ID               string   `json:"id"`
+	State            State    `json:"state"`
+	PlannedItems     int      `json:"planned_items"`
+	SuccessfulItems  int      `json:"successful_items"`
+	SkippedItems     int      `json:"skipped_items"`
+	FailedItems      int      `json:"failed_items"`
+	FulfilledItems   int      `json:"fulfilled_items"`
+	CompletedBytes   int64    `json:"completed_bytes"`
+	TransferredBytes int64    `json:"transferred_bytes"`
+	CurrentItemID    string   `json:"current_item_id"`
+	CurrentSequence  int      `json:"current_sequence"`
+	CurrentBytes     int64    `json:"current_bytes"`
+	CurrentTotal     *int64   `json:"current_total"`
+	Failure          *Failure `json:"failure"`
+	StartedAtMS      *int64   `json:"started_at_ms"`
+	FinishedAtMS     *int64   `json:"finished_at_ms"`
+	UpdatedAtMS      int64    `json:"updated_at_ms"`
+	Revision         int64    `json:"revision"`
+}
+
+func (t *Task) progress() TaskProgress {
+	return TaskProgress{
+		ID: t.ID, State: t.State, PlannedItems: t.PlannedItems, SuccessfulItems: t.SuccessfulItems,
+		SkippedItems: t.SkippedItems, FailedItems: t.FailedItems, FulfilledItems: t.FulfilledItems,
+		CompletedBytes: t.CompletedBytes, TransferredBytes: t.TransferredBytes, CurrentItemID: t.CurrentItemID,
+		CurrentSequence: t.CurrentSequence, CurrentBytes: t.CurrentBytes, CurrentTotal: t.CurrentTotal,
+		Failure: t.Failure, StartedAtMS: t.StartedAtMS, FinishedAtMS: t.FinishedAtMS,
+		UpdatedAtMS: t.UpdatedAtMS, Revision: t.Revision,
+	}
+}
+
+type TaskSummary struct {
+	TaskProgress
+	Platform      site.Platform `json:"platform"`
+	NoteID        string        `json:"note_id"`
+	SnapshotID    string        `json:"snapshot_id"`
+	Title         string        `json:"title"`
+	AuthorID      string        `json:"author_id"`
+	AuthorName    string        `json:"author_name"`
+	AccountID     string        `json:"account_id"`
+	CreatedAtMS   int64         `json:"created_at_ms"`
+	Preview       *TaskPreview  `json:"preview,omitempty"`
+	QueuePosition int           `json:"queue_position,omitempty"`
+}
+
+type SummaryPage struct {
+	Items   []TaskSummary `json:"items"`
+	HasMore bool          `json:"has_more"`
+	Total   int64         `json:"total"`
+	Facets  ListFacets    `json:"facets"`
+}
+
 type SavedPreviewFile struct {
 	ID   string    `json:"id"`
 	Kind MediaKind `json:"kind"`

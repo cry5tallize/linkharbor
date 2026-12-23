@@ -38,6 +38,7 @@ import {
   DownloadGroup,
   DownloadBatchAction,
   type DownloadTask,
+  type DownloadSummary,
   type DownloadListInput,
 } from '@/shared/contracts';
 import { confirmWithWindowGuard } from '@/shared/overlay-state';
@@ -47,6 +48,7 @@ import { useSearchInput } from '@/shared/hooks/use-search-input';
 import { usePageFilters } from '@/shared/hooks/use-page-filters';
 import {
   listDownloadTasks,
+  getDownloadTask,
   applyDownloadCommand,
   pauseDownload,
   resumeDownload,
@@ -68,6 +70,7 @@ import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
 import { AppModal } from '@/shared/components/AppModal';
 import { DownloadMetrics } from './DownloadMetrics';
+import { scheduleDownloadRefresh } from './refresh';
 import { QuickActionDialog } from './QuickActionDialog';
 import { shortcuts, type Shortcut } from './quick-actions';
 import { DownloadTaskCard } from './DownloadTaskCard';
@@ -119,7 +122,7 @@ const commandKinds = [
   DownloadBatchAction.ActionResume,
   DownloadBatchAction.ActionRetry,
 ];
-const eligibleFor = (task: DownloadTask, kind: DownloadBatchAction) =>
+const eligibleFor = (task: DownloadSummary, kind: DownloadBatchAction) =>
   kind === DownloadBatchAction.ActionPause
     ? isActiveDownload(task.state)
     : kind === DownloadBatchAction.ActionResume
@@ -189,6 +192,16 @@ export function TaskList() {
       : 0;
   const until = Math.max(0, Number(params.get('until')) || 0);
   const [redownload, setRedownload] = useState<DownloadTask | null>(null);
+  const loadOriginal = useMutation({
+    mutationFn: (id: string) =>
+      client.fetchQuery({
+        queryKey: ['download-task', id],
+        queryFn: ({ signal }) => getDownloadTask(id, signal),
+        staleTime: 0,
+        retry: false,
+      }),
+    onError: (error: Error) => void message.error('无法加载原下载配置：' + error.message),
+  });
   const [pendingActions, setPendingActions] = useState(new Set<string>());
   const [pendingDirectories, setPendingDirectories] = useState(new Set<string>());
   const [deleteIDs, setDeleteIDs] = useState<string[]>([]);
@@ -325,7 +338,7 @@ export function TaskList() {
     });
   };
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: ['downloads'] });
+    scheduleDownloadRefresh(client);
   };
   const selectionSnapshots = useMemo(() => {
     if (!query.data || query.isPlaceholderData) return selectedIDs;
@@ -390,11 +403,7 @@ export function TaskList() {
     onError: (error: Error) => void message.error(error.message),
   });
   const rows =
-    query.data?.items?.map((task) => ({
-      ...overlayProgress(task, progressStore.snapshot().tasks),
-      queue_position: task.queue_position,
-      preview: task.preview,
-    })) ?? [];
+    query.data?.items?.map((task) => overlayProgress(task, progressStore.snapshot().tasks)) ?? [];
   const matching = rows.filter((task) => {
     if (query.isPlaceholderData) return true;
     if (state !== DownloadState.Unknown) return task.state === state;
@@ -435,7 +444,7 @@ export function TaskList() {
     (id) => !filtered.some((task) => task.id === id),
   ).length;
   const featuredID = filtered[0]?.state === DownloadState.Running ? filtered[0].id : undefined;
-  const renderTask = (task: DownloadTask) => {
+  const renderTask = (task: DownloadSummary) => {
     const failed = [DownloadState.Failed, DownloadState.Partial].includes(task.state);
     const pausable = isActiveDownload(task.state);
     const resumable = [DownloadState.Paused, DownloadState.Interrupted].includes(task.state);
@@ -525,7 +534,14 @@ export function TaskList() {
                   { key: 'detail', label: '查看详情', icon: <FileTextOutlined /> },
                   { key: 'note', label: '查看笔记', icon: <FileTextOutlined /> },
                   ...(isFinishedDownload(task.state)
-                    ? [{ key: 'redownload', label: '重新下载', icon: <DownloadOutlined /> }]
+                    ? [
+                        {
+                          key: 'redownload',
+                          label: loadOriginal.isPending ? '读取配置中…' : '重新下载',
+                          icon: <DownloadOutlined />,
+                          disabled: loadOriginal.isPending,
+                        },
+                      ]
                     : []),
                   ...(isFinishedDownload(task.state)
                     ? [
@@ -555,7 +571,8 @@ export function TaskList() {
                   if (key === 'detail') update({ task: task.id, file: undefined });
                   if (key === 'note')
                     void navigate('/notes/' + task.note_id + '?snapshot=' + task.snapshot_id);
-                  if (key === 'redownload') setRedownload(task);
+                  if (key === 'redownload')
+                    loadOriginal.mutate(task.id, { onSuccess: setRedownload });
                   if (key === 'delete') askDelete([task.id]);
                   if (key === 'cancel')
                     confirmWithWindowGuard(modal, {
@@ -1149,7 +1166,6 @@ export function TaskList() {
           }}
           onRefresh={() => {
             refresh();
-            void client.invalidateQueries({ queryKey: ['workspace'] });
             if (quick.shortcut.action === DownloadBatchAction.ActionDelete) {
               void client.invalidateQueries({ queryKey: ['notes'] });
               void client.invalidateQueries({ queryKey: ['library'] });

@@ -5,6 +5,7 @@ import { DownloadState, type DownloadEventBatch, type DownloadTask } from '@/sha
 import { DownloadEventSync } from './EventSync';
 import { getDownloadActive, getDownloadChanges, subscribeDownloads } from './api';
 import { progressStore } from './progress-store';
+import { scheduleDownloadRefresh } from './refresh';
 
 vi.mock('./api', () => ({
   getDownloadActive: vi.fn(),
@@ -50,7 +51,7 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
   refresh.mockClear();
   act(() =>
     emit({
-      schema_version: 1,
+      schema_version: 2,
       run_id: 'run',
       sequence: 1,
       emitted_at_ms: 1000,
@@ -60,11 +61,39 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
   );
   expect(progressStore.snapshot().tasks.get('task')?.current_bytes).toBe(1024);
   expect(refresh).not.toHaveBeenCalled();
+  client.setQueryData(['download-task', task.id], {
+    ...task,
+    title: '保留标题',
+    config: { original: true },
+  });
+  scheduleDownloadRefresh(client);
   act(() =>
     emit({
-      schema_version: 1,
+      schema_version: 2,
       run_id: 'run',
       sequence: 2,
+      emitted_at_ms: 1500,
+      needs_resync: false,
+      changes: [{ ...task, state: DownloadState.Paused, revision: 2, updated_at_ms: 1500 }],
+    }),
+  );
+  await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: ['downloads'] }));
+  expect(
+    refresh.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === 'downloads'),
+  ).toHaveLength(1);
+  expect(refresh).not.toHaveBeenCalledWith({ queryKey: ['library'] });
+  expect(refresh).not.toHaveBeenCalledWith({ queryKey: ['notes'] });
+  expect(client.getQueryData(['download-task', task.id])).toMatchObject({
+    title: '保留标题',
+    config: { original: true },
+    state: DownloadState.Paused,
+  });
+  refresh.mockClear();
+  act(() =>
+    emit({
+      schema_version: 2,
+      run_id: 'run',
+      sequence: 3,
       emitted_at_ms: 2000,
       needs_resync: false,
       changes: [
@@ -72,7 +101,7 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
           ...task,
           state: DownloadState.Succeeded,
           successful_items: 1,
-          revision: 2,
+          revision: 3,
           updated_at_ms: 2000,
           transferred_bytes: 1024,
         },
@@ -81,5 +110,61 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
   );
   await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: ['downloads'] }));
   expect(refresh).not.toHaveBeenCalledWith({ queryKey: ['download-history'] });
+  expect(refresh).toHaveBeenCalledWith({ queryKey: ['notes'] });
+  expect(refresh).toHaveBeenCalledWith({ queryKey: ['library'] });
   expect(refresh).toHaveBeenCalledWith({ queryKey: ['download-items', 'task'] });
+});
+
+it('recovers a dropped batch without replaying the resync marker over the new snapshot', async () => {
+  let emit!: (batch: DownloadEventBatch) => void;
+  vi.mocked(subscribeDownloads).mockImplementation((listener) => {
+    emit = listener;
+    return () => undefined;
+  });
+  const task = {
+    id: 'a',
+    state: DownloadState.Running,
+    revision: 4,
+    current_bytes: 100,
+  } as DownloadTask;
+  vi.mocked(getDownloadActive)
+    .mockReset()
+    .mockResolvedValueOnce({ run_id: 'run', sequence: 0, tasks: [] })
+    .mockResolvedValue({ run_id: 'run', sequence: 4, tasks: [task] });
+  vi.mocked(getDownloadChanges)
+    .mockReset()
+    .mockImplementation(async ({ sequence }) => ({
+      run_id: 'run',
+      sequence,
+      needs_resync: false,
+      batches: [],
+    }));
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <DownloadEventSync />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(getDownloadChanges).toHaveBeenCalledTimes(1));
+  const marker = {
+    run_id: 'run',
+    schema_version: 2,
+    sequence: 4,
+    emitted_at_ms: 100,
+    needs_resync: true,
+    changes: [],
+  };
+  await act(async () => emit(marker));
+  await waitFor(() => expect(progressStore.snapshot().tasks.get('a')?.current_bytes).toBe(100));
+  await act(async () => {
+    emit(marker);
+    emit({
+      ...marker,
+      sequence: 5,
+      needs_resync: false,
+      changes: [{ ...task, revision: 5, current_bytes: 200 }],
+    });
+  });
+  expect(getDownloadActive).toHaveBeenCalledTimes(2);
+  expect(progressStore.snapshot().tasks.get('a')?.current_bytes).toBe(200);
 });

@@ -11,19 +11,19 @@ import (
 const EventName = "downloads:changed"
 
 type EventBatch struct {
-	Metrics       *Metrics `json:"metrics,omitempty"`
-	SchemaVersion int      `json:"schema_version"`
-	RunID         string   `json:"run_id"`
-	Sequence      int64    `json:"sequence"`
-	EmittedAtMS   int64    `json:"emitted_at_ms"`
-	NeedsResync   bool     `json:"needs_resync"`
-	Changes       []Task   `json:"changes"`
+	Metrics       *Metrics       `json:"metrics,omitempty"`
+	SchemaVersion int            `json:"schema_version"`
+	RunID         string         `json:"run_id"`
+	Sequence      int64          `json:"sequence"`
+	EmittedAtMS   int64          `json:"emitted_at_ms"`
+	NeedsResync   bool           `json:"needs_resync"`
+	Changes       []TaskProgress `json:"changes"`
 }
 type ActiveSnapshot struct {
-	Metrics  *Metrics `json:"metrics,omitempty"`
-	RunID    string   `json:"run_id"`
-	Sequence int64    `json:"sequence"`
-	Tasks    []Task   `json:"tasks"`
+	Metrics  *Metrics       `json:"metrics,omitempty"`
+	RunID    string         `json:"run_id"`
+	Sequence int64          `json:"sequence"`
+	Tasks    []TaskProgress `json:"tasks"`
 }
 type ChangesInput struct {
 	RunID    string `json:"run_id"`
@@ -47,7 +47,7 @@ type Hub struct {
 	wake         chan struct{}
 	run          string
 	sequence     int64
-	pending      map[string]Task
+	pending      map[string]TaskProgress
 	ring         []EventBatch
 	overflow     bool
 	emit         func(EventBatch)
@@ -59,7 +59,7 @@ type Hub struct {
 
 func NewHub(parent context.Context, emit func(EventBatch)) *Hub {
 	ctx, cancel := context.WithCancel(parent)
-	h := &Hub{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), run: rand.Text(), pending: map[string]Task{}, emit: emit, metrics: newMetricSampler()}
+	h := &Hub{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), run: rand.Text(), pending: map[string]TaskProgress{}, emit: emit, metrics: newMetricSampler()}
 	go h.loop()
 	return h
 }
@@ -69,7 +69,8 @@ func (h *Hub) Publish(t Task, immediate bool) {
 		h.mu.Unlock()
 		return
 	}
-	h.metrics.update(t, time.Now())
+	progress := t.progress()
+	h.metrics.update(progress, time.Now())
 	if len(h.pending) >= 256 {
 		if _, exists := h.pending[t.ID]; !exists {
 			h.overflow = true
@@ -85,7 +86,7 @@ func (h *Hub) Publish(t Task, immediate bool) {
 	}
 	old, exists := h.pending[t.ID]
 	if !exists || old.Revision <= t.Revision {
-		h.pending[t.ID] = t
+		h.pending[t.ID] = progress
 	}
 	h.mu.Unlock()
 	if immediate {
@@ -143,7 +144,7 @@ func (h *Hub) flush() {
 		return
 	}
 	h.sequence++
-	b := EventBatch{SchemaVersion: 1, RunID: h.run, Sequence: h.sequence, EmittedAtMS: time.Now().UnixMilli(), NeedsResync: h.overflow, Changes: make([]Task, 0, len(h.pending))}
+	b := EventBatch{SchemaVersion: 2, RunID: h.run, Sequence: h.sequence, EmittedAtMS: time.Now().UnixMilli(), NeedsResync: h.overflow, Changes: make([]TaskProgress, 0, len(h.pending))}
 	if h.metricsDirty {
 		current := h.metrics.snapshot()
 		b.Metrics = &current
@@ -153,7 +154,7 @@ func (h *Hub) flush() {
 		b.Changes = append(b.Changes, t)
 	}
 	sort.Slice(b.Changes, func(i, j int) bool { return b.Changes[i].ID < b.Changes[j].ID })
-	h.pending = map[string]Task{}
+	clear(h.pending)
 	h.overflow = false
 	replay := b
 	replay.Metrics = nil
@@ -192,7 +193,7 @@ func (h *Hub) Since(input ChangesInput) Changes {
 	}
 	return out
 }
-func (h *Hub) Seed(tasks []Task) {
+func (h *Hub) Seed(tasks []TaskProgress) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {

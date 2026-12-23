@@ -134,6 +134,8 @@ export const downloadActionTargets = (
   action: DownloadCommand['action'],
   signal?: AbortSignal,
 ) => withSignal(DownloadService.ActionTargets(input, action), signal);
+export const listDownloadSummaries = (input: DownloadListInput, signal?: AbortSignal) =>
+  withSignal(DownloadService.ListSummaries(input), signal);
 export const listDownloadTasks = (input: DownloadListInput, signal?: AbortSignal) =>
   withSignal(DownloadService.ListTasks(input), signal);
 export const queryDownloadHistory = (input: DownloadListInput, signal?: AbortSignal) =>

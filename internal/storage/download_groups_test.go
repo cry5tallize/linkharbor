@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -72,6 +73,16 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 			page, err := s.ListDownloadTasks(ctx, input, false)
 			if err != nil || len(page.Items) != min(2, len(remaining)) || page.Facets != full.Facets || page.Total != full.Total {
 				t.Fatalf("group %d page %d: unexpected smart page: %+v, %v", group, input.Page, page, err)
+			}
+			summary, err := s.ListDownloadSummaries(ctx, input)
+			if err != nil || summary.Total != page.Total || summary.Facets != page.Facets || summary.HasMore != page.HasMore || len(summary.Items) != len(page.Items) {
+				t.Fatalf("summary pagination differs: %+v %v", summary, err)
+			}
+			for i, row := range summary.Items {
+				task := page.Items[i]
+				if row.ID != task.ID || row.State != task.State || row.QueuePosition != task.QueuePosition || row.Title != task.Title || row.SnapshotID != task.SnapshotID || row.Preview == nil {
+					t.Fatalf("summary row differs: %+v vs %+v", row, task)
+				}
 			}
 			for _, task := range page.Items {
 				if !remaining[task.ID] {
@@ -198,6 +209,33 @@ func TestDownloadSmartOrderBeforePagination(t *testing.T) {
 			if task.QueuePosition != (page-1)*20+i {
 				t.Fatalf("%s: unexpected queue position %d", task.ID, task.QueuePosition)
 			}
+		}
+	}
+	for _, order := range []string{"oldest", "newest", "smart"} {
+		input := downloads.ListInput{Page: 1, Limit: 20, Sort: order}
+		full, err := s.ListDownloadTasks(ctx, input, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := s.ListDownloadSummaries(ctx, input)
+		if err != nil || len(summary.Items) != 20 {
+			t.Fatal(err, len(summary.Items))
+		}
+		for i, task := range full.Items {
+			if summary.Items[i].ID != task.ID || summary.Items[i].QueuePosition != task.QueuePosition {
+				t.Fatalf("%s summary mismatch at %d", order, i)
+			}
+		}
+		if order == "smart" {
+			before, err := json.Marshal(full)
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := json.Marshal(summary)
+			if err != nil || len(after) >= len(before) {
+				t.Fatalf("summary payload: %d vs %d: %v", len(after), len(before), err)
+			}
+			t.Logf("20 tasks: full=%d B, summary=%d B", len(before), len(after))
 		}
 	}
 	filter := downloads.ListInput{Limit: 20, Page: 1, Search: "task-198", Sort: "newest"}

@@ -12,7 +12,7 @@ export interface ActiveSnapshot {
     "metrics"?: Metrics | null;
     "run_id": string;
     "sequence": number;
-    "tasks": Task[] | null;
+    "tasks": TaskProgress[] | null;
 }
 
 export interface Batch {
@@ -167,7 +167,7 @@ export interface EventBatch {
     "sequence": number;
     "emitted_at_ms": number;
     "needs_resync": boolean;
-    "changes": Task[] | null;
+    "changes": TaskProgress[] | null;
 }
 
 export interface ExecutionConfig {
@@ -547,6 +547,13 @@ export enum State {
     Interrupted = 10,
 };
 
+export interface SummaryPage {
+    "items": TaskSummary[] | null;
+    "has_more": boolean;
+    "total": number;
+    "facets": ListFacets;
+}
+
 export interface Task {
     "platform": site$0.Platform;
     "id": string;
@@ -596,9 +603,65 @@ export interface TaskPreview {
     "active_millis": number | null;
 }
 
+/**
+ * TaskProgress is a complete dynamic snapshot for one changed task. It can
+ * replace missed byte updates without carrying static configuration or media.
+ */
+export interface TaskProgress {
+    "id": string;
+    "state": State;
+    "planned_items": number;
+    "successful_items": number;
+    "skipped_items": number;
+    "failed_items": number;
+    "fulfilled_items": number;
+    "completed_bytes": number;
+    "transferred_bytes": number;
+    "current_item_id": string;
+    "current_sequence": number;
+    "current_bytes": number;
+    "current_total": number | null;
+    "failure": Failure | null;
+    "started_at_ms": number | null;
+    "finished_at_ms": number | null;
+    "updated_at_ms": number;
+    "revision": number;
+}
+
 export interface TaskRate {
     "id": string;
     "speed": number;
+}
+
+export interface TaskSummary {
+    "id": string;
+    "state": State;
+    "planned_items": number;
+    "successful_items": number;
+    "skipped_items": number;
+    "failed_items": number;
+    "fulfilled_items": number;
+    "completed_bytes": number;
+    "transferred_bytes": number;
+    "current_item_id": string;
+    "current_sequence": number;
+    "current_bytes": number;
+    "current_total": number | null;
+    "failure": Failure | null;
+    "started_at_ms": number | null;
+    "finished_at_ms": number | null;
+    "updated_at_ms": number;
+    "revision": number;
+    "platform": site$0.Platform;
+    "note_id": string;
+    "snapshot_id": string;
+    "title": string;
+    "author_id": string;
+    "author_name": string;
+    "account_id": string;
+    "created_at_ms": number;
+    "preview"?: TaskPreview | null;
+    "queue_position"?: number;
 }
 
 export enum VideoMode {

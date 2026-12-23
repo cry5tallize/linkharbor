@@ -61,6 +61,8 @@ export type {
 } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/modules/downloads/models';
 export type {
   Task as DownloadTask,
+  TaskProgress as DownloadProgress,
+  TaskSummary as DownloadSummary,
   TaskPreview,
   SavedPreviewFile,
   Item as DownloadItem,
