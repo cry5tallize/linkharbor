@@ -63,7 +63,7 @@ export function DownloadEventSync() {
       sequence = batch.sequence;
       return true;
     };
-    const sync = async () => {
+    const sync = async (retryResync = true): Promise<void> => {
       if (busy || controller.signal.aborted) return;
       busy = true;
       try {
@@ -120,6 +120,9 @@ export function DownloadEventSync() {
         if (!controller.signal.aborted) progressStore.merge([], false);
       } finally {
         busy = false;
+        // A budget overflow has no partial replay. Recover immediately once;
+        // sustained overflow falls back to the regular checkpoint interval.
+        if (force && retryResync && !controller.signal.aborted) void sync(false);
       }
     };
     const off = subscribeDownloads((batch) => {

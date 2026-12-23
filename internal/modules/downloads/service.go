@@ -24,6 +24,8 @@ type Repository interface {
 	ListDownloadSummaries(context.Context, ListInput) (SummaryPage, error)
 	DownloadActionTargets(context.Context, ListInput, BatchAction) ([]string, error)
 	ActiveDownloadTasks(context.Context) ([]TaskProgress, error)
+	DownloadMetricSeed(context.Context, int) ([]TaskProgress, error)
+	CountActiveDownloads(context.Context) (int64, error)
 	ClaimDownloadTask(context.Context) (Task, error)
 	DownloadItems(context.Context, string) ([]Item, error)
 	DownloadItemSummaries(context.Context, string) ([]ItemSummary, error)
@@ -126,7 +128,8 @@ func NewService(parent context.Context, r Repository, e Executor, max int, emit 
 	ctx, cancel := context.WithCancel(parent)
 	s := &Service{repository: r, executor: e, ctx: ctx, cancel: cancel, max: max, active: map[string]*activeTask{}, wake: make(chan struct{}, 1), dispatcher: make(chan struct{})}
 	s.hub = NewHub(ctx, emit)
-	initial, err := r.ActiveDownloadTasks(parent)
+	// One extra row lets the sampler report its existing capacity limit.
+	initial, err := r.DownloadMetricSeed(parent, metricsTaskLimit+1)
 	if err != nil {
 		s.hub.Close()
 		cancel()
@@ -666,6 +669,26 @@ func (s *Service) Resume(ctx context.Context, id string) (Task, error) {
 	s.signal()
 	return s.GetTask(ctx, id)
 }
+func (s *Service) ActiveCount(ctx context.Context) (int64, error) {
+	return s.repository.CountActiveDownloads(ctx)
+}
+
+// Transfers is bounded by worker concurrency, not by the size of the queue.
+// Take the checkpoint first so changes during the copy can be replayed.
+func (s *Service) Transfers() ActiveSnapshot {
+	run, seq := s.hub.Checkpoint()
+	s.mu.Lock()
+	tasks := make([]TaskProgress, 0, len(s.active))
+	for _, a := range s.active {
+		a.mu.Lock()
+		tasks = append(tasks, a.task.progress())
+		a.mu.Unlock()
+	}
+	s.mu.Unlock()
+	metrics := s.hub.Metrics()
+	return ActiveSnapshot{RunID: run, Sequence: seq, Tasks: tasks, Metrics: &metrics}
+}
+
 func (s *Service) Active(ctx context.Context) (ActiveSnapshot, error) {
 	run, seq := s.hub.Checkpoint()
 	tasks, err := s.repository.ActiveDownloadTasks(ctx)

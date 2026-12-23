@@ -56,6 +56,12 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 			t.Fatalf("targets %+v: got %v, err=%v", tc, got, err)
 		}
 	}
+	if total, err := s.CountActiveDownloads(ctx); err != nil || total != 4 {
+		t.Fatal("active badge must exclude paused and interrupted tasks", total, err)
+	}
+	if seed, err := s.DownloadMetricSeed(ctx, 2); err != nil || len(seed) != 2 {
+		t.Fatal("bounded metric seed", seed, err)
+	}
 	// All states are represented once. Compare smart page boundaries against
 	// the chronological SQL filter, including the legacy overlapping groups.
 	for group := downloads.GroupAll; group <= downloads.GroupEnded; group++ {

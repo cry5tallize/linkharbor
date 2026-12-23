@@ -13,6 +13,10 @@ export function ActionTargets(input: downloads$0.ListInput, action: downloads$0.
     return $Call.ByID(1872913436, input, action);
 }
 
+export function ActiveCount(): $CancellablePromise<number> {
+    return $Call.ByID(542090469);
+}
+
 export function ApplyBatch(input: downloads$0.BatchCommand): $CancellablePromise<downloads$0.BatchResult> {
     return $Call.ByID(1598001392, input);
 }
@@ -131,4 +135,8 @@ export function RetryFailed(id: string): $CancellablePromise<downloads$0.Task> {
 
 export function SavePreset(i: downloads$0.SavePreset): $CancellablePromise<downloads$0.Preset> {
     return $Call.ByID(4093464946, i);
+}
+
+export function TransferSnapshot(): $CancellablePromise<downloads$0.ActiveSnapshot> {
+    return $Call.ByID(3730842335);
 }

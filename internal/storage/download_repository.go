@@ -385,6 +385,29 @@ func (s *Store) DownloadPreviews(ctx context.Context, ids []string) (map[string]
 	}
 	return out, rows.Err()
 }
+func (s *Store) CountActiveDownloads(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.reader.QueryRowContext(ctx, query("downloads/active_count")).Scan(&n)
+	return n, err
+}
+
+func (s *Store) DownloadMetricSeed(ctx context.Context, limit int) ([]downloads.TaskProgress, error) {
+	rows, err := s.reader.QueryContext(ctx, query("downloads/metric_seed"), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []downloads.TaskProgress{}
+	for rows.Next() {
+		var t downloads.TaskProgress
+		if err := rows.Scan(&t.ID, &t.State, &t.TransferredBytes, &t.UpdatedAtMS, &t.Revision); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) ActiveDownloadTasks(ctx context.Context) ([]downloads.TaskProgress, error) {
 	rows, err := s.reader.QueryContext(ctx, query("downloads/progress_columns")+"\n"+query("downloads/active"))
 	if err != nil {

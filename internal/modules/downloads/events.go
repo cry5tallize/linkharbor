@@ -3,6 +3,7 @@ package downloads
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"sort"
 	"sync"
 	"time"
@@ -184,12 +185,12 @@ func (h *Hub) Checkpoint() (string, int64) {
 }
 func (h *Hub) Since(input ChangesInput) Changes {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	out := Changes{RunID: h.run, Sequence: h.sequence, Batches: []EventBatch{}}
 	current := h.metrics.snapshot()
 	out.Metrics = &current
 	if input.RunID != h.run || input.Sequence < 0 || input.Sequence > h.sequence || (len(h.ring) > 0 && input.Sequence < h.ring[0].Sequence-1) {
 		out.NeedsResync = true
+		h.mu.Unlock()
 		return out
 	}
 	for _, b := range h.ring {
@@ -197,11 +198,78 @@ func (h *Hub) Since(input ChangesInput) Changes {
 			out.Batches = append(out.Batches, b)
 			if b.NeedsResync {
 				out.NeedsResync = true
+				break
 			}
 		}
 	}
+	h.mu.Unlock()
+	// Only the batch headers were copied. Never mutate the live/replay slices
+	// and never hold the publisher lock while measuring a catch-up response.
+	if out.NeedsResync || (len(out.Batches) > 0 && !compactReplay(&out, replayBudget)) {
+		out.NeedsResync = true
+		out.Batches = []EventBatch{}
+		out.Metrics = nil
+	}
 	return out
 }
+
+const replayBudget = 512 * 1024
+
+// A repeated running revision may advance bytes without changing the file,
+// state or results. Preserve every other transition and every sequence number.
+func superseded(a, b TaskProgress) bool {
+	if a.State != Running || b.UpdatedAtMS < a.UpdatedAtMS || b.TransferredBytes < a.TransferredBytes || b.CurrentBytes < a.CurrentBytes {
+		return false
+	}
+	a.UpdatedAtMS, a.TransferredBytes, a.CurrentBytes = b.UpdatedAtMS, b.TransferredBytes, b.CurrentBytes
+	if a.CurrentTotal != nil && b.CurrentTotal != nil && *a.CurrentTotal == *b.CurrentTotal {
+		a.CurrentTotal = b.CurrentTotal
+	}
+	if a.StartedAtMS != nil && b.StartedAtMS != nil && *a.StartedAtMS == *b.StartedAtMS {
+		a.StartedAtMS = b.StartedAtMS
+	}
+	return a == b
+}
+
+func compactReplay(out *Changes, budget int) bool {
+	header := *out
+	header.Batches = []EventBatch{}
+	var size byteCounter
+	encoder := json.NewEncoder(&size)
+	if encoder.Encode(header) != nil {
+		return false
+	}
+	latest := make(map[string]*TaskProgress)
+	for i := len(out.Batches) - 1; i >= 0; i-- {
+		b := &out.Batches[i]
+		for _, id := range b.Removed {
+			delete(latest, id)
+		}
+		var kept []TaskProgress
+		for j := range b.Changes {
+			t := &b.Changes[j]
+			next := latest[t.ID]
+			latest[t.ID] = t
+			if next != nil && superseded(*t, *next) {
+				if kept == nil {
+					kept = make([]TaskProgress, j)
+					copy(kept, b.Changes[:j])
+				}
+			} else if kept != nil {
+				kept = append(kept, *t)
+			}
+		}
+		if kept != nil {
+			b.Changes = kept
+		}
+		// Encoder newlines account for array separators plus two spare bytes.
+		if encoder.Encode(b) != nil || int(size) > budget {
+			return false
+		}
+	}
+	return true
+}
+
 func (h *Hub) Seed(tasks []TaskProgress) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

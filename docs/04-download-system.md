@@ -31,7 +31,8 @@
 - 首次执行创建一条笔记历史，RetryFailed/Resume 使用原 task/history。历史过滤逐项核对同输出根的真实文件，size/mtime 一致时快速复用，否则或 StrictHash=true 时流式校验摘要。缺文件重新下载；SkipExisting 不计为已验证资产覆盖。媒体身份目前保守地绑定 snapshot+候选 URL/规格，跨快照不误判同规格多流；跨快照 strong 身份及 AnyValidCopy 留在 P4。
 - manifest 不含 Cookie 或 URL，列出前序文件的规格、静态/动态关联顺序、结果/校验/失败；作为最后一个项执行。取消或提前终止时可能尚未写清单，以数据库历史为准。Pretty/raw 是用户选择的完整元数据输出，仍保留其媒体 URL。
 - 下载页通过 `ListSummaries` 按页查询任务摘要、队列位置及媒体预览。打开详情或重新下载时通过 `GetTask` 读取原配置；`ListTasks` 和 `QueryHistory` 仍返回完整任务。
-- `downloads:changed` 事件版本 2：变化任务仅发送 `TaskProgress` 动态字段，回放和活跃快照使用同一结构。前端按 ID 和版本合并，保留摘要、预览与详情的静态字段。字节事件 200ms 合并，状态事件唤醒；待发布最多 256 个任务，保留 64 批回放，溢出触发重读。前端先监听再读 ActiveSnapshot，按 run/sequence/revision 应用缓冲及重放；每 5s 检查是否遗漏事件。纯字节变化不重查列表，操作和事件共用 300ms 刷新窗口。落库 checkpoint 为 1s 和项结算。
+- 启动和重连时先监听事件，再用 `TransferSnapshot` 读取执行中的任务。侧边栏通过 `ActiveCount` 统计排队、准备、下载、等待重试四种状态，不依赖进度缓存容量。其他记录按页读取。原 `GetActiveSnapshots` 保留给需要完整活跃集合的调用方。
+- `downloads:changed` 事件版本 2：变化任务仅发送 `TaskProgress` 动态字段，前端按 ID 和版本合并。字节事件 200ms 合并，状态事件唤醒；待发布最多 256 个任务，保留 64 批回放。回放合并同一任务、同一版本连续的字节更新，保留批次序号、状态变化、文件结算及删除。回放超过 512 KiB 或序号超出窗口时，放弃整段回放并重新取快照。前端每 5s 检查遗漏事件，纯字节变化不重查列表，操作和事件共用 300ms 刷新窗口。落库 checkpoint 为 1s 和项结算。
 - 下载/历史懒加载页、配置预览 Drawer、任务文件 Drawer、目录定位、note ID/状态过滤已接真实绑定。作者/日期/多条件高级查询、大列表虚拟化、原生交互/长期故障验收分别留在 P3～P5。
 
 ## 处理链路和模块边界

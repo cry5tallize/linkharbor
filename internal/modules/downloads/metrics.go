@@ -76,7 +76,19 @@ func (m *metricSampler) update(t TaskProgress, now time.Time) {
 	}
 	if !known && len(m.tasks) >= metricsTaskLimit {
 		m.limited = true
-		return
+		// Large dormant queues must not prevent a worker from reporting speed.
+		if t.State != Running {
+			return
+		}
+		for id, entry := range m.tasks {
+			if entry.state != Running {
+				delete(m.tasks, id)
+				break
+			}
+		}
+		if len(m.tasks) >= metricsTaskLimit {
+			return
+		}
 	}
 	entry := metricTask{state: t.State, revision: t.Revision, updated: t.UpdatedAtMS, bytes: t.TransferredBytes, touched: now}
 	if t.State == Running {

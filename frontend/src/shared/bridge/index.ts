@@ -155,8 +155,10 @@ export const resumeDownload = (id: string) => withSignal(DownloadService.Control
 export const cancelDownload = (id: string) => withSignal(DownloadService.Control(id, 'cancel'));
 export const retryDownload = (id: string) => withSignal(DownloadService.Control(id, 'retry'));
 export const openDownloadDirectory = (id: string) => withSignal(DownloadService.OpenDirectory(id));
+export const countActiveDownloads = (signal?: AbortSignal) =>
+  withSignal(DownloadService.ActiveCount(), signal);
 export const getDownloadActive = (signal?: AbortSignal) =>
-  withSignal(DownloadService.GetActiveSnapshots(), signal);
+  withSignal(DownloadService.TransferSnapshot(), signal);
 export const getDownloadChanges = (input: DownloadChangesInput, signal?: AbortSignal) =>
   withSignal(DownloadService.GetChangesSince(input), signal);
 export const subscribeDownloads = (listener: (batch: DownloadEventBatch) => void) =>

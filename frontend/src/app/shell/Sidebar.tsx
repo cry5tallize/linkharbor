@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import { SafeTooltip as Tooltip } from '@/shared/components/SafeTooltip';
 import {
   AppstoreOutlined,
@@ -16,18 +15,12 @@ import { useQuery } from '@tanstack/react-query';
 import icon from '@/assets/icon.webp';
 import { AccountStatus } from '@/shared/contracts';
 import { listAccounts } from '@/features/accounts/api';
-import { isActiveDownload, progressStore } from '@/features/downloads/progress-store';
+import { countActiveDownloads } from '@/features/downloads/api';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { useBootstrap } from '../bootstrap-context';
 import { preloadRoute } from '../route-preload';
 import { pageTarget } from '../navigation-state';
 
-const downloadCount = () => {
-  let count = 0;
-  for (const task of progressStore.snapshot().tasks.values())
-    if (isActiveDownload(task.state)) count++;
-  return count;
-};
 const sections = [
   [
     { path: '/', label: '工作空间', icon: <AppstoreOutlined /> },
@@ -44,11 +37,11 @@ const sections = [
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const location = useLocation();
   const bootstrap = useBootstrap();
-  const activeDownloads = useSyncExternalStore(
-    progressStore.subscribeStructure,
-    downloadCount,
-    () => 0,
-  );
+  const { data: activeDownloads = 0 } = useQuery({
+    queryKey: ['downloads', 'active-count'],
+    queryFn: ({ signal }) => countActiveDownloads(signal),
+    staleTime: 30000,
+  });
   const accounts = useQuery({
     queryKey: ['accounts'],
     queryFn: ({ signal }) => listAccounts(signal),

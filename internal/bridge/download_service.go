@@ -184,6 +184,18 @@ func (s *DownloadService) ApplyBatch(ctx context.Context, input downloads.BatchC
 		return d.ApplyBatch(ctx, input)
 	})
 }
+func (s *DownloadService) ActiveCount(ctx context.Context) (int64, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (int64, error) {
+		return d.ActiveCount(ctx)
+	})
+}
+
+func (s *DownloadService) TransferSnapshot(ctx context.Context) (downloads.ActiveSnapshot, error) {
+	return withDownloads(ctx, s.backend, func(_ context.Context, d *downloads.Service) (downloads.ActiveSnapshot, error) {
+		return d.Transfers(), nil
+	})
+}
+
 func (s *DownloadService) GetActiveSnapshots(ctx context.Context) (downloads.ActiveSnapshot, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.ActiveSnapshot, error) {
 		return d.Active(ctx)

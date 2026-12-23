@@ -115,6 +115,29 @@ it('keeps byte events out of query refreshes and refreshes only after a result t
   expect(refresh).toHaveBeenCalledWith({ queryKey: ['download-items', 'task'] });
 });
 
+it('immediately replaces an over-budget replay with a fresh worker snapshot', async () => {
+  vi.mocked(subscribeDownloads).mockReturnValue(() => undefined);
+  vi.mocked(getDownloadActive)
+    .mockReset()
+    .mockResolvedValueOnce({ run_id: 'run', sequence: 1, tasks: [] })
+    .mockResolvedValue({ run_id: 'run', sequence: 20, tasks: [] });
+  vi.mocked(getDownloadChanges)
+    .mockReset()
+    .mockResolvedValueOnce({ run_id: 'run', sequence: 19, needs_resync: true, batches: [] })
+    .mockResolvedValue({ run_id: 'run', sequence: 20, needs_resync: false, batches: [] });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DownloadEventSync />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(getDownloadChanges).toHaveBeenCalledTimes(2));
+  expect(getDownloadChanges).toHaveBeenLastCalledWith(
+    { run_id: 'run', sequence: 20 },
+    expect.any(AbortSignal),
+  );
+  expect(getDownloadActive).toHaveBeenCalledTimes(2);
+});
+
 it('recovers a dropped batch without replaying the resync marker over the new snapshot', async () => {
   let emit!: (batch: DownloadEventBatch) => void;
   vi.mocked(subscribeDownloads).mockImplementation((listener) => {

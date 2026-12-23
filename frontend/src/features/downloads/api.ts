@@ -17,6 +17,7 @@ export {
   retryDownload,
   openDownloadDirectory,
   getDownloadActive,
+  countActiveDownloads,
   getDownloadChanges,
   subscribeDownloads,
 } from '@/shared/bridge';
