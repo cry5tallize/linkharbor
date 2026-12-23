@@ -106,6 +106,10 @@ html[data-theme='dark'] .download-metrics-float {
   color: var(--transfer-signal);
   font-weight: 600;
 }
+.download-metrics-rate.is-idle strong {
+  color: var(--ws-muted);
+  font-size: 18px;
+}
 .download-metrics-rate > span {
   font-size: 10px;
   color: var(--ws-muted);
@@ -176,6 +180,44 @@ html[data-theme='dark'] .download-metrics-float {
   color: var(--ws-muted);
   font-size: 11px;
   pointer-events: none;
+}
+.download-metrics-links {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--ws-border);
+  margin-top: 10px;
+  padding-top: 6px;
+}
+.download-metrics-links small {
+  grid-column: 1 / -1;
+  color: var(--ws-muted);
+}
+.download-metrics-links button {
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 0;
+  background: transparent;
+  color: var(--ws-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+.download-metrics-links button:hover,
+.download-metrics-links button:focus-visible {
+  background: var(--ws-border);
+}
+.download-metrics-links strong {
+  display: block;
+  color: var(--ws-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.download-metrics-links .needs-attention strong {
+  color: var(--ws-danger);
+}
+.download-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: auto;
 }
 .download-metrics-values {
   display: grid;

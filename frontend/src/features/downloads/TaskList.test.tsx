@@ -21,6 +21,7 @@ import {
 import { CreateDownloadDrawer } from './CreateDrawer';
 import { progressStore } from './progress-store';
 import { resetTaskViews } from './task-view-state';
+import { executeTargets } from './quick-actions';
 
 vi.mock('./api', () => ({
   listDownloadTasks: vi.fn(),
@@ -145,10 +146,106 @@ beforeEach(() => {
   progressStore.reset();
   progressStore.merge([], true);
   vi.mocked(listDownloadTasks).mockReset();
+  vi.mocked(applyDownloadCommand).mockReset();
   vi.mocked(listDownloadTasks).mockResolvedValue(page([]));
 });
 
 describe('task list commands and filters', () => {
+  it('filters from metrics and clears only ended records across pages after confirmation', async () => {
+    const first = page([task('first', DownloadState.Succeeded)], true, 2);
+    first.facets.ended = 2;
+    const last = page([task('last', DownloadState.Canceled)]);
+    vi.mocked(listDownloadTasks).mockImplementation(async (input) =>
+      input.before_id ? last : first,
+    );
+    vi.mocked(applyDownloadCommand).mockResolvedValue({ items: [] });
+    renderTasks('/downloads?group=ended&q=旅行');
+    fireEvent.click(await screen.findByText('清除已结束记录'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/搜索“旅行”/)).toBeInTheDocument();
+    const confirm = await within(dialog).findByText('清除 2 条');
+    expect(applyDownloadCommand).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(applyDownloadCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: DownloadBatchAction.ActionDelete,
+          task_ids: ['first', 'last'],
+          delete_files: false,
+        }),
+      ),
+    );
+    await within(dialog).findByText(/部分任务未返回结果/);
+    fireEvent.click(within(dialog).getByLabelText('关闭', { selector: 'button' }));
+    const metrics = await screen.findByLabelText('下载实时指标');
+    fireEvent.click(within(metrics).getByText('异常'));
+    await waitFor(() =>
+      expect(listDownloadTasks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ group: 4, search: '旅行' }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+  it('splits 201 tasks into independent requests and reports partial success', async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => String(i));
+    vi.mocked(applyDownloadCommand).mockImplementation(async ({ task_ids }) => ({
+      items: (task_ids ?? []).map((id) => ({
+        id,
+        state: DownloadState.Paused,
+        error: id === '200' ? '状态已变化' : '',
+      })),
+    }));
+    const done = vi.fn();
+    await expect(executeTargets(DownloadBatchAction.ActionPause, ids, done)).rejects.toThrow(
+      '已完成 200/201 条：状态已变化',
+    );
+    const calls = vi.mocked(applyDownloadCommand).mock.calls;
+    expect(calls.map(([command]) => command.task_ids?.length)).toEqual([200, 1]);
+    expect(calls[0][0].request_id).not.toEqual(calls[1][0].request_id);
+    expect(done).toHaveBeenCalledWith(ids.slice(0, 200));
+  });
+  it('retries failures without resuming interrupted tasks in the same search', async () => {
+    const result = page([
+      task('failed', DownloadState.Failed),
+      task('interrupted', DownloadState.Interrupted),
+    ]);
+    result.facets.attention = 2;
+    result.facets.ongoing = 1;
+    vi.mocked(listDownloadTasks).mockResolvedValue(result);
+    vi.mocked(applyDownloadCommand).mockResolvedValue({
+      items: [{ id: 'failed', state: DownloadState.Queued, error: '' }],
+    });
+    renderTasks('/downloads?group=attention&q=旅行');
+    fireEvent.click(await screen.findByText('重试失败任务'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByText('重试 1 条'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(applyDownloadCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ action: DownloadBatchAction.ActionRetry, task_ids: ['failed'] }),
+    );
+  });
+  it('restores the chosen sort after leaving the page', async () => {
+    const view = renderTasks();
+    fireEvent.mouseDown(screen.getByLabelText('任务排序'));
+    fireEvent.click(
+      await screen.findByText('最早添加', { selector: '.ant-select-item-option-content' }),
+    );
+    await waitFor(() =>
+      expect(listDownloadTasks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'oldest' }),
+        expect.any(AbortSignal),
+      ),
+    );
+    view.unmount();
+    vi.mocked(listDownloadTasks).mockClear();
+    renderTasks();
+    await waitFor(() =>
+      expect(listDownloadTasks).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: 'oldest' }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
   it('switches List and Grid without refetching or losing selection, and remembers the view', async () => {
     vi.mocked(listDownloadTasks).mockResolvedValue({
       ...page([task('旅行任务', DownloadState.Running)]),
@@ -202,7 +299,7 @@ describe('task list commands and filters', () => {
       ],
     });
     renderTasks();
-    await screen.findByRole('button', { name: '第一条' });
+    await screen.findByLabelText('下载任务：第一条');
     fireEvent.click(screen.getByLabelText('批量操作下载任务'));
     fireEvent.click(screen.getByLabelText('选择本页任务'));
     fireEvent.click(screen.getByRole('button', { name: /暂停 2 条/ }));
@@ -526,7 +623,7 @@ describe('task list commands and filters', () => {
     const failed = task('失败任务', DownloadState.Failed);
     vi.mocked(listDownloadTasks).mockResolvedValue(page([failed]));
     renderTasks('/downloads?group=finished');
-    await screen.findByRole('button', { name: '失败任务' });
+    await screen.findByLabelText('下载任务：失败任务');
     act(() => progressStore.merge([{ ...failed, state: DownloadState.Queued, revision: 2 }], true));
     expect(screen.queryByRole('button', { name: '失败任务' })).not.toBeInTheDocument();
     expect(screen.getByText('暂无已结束的任务')).toBeInTheDocument();

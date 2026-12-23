@@ -11,7 +11,23 @@ const speedLabel = (speed: number) => formatBytes(Math.round(speed)) + '/s';
 const width = 260;
 const height = 72;
 
-export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
+const links = [
+  ['transferring', '下载中'],
+  ['waiting', '排队中'],
+  ['paused', '已暂停'],
+  ['attention', '异常'],
+] as const;
+export function DownloadMetrics({
+  hidden = false,
+  counts,
+  filtered,
+  onFilter,
+}: {
+  hidden?: boolean;
+  counts?: Record<(typeof links)[number][0], number>;
+  filtered?: boolean;
+  onFilter?: (group: string) => void;
+}) {
   const metrics = useDownloadMetrics();
   const connection = useDownloadConnection();
   const connected = connection && metrics.fresh && !metrics.limited;
@@ -101,9 +117,19 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
             </Tooltip>
           </header>
           <div id={contentID} className="download-metrics-body">
-            <div className="download-metrics-rate">
+            <div
+              className={
+                connected && !metrics.running && !metrics.speed
+                  ? 'download-metrics-rate is-idle'
+                  : 'download-metrics-rate'
+              }
+            >
               <strong>{rate}</strong>
-              <span>总下载速度</span>
+              <span>
+                {onFilter
+                  ? '总下载速度 · 本次传输 ' + formatBytes(metrics.transferred)
+                  : '总下载速度'}
+              </span>
             </div>
             <figure className="download-metrics-trend">
               <div className="download-metrics-chart-caption">
@@ -230,24 +256,42 @@ export function DownloadMetrics({ hidden = false }: { hidden?: boolean }) {
                 <span>{connected ? '现在' : '最后采样'}</span>
               </figcaption>
             </figure>
-            <dl className="download-metrics-values">
-              <div>
-                <dt>下载中</dt>
-                <dd>{connected ? metrics.running : '—'}</dd>
+            {onFilter ? (
+              <div className="download-metrics-links">
+                {filtered && <small>当前筛选范围</small>}
+                {links.map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={!counts}
+                    className={key === 'attention' && counts?.attention ? 'needs-attention' : ''}
+                    onClick={() => onFilter(key)}
+                  >
+                    {label}
+                    <strong>{counts?.[key] ?? '—'}</strong>
+                  </button>
+                ))}
               </div>
-              <Tooltip title="排队、准备及等待重试的任务">
+            ) : (
+              <dl className="download-metrics-values">
                 <div>
-                  <dt>排队 / 准备</dt>
-                  <dd>{connected ? metrics.queued : '—'}</dd>
+                  <dt>下载中</dt>
+                  <dd>{connected ? metrics.running : '—'}</dd>
                 </div>
-              </Tooltip>
-              <Tooltip title="后端本次运行新增网络传输量，包含重试，不包含历史文件复用">
-                <div>
-                  <dt>本次传输</dt>
-                  <dd>{formatBytes(metrics.transferred)}</dd>
-                </div>
-              </Tooltip>
-            </dl>
+                <Tooltip title="排队、准备及等待重试的任务">
+                  <div>
+                    <dt>排队 / 准备</dt>
+                    <dd>{connected ? metrics.queued : '—'}</dd>
+                  </div>
+                </Tooltip>
+                <Tooltip title="后端本次运行新增网络传输量，包含重试，不包含历史文件复用">
+                  <div>
+                    <dt>本次传输</dt>
+                    <dd>{formatBytes(metrics.transferred)}</dd>
+                  </div>
+                </Tooltip>
+              </dl>
+            )}
             <table className="sr-only">
               <caption>下载速度采样</caption>
               <thead>

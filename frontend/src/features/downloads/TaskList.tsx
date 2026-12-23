@@ -68,9 +68,13 @@ import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
 import { AppModal } from '@/shared/components/AppModal';
 import { DownloadMetrics } from './DownloadMetrics';
+import { QuickActionDialog } from './QuickActionDialog';
+import { shortcuts, type Shortcut } from './quick-actions';
 import { DownloadTaskCard } from './DownloadTaskCard';
 import {
   taskViewState,
+  readTaskSort,
+  saveTaskSort,
   saveTaskView,
   taskPage,
   rememberTaskPage,
@@ -155,7 +159,8 @@ export function TaskList() {
       ? (groupName as keyof typeof tabs)
       : 'all';
   const [menuID, setMenuID] = useState<string>();
-  const [sort, setSort] = useState('smart');
+  const [sort, setSort] = useState<string>(readTaskSort);
+  const [quick, setQuick] = useState<{ shortcut: Shortcut; input: DownloadListInput }>();
   const [selecting, setSelecting] = useState(() => taskViewState('downloads').selecting);
   const [selectedIDs, setSelectedIDs] = useState(
     () => new Map(taskViewState('downloads').selected),
@@ -186,6 +191,16 @@ export function TaskList() {
   const [pendingDirectories, setPendingDirectories] = useState(new Set<string>());
   const [deleteIDs, setDeleteIDs] = useState<string[]>([]);
   const [deleteFiles, setDeleteFiles] = useState(false);
+  const forgetRecords = (deleted: string[]) => {
+    progressStore.remove(deleted);
+    setSelectedIDs((old) => new Map([...old].filter(([id]) => !deleted.includes(id))));
+    for (const id of deleted) {
+      client.removeQueries({ queryKey: ['download-task', id] });
+      client.removeQueries({ queryKey: ['download-items', id] });
+      client.removeQueries({ queryKey: ['download-preview-result', id] });
+    }
+    if (deleted.includes(params.get('task') || '')) update({ task: undefined, file: undefined });
+  };
   const remove = useMutation({
     mutationFn: ({ ids, files }: { ids: string[]; files: boolean }) =>
       applyDownloadCommand({
@@ -196,14 +211,7 @@ export function TaskList() {
       }),
     onSuccess: (result) => {
       const deleted = (result.items || []).filter((item) => !item.error).map((item) => item.id);
-      progressStore.remove(deleted);
-      setSelectedIDs((old) => new Map([...old].filter(([id]) => !deleted.includes(id))));
-      for (const id of deleted) {
-        client.removeQueries({ queryKey: ['download-task', id] });
-        client.removeQueries({ queryKey: ['download-items', id] });
-        client.removeQueries({ queryKey: ['download-preview-result', id] });
-      }
-      if (deleted.includes(params.get('task') || '')) update({ task: undefined, file: undefined });
+      forgetRecords(deleted);
       void client.invalidateQueries({ queryKey: ['downloads'] });
       void client.invalidateQueries({ queryKey: ['workspace'] });
       void client.invalidateQueries({ queryKey: ['notes'] });
@@ -569,14 +577,8 @@ export function TaskList() {
     );
   };
   const legacyGroup = Object.prototype.hasOwnProperty.call(groupLabels, groupName);
-  const hasFilters =
-    state !== DownloadState.Unknown ||
-    !!noteID ||
-    !!search ||
-    !!batchID ||
-    !!authorID ||
-    !!cutoff ||
-    !!until;
+  const scoped = !!(noteID || search || batchID || authorID || cutoff || until);
+  const hasFilters = state !== DownloadState.Unknown || scoped;
   const extraFilters = hasFilters || legacyGroup;
   const clearFilters = () =>
     update({
@@ -591,10 +593,56 @@ export function TaskList() {
       until: undefined,
     });
   const counts = query.isPlaceholderData ? undefined : query.data?.facets;
+  const interrupted = counts ? Math.max(0, counts.ongoing - counts.active - counts.paused) : 0;
+  const available = shortcuts.filter(({ action, states: eligible }) => {
+    if (!counts || !query.data?.total) return false;
+    if (state) return eligible.includes(state);
+    if (action === DownloadBatchAction.ActionDelete) return tab === 'ended';
+    if (action === DownloadBatchAction.ActionPause)
+      return (
+        counts.active &&
+        ['all', 'transferring', 'waiting'].includes(tab) &&
+        groupName !== 'finished'
+      );
+    if (action === DownloadBatchAction.ActionRetry)
+      return (
+        counts.attention > interrupted &&
+        ['all', 'attention'].includes(tab) &&
+        !['active', 'ongoing'].includes(groupName)
+      );
+    return (
+      tab === 'paused' ||
+      (tab === 'attention'
+        ? interrupted
+        : tab === 'all' &&
+          !['active', 'finished'].includes(groupName) &&
+          counts.paused + interrupted)
+    );
+  });
+  const switchTab = (value: string) => {
+    update({ group: value === 'all' ? undefined : value, state: undefined });
+    const content = pageRoot.current?.querySelector<HTMLElement>('.download-task-content');
+    if (content) content.scrollTop = 0;
+  };
   return (
     <div ref={pageRoot} className="page workspace-page calm-page downloads-page">
       <div className="download-controls">
         <div className="content-toolbar task-content-toolbar">
+          {!selecting && available.length > 0 && (
+            <div className="download-shortcuts">
+              {available.map((shortcut) => (
+                <Button
+                  key={shortcut.action}
+                  type="text"
+                  danger={shortcut.action === DownloadBatchAction.ActionDelete}
+                  disabled={search.trim() !== settledSearch || query.isError || pager.isPending}
+                  onClick={() => setQuick({ shortcut, input })}
+                >
+                  {shortcut.label}
+                </Button>
+              ))}
+            </div>
+          )}
           <div className="content-toolbar-actions">
             <Segmented
               className="download-view-switch"
@@ -752,9 +800,7 @@ export function TaskList() {
           <Tabs
             className="download-state-tabs"
             activeKey={tab}
-            onChange={(value) =>
-              update({ group: value === 'all' ? undefined : value, state: undefined })
-            }
+            onChange={switchTab}
             tabBarGutter={18}
             items={(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => ({
               key,
@@ -781,7 +827,10 @@ export function TaskList() {
             <Select
               aria-label="任务排序"
               value={sort}
-              onChange={setSort}
+              onChange={(value) => {
+                setSort(value);
+                saveTaskSort(value);
+              }}
               options={[
                 { value: 'smart', label: '智能排序' },
                 { value: 'newest', label: '最新添加' },
@@ -1005,7 +1054,12 @@ export function TaskList() {
             />
           )
         )}
-        <DownloadMetrics hidden={!!params.get('task') || !!redownload} />
+        <DownloadMetrics
+          hidden={!!params.get('task') || !!redownload}
+          counts={counts}
+          filtered={scoped}
+          onFilter={switchTab}
+        />
       </div>
       {!!query.data && query.data.total > 0 && (
         <nav className="download-pagination" aria-label="下载任务分页">
@@ -1036,6 +1090,34 @@ export function TaskList() {
             }
           />
         </nav>
+      )}
+      {quick && (
+        <QuickActionDialog
+          shortcut={quick.shortcut}
+          input={quick.input}
+          scopeLabel={[
+            state ? states[state].label : groupLabels[groupName] || tabs[tab],
+            settledSearch && '搜索“' + settledSearch + '”',
+            noteID && '当前笔记',
+            authorID && '当前作者',
+            batchID && '当前批次',
+            (cutoff || until) && '所选时间段',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          onClose={() => setQuick(undefined)}
+          onSuccess={(ids) => {
+            if (quick.shortcut.action === DownloadBatchAction.ActionDelete) forgetRecords(ids);
+          }}
+          onRefresh={() => {
+            refresh();
+            void client.invalidateQueries({ queryKey: ['workspace'] });
+            if (quick.shortcut.action === DownloadBatchAction.ActionDelete) {
+              void client.invalidateQueries({ queryKey: ['notes'] });
+              void client.invalidateQueries({ queryKey: ['library'] });
+            }
+          }}
+        />
       )}
       <AppModal
         title={'删除 ' + deleteIDs.length + ' 条下载记录？'}

@@ -1,5 +1,22 @@
 import type { DownloadTask } from '@/shared/contracts';
 export type TaskLayout = 'list' | 'grid';
+const sortKey = 'xhs-desktop.downloads.sort';
+export function readTaskSort() {
+  try {
+    const value = localStorage.getItem(sortKey);
+    if (value === 'newest' || value === 'oldest') return value;
+  } catch {
+    // Storage may be unavailable in the webview.
+  }
+  return 'smart';
+}
+export function saveTaskSort(value: string) {
+  try {
+    localStorage.setItem(sortKey, value);
+  } catch {
+    // The current view still uses the chosen order.
+  }
+}
 export const downloadMetricsView = { collapsed: false };
 const contexts = new Map<
   string,
