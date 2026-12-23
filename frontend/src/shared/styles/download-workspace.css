@@ -221,7 +221,37 @@ html[data-theme='dark'] .download-metrics-float {
 .download-shortcuts {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
   margin-right: auto;
+}
+.download-shortcuts .ant-btn {
+  height: 34px;
+  padding-inline: 12px;
+  gap: 6px;
+  border-radius: 6px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.download-shortcuts .ant-btn-icon {
+  font-size: 16px;
+}
+.download-shortcuts .ant-btn:not(:disabled):not(.ant-btn-dangerous) {
+  color: var(--ws-text);
+  background: var(--ws-surface);
+  border-color: var(--ws-border);
+}
+.download-shortcuts .ant-btn.is-resume:not(:disabled) .ant-btn-icon {
+  color: var(--ws-primary);
+}
+.download-shortcuts .ant-btn:not(:disabled):not(.ant-btn-dangerous):is(:hover, :focus-visible) {
+  color: var(--ws-primary);
+  border-color: var(--ws-primary);
+  background: var(--ws-primary-soft);
+}
+.download-shortcuts .ant-btn-dangerous:not(:disabled):not(:hover) {
+  color: var(--ws-danger);
+  background: var(--ws-surface);
+  border-color: color-mix(in srgb, var(--ws-danger) 32%, var(--ws-border));
 }
 .download-metrics-values {
   display: grid;
@@ -297,6 +327,8 @@ html[data-theme='dark'] .download-metrics-float {
   background: var(--app-canvas);
 }
 .downloads-page .task-content-toolbar {
+  flex-wrap: wrap;
+  row-gap: 8px;
   margin-bottom: 8px;
   justify-content: flex-end;
 }

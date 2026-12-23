@@ -136,6 +136,8 @@ const commandIcon = (kind: DownloadBatchAction) =>
     <PauseOutlined />
   ) : kind === DownloadBatchAction.ActionResume ? (
     <CaretRightOutlined />
+  ) : kind === DownloadBatchAction.ActionDelete ? (
+    <DeleteOutlined />
   ) : (
     <ReloadOutlined />
   );
@@ -640,11 +642,14 @@ export function TaskList() {
       <div className="download-controls">
         <div className="content-toolbar task-content-toolbar">
           {!selecting && available.length > 0 && (
-            <div className="download-shortcuts">
+            <div className="download-shortcuts" role="group" aria-label="下载快捷操作">
               {available.map((shortcut) => (
                 <Button
                   key={shortcut.action}
-                  type="text"
+                  icon={commandIcon(shortcut.action)}
+                  className={
+                    shortcut.action === DownloadBatchAction.ActionResume ? 'is-resume' : ''
+                  }
                   danger={shortcut.action === DownloadBatchAction.ActionDelete}
                   disabled={search.trim() !== settledSearch || query.isError || pager.isPending}
                   onClick={() => setQuick({ shortcut, input })}
