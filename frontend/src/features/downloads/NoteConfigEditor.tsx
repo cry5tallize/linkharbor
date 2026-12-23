@@ -167,7 +167,7 @@ export function NoteConfigEditor({
               key={index}
             >
               <img
-                src={c.urls?.[0]}
+                src={c.preview_url}
                 alt={'图片 ' + index}
                 loading="lazy"
                 referrerPolicy="no-referrer"

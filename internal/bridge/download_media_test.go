@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -308,10 +309,39 @@ func TestSavedMediaPreviewRangeThumbnailAndMissingFile(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatal("cross-task file was served")
 	}
+	options, err := service.GetCandidateOptions(ctx, detail.Snapshot.ID)
+	if err != nil || len(options.Candidates) != 1 || options.Candidates[0].PreviewURL != origin.URL+"/picture.jpg" {
+		t.Fatal(options, err)
+	}
+	summary, err := service.ListItemSummaries(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	items, err := service.ListTaskItems(ctx, task.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(summary) != len(items) || len(items) == 0 {
+		t.Fatal("missing file summaries")
+	}
+	for i, row := range summary {
+		item := items[i]
+		if row.ID != item.ID || row.State != item.State || row.Kind != item.Kind || row.AssetKey != item.AssetKey ||
+			row.Result.RelativePath != item.Result.RelativePath || row.Result.Bytes != item.Result.Bytes ||
+			row.RelativePath != item.RelativePath || row.Representation.Format != item.Representation.Format {
+			t.Fatalf("file summary mismatch: %+v", row)
+		}
+	}
+	full, err := json.Marshal(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact, err := json.Marshal(summary)
+	if err != nil || len(compact) >= len(full) || bytes.Contains(compact, []byte(origin.URL)) ||
+		bytes.Contains(compact, []byte(`"root"`)) || bytes.Contains(compact, []byte(`"sha256"`)) {
+		t.Fatalf("unexpected file summary payload: %s %v", compact, err)
+	}
+	t.Logf("%d items: %d -> %d bytes", len(items), len(full), len(compact))
 	for _, item := range items {
 		if item.ID == preview.Files[0].ID {
 			if err = os.Remove(filepath.Join(item.Result.Root, item.Result.RelativePath)); err != nil {

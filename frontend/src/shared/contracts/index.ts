@@ -49,8 +49,8 @@ export {
   HDRMode,
 } from '../../../bindings/github.com/cry5tallize/linkharbor/internal/modules/downloads/models';
 export type {
-  Candidate as MediaCandidate,
-  CandidateCatalog,
+  CandidateSummary as MediaCandidate,
+  CandidateOptions as CandidateCatalog,
   Preset as DownloadPreset,
   SavePreset as SaveDownloadPreset,
   PlanPreview,
@@ -65,7 +65,7 @@ export type {
   TaskSummary as DownloadSummary,
   TaskPreview,
   SavedPreviewFile,
-  Item as DownloadItem,
+  ItemSummary as DownloadItem,
   Config as DownloadConfig,
   Plan as DownloadPlan,
   CreateTask as CreateDownloadTask,

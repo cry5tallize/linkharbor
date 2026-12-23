@@ -427,6 +427,30 @@ func (s *Store) ClaimDownloadTask(ctx context.Context) (downloads.Task, error) {
 	}
 	return s.GetDownloadTask(ctx, t.ID)
 }
+func (s *Store) DownloadItemSummaries(ctx context.Context, id string) ([]downloads.ItemSummary, error) {
+	rows, err := s.reader.QueryContext(ctx, query("downloads/item_summaries"), id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []downloads.ItemSummary{}
+	for rows.Next() {
+		var item downloads.ItemSummary
+		var message sql.NullString
+		r := &item.Representation
+		if err := rows.Scan(&item.ID, &item.Kind, &item.AssetKey, &item.State, &item.RelativePath, &item.ExpectedBytes,
+			&r.Width, &r.Height, &r.Format, &r.CodecGroup, &item.Result.RelativePath, &item.Result.Bytes,
+			&item.Result.SkipReason, &message); err != nil {
+			return nil, err
+		}
+		if message.Valid {
+			item.Failure = &downloads.ItemFailure{Message: message.String}
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (s *Store) DownloadItems(ctx context.Context, id string) ([]downloads.Item, error) {
 	rows, err := s.reader.QueryContext(ctx, query("downloads/items"), id)
 	if err != nil {

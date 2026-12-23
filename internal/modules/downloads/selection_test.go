@@ -1,6 +1,7 @@
 package downloads
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/cry5tallize/linkharbor/internal/modules/notes"
@@ -39,6 +40,38 @@ func syntheticMedia() notes.Detail {
 	}
 	return d
 }
+func TestCandidateOptionsPreserveSelectionIDs(t *testing.T) {
+	catalog := Catalog(syntheticMedia())
+	options := catalog.options()
+	if len(options.Candidates) != len(catalog.Candidates) {
+		t.Fatal("lost variants")
+	}
+	seen := map[int]bool{}
+	for i, c := range catalog.Candidates {
+		row := options.Candidates[i]
+		if row.ID != c.ID || row.Kind != c.Kind || row.Representation != c.Representation {
+			t.Fatal("selection changed", i)
+		}
+		want := ""
+		if index := c.Representation.ImageIndex; c.Kind == MediaImage && !seen[*index] {
+			seen[*index] = true
+			want = c.URLs[0]
+		}
+		if row.PreviewURL != want {
+			t.Fatal("wrong thumbnail", i)
+		}
+	}
+	full, err := json.Marshal(catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact, err := json.Marshal(options)
+	if err != nil || len(compact) >= len(full) || strings.Contains(string(compact), "backup.invalid") || len(seen) != 2 {
+		t.Fatal("unexpected options payload", err)
+	}
+	t.Logf("%d candidates: %d -> %d bytes", len(options.Candidates), len(full), len(compact))
+}
+
 func TestAllMediaKeepsDynamicStreamsVariantsAndLivePairs(t *testing.T) {
 	d := syntheticMedia()
 	c := Defaults(t.TempDir())

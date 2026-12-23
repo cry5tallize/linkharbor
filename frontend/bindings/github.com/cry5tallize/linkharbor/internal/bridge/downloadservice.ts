@@ -49,6 +49,10 @@ export function GetActiveSnapshots(): $CancellablePromise<downloads$0.ActiveSnap
     return $Call.ByID(4092505823);
 }
 
+export function GetCandidateOptions(id: string): $CancellablePromise<downloads$0.CandidateOptions> {
+    return $Call.ByID(2946799501, id);
+}
+
 export function GetCandidates(id: string): $CancellablePromise<downloads$0.CandidateCatalog> {
     return $Call.ByID(2337374122, id);
 }
@@ -67,6 +71,10 @@ export function GetPreview(id: string): $CancellablePromise<downloads$0.TaskPrev
 
 export function GetTask(id: string): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(3133265797, id);
+}
+
+export function ListItemSummaries(id: string): $CancellablePromise<downloads$0.ItemSummary[] | null> {
+    return $Call.ByID(2248847905, id);
 }
 
 export function ListPresets(): $CancellablePromise<downloads$0.Preset[] | null> {

@@ -70,6 +70,25 @@ export interface CandidateCatalog {
     "formats": string[] | null;
 }
 
+export interface CandidateOptions {
+    "note_type": string;
+    "snapshot_id": string;
+    "candidates": CandidateSummary[] | null;
+    "codec_groups": string[] | null;
+    "scenes": string[] | null;
+    "formats": string[] | null;
+}
+
+export interface CandidateSummary {
+    "id": string;
+    "kind": MediaKind;
+    "representation": Representation;
+    "expected_bytes": number | null;
+    "live_photo": boolean;
+    "scenes": string[] | null;
+    "preview_url"?: string;
+}
+
 export interface Changes {
     "metrics"?: Metrics | null;
     "run_id": string;
@@ -261,6 +280,23 @@ export interface Item {
     "attempts": number;
 }
 
+export interface ItemFailure {
+    "message": string;
+}
+
+export interface ItemRepresentation {
+    "width"?: number | null;
+    "height"?: number | null;
+    "format"?: string;
+    "codec_group"?: string;
+}
+
+export interface ItemResult {
+    "relative_path": string;
+    "bytes": number;
+    "skip_reason": SkipReason;
+}
+
 export enum ItemState {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -279,6 +315,18 @@ export enum ItemState {
     ItemFinalizing = 9,
     ItemInterrupted = 10,
 };
+
+export interface ItemSummary {
+    "id": string;
+    "kind": MediaKind;
+    "asset_key": string;
+    "state": ItemState;
+    "relative_path": string;
+    "expected_bytes": number | null;
+    "representation": ItemRepresentation;
+    "result": ItemResult;
+    "failure": ItemFailure | null;
+}
 
 export interface ListFacets {
     "transferring": number;

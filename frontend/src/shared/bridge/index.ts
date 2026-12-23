@@ -119,7 +119,7 @@ export const previewDownloadPlans = (
   signal?: AbortSignal,
 ) => withSignal(DownloadService.PreviewPlans({ snapshot_ids, config }), signal);
 export const getMediaCandidates = (id: string, signal?: AbortSignal) =>
-  withSignal(DownloadService.GetCandidates(id), signal);
+  withSignal(DownloadService.GetCandidateOptions(id), signal);
 export const createDownloadBatch = (input: CreateDownloadBatch) =>
   withSignal(DownloadService.CreateTasks(input));
 export const listDownloadPresets = (signal?: AbortSignal) =>
@@ -149,7 +149,7 @@ export const openDownloadFile = (taskID: string, itemID: string) =>
 export const downloadMediaURL = (taskID: string, itemID: string, thumbnail = false) =>
   `/download-media/${encodeURIComponent(taskID)}/${encodeURIComponent(itemID)}${thumbnail ? '?thumb=1' : ''}`;
 export const listDownloadItems = (id: string, signal?: AbortSignal) =>
-  withSignal(DownloadService.ListTaskItems(id), signal);
+  withSignal(DownloadService.ListItemSummaries(id), signal);
 export const pauseDownload = (id: string) => withSignal(DownloadService.Pause(id));
 export const resumeDownload = (id: string) => withSignal(DownloadService.Resume(id));
 export const cancelDownload = (id: string) => withSignal(DownloadService.Cancel(id));

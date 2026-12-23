@@ -58,6 +58,12 @@ func (s *DownloadService) GetDefaultConfig(ctx context.Context) (downloads.Confi
 func (s *DownloadService) BuildPlan(ctx context.Context, i downloads.PlanInput) (downloads.Plan, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Plan, error) { return d.BuildPlan(ctx, i) })
 }
+func (s *DownloadService) GetCandidateOptions(ctx context.Context, id string) (downloads.CandidateOptions, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.CandidateOptions, error) {
+		return d.CandidateOptions(ctx, id)
+	})
+}
+
 func (s *DownloadService) GetCandidates(ctx context.Context, id string) (downloads.CandidateCatalog, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.CandidateCatalog, error) {
 		return d.GetCandidates(ctx, id)
@@ -124,6 +130,12 @@ func (s *DownloadService) OpenFile(ctx context.Context, taskID, itemID string) e
 		return s.openDirectory(filepath.Join(item.Result.Root, item.Result.RelativePath))
 	})
 }
+func (s *DownloadService) ListItemSummaries(ctx context.Context, id string) ([]downloads.ItemSummary, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.ItemSummary, error) {
+		return d.ItemSummaries(ctx, id)
+	})
+}
+
 func (s *DownloadService) ListTaskItems(ctx context.Context, id string) ([]downloads.Item, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.Item, error) { return d.Items(ctx, id) })
 }

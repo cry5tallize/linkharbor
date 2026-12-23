@@ -26,6 +26,7 @@ type Repository interface {
 	ActiveDownloadTasks(context.Context) ([]TaskProgress, error)
 	ClaimDownloadTask(context.Context) (Task, error)
 	DownloadItems(context.Context, string) ([]Item, error)
+	DownloadItemSummaries(context.Context, string) ([]ItemSummary, error)
 	GetDownloadItem(context.Context, string) (Item, error)
 	DownloadPreviews(context.Context, []string) (map[string]TaskPreview, error)
 	RecordDownloadDuration(context.Context, string, int64) error
