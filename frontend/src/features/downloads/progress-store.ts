@@ -303,7 +303,7 @@ export const useTaskSpeed = (id: string) =>
     useCallback((listener: Listener) => speeds.subscribe(id, listener), [id]),
     () => progressStore.speed(id),
   );
-function mergeProgress<T extends DownloadProgress>(task: T, current?: DownloadProgress): T {
+export function mergeProgress<T extends DownloadProgress>(task: T, current?: DownloadProgress): T {
   if (!current || current === task || !newer(current, task)) return task;
   return { ...task, ...current };
 }

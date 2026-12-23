@@ -150,10 +150,10 @@ export const downloadMediaURL = (taskID: string, itemID: string, thumbnail = fal
   `/download-media/${encodeURIComponent(taskID)}/${encodeURIComponent(itemID)}${thumbnail ? '?thumb=1' : ''}`;
 export const listDownloadItems = (id: string, signal?: AbortSignal) =>
   withSignal(DownloadService.ListItemSummaries(id), signal);
-export const pauseDownload = (id: string) => withSignal(DownloadService.Pause(id));
-export const resumeDownload = (id: string) => withSignal(DownloadService.Resume(id));
-export const cancelDownload = (id: string) => withSignal(DownloadService.Cancel(id));
-export const retryDownload = (id: string) => withSignal(DownloadService.RetryFailed(id));
+export const pauseDownload = (id: string) => withSignal(DownloadService.Control(id, 'pause'));
+export const resumeDownload = (id: string) => withSignal(DownloadService.Control(id, 'resume'));
+export const cancelDownload = (id: string) => withSignal(DownloadService.Control(id, 'cancel'));
+export const retryDownload = (id: string) => withSignal(DownloadService.Control(id, 'retry'));
 export const openDownloadDirectory = (id: string) => withSignal(DownloadService.OpenDirectory(id));
 export const getDownloadActive = (signal?: AbortSignal) =>
   withSignal(DownloadService.GetActiveSnapshots(), signal);

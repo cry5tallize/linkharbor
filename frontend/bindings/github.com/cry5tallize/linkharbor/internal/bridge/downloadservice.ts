@@ -29,6 +29,10 @@ export function Cancel(id: string): $CancellablePromise<downloads$0.Task> {
     return $Call.ByID(3523451318, id);
 }
 
+export function Control(id: string, action: string): $CancellablePromise<downloads$0.TaskProgress> {
+    return $Call.ByID(4179277609, id, action);
+}
+
 export function CreateConfiguredTasks(i: downloads$0.ConfiguredInput): $CancellablePromise<downloads$0.Batch> {
     return $Call.ByID(1071504786, i);
 }

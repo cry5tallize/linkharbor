@@ -81,7 +81,22 @@ beforeEach(() => {
     {} as Awaited<ReturnType<typeof getDownloadPreview>>,
   );
   vi.mocked(resumeDownload).mockResolvedValue({
-    ...task,
+    id: task.id,
+    planned_items: 2,
+    successful_items: 1,
+    skipped_items: 0,
+    failed_items: 0,
+    fulfilled_items: 1,
+    completed_bytes: 1024,
+    transferred_bytes: 1024,
+    current_item_id: '',
+    current_sequence: 0,
+    current_bytes: 0,
+    current_total: null,
+    failure: null,
+    started_at_ms: null,
+    finished_at_ms: null,
+    updated_at_ms: 2,
     state: DownloadState.Queued,
     revision: 2,
   });
@@ -96,6 +111,7 @@ describe('download preview drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: /继续下载/ }));
     await waitFor(() => expect(resumeDownload).toHaveBeenCalledWith('task'));
     expect(await screen.findByRole('button', { name: /暂停下载/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '预览笔记' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /打开文件夹/ }));
     await waitFor(() => expect(openDownloadDirectory).toHaveBeenCalledWith('task'));
     fireEvent.click(screen.getByRole('tab', { name: /文件明细/ }));

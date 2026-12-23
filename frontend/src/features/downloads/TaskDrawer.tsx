@@ -39,7 +39,7 @@ import {
   retryDownload,
 } from './api';
 import { states, itemLabels, mediaLabels } from './labels';
-import { useTaskProgress } from './progress-store';
+import { mergeProgress, useTaskProgress } from './progress-store';
 import { SavedMedia } from './SavedMedia';
 import { formatBytes, formatTime } from '@/features/notes/labels';
 import { AuthorLink } from '@/shared/components/AuthorLink';
@@ -111,9 +111,11 @@ function TaskContents({
     mutationFn: (kind: 'pause' | 'resume' | 'retry') =>
       ({ pause: pauseDownload, resume: resumeDownload, retry: retryDownload })[kind](task.id),
     onSuccess: (current) => {
-      client.setQueryData(['download-task', task.id], current);
+      client.setQueryData<DownloadTask>(['download-task', current.id], (detail) =>
+        detail ? mergeProgress(detail, current) : undefined,
+      );
       void client.invalidateQueries({ queryKey: ['downloads'] });
-      void client.invalidateQueries({ queryKey: ['download-items', task.id] });
+      void client.invalidateQueries({ queryKey: ['download-items', current.id] });
     },
     onError: (error: Error) => void message.error(error.message),
   });

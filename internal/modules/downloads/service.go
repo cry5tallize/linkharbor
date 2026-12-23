@@ -595,6 +595,23 @@ func (s *Service) ActionTargets(ctx context.Context, input ListInput, action Bat
 	return s.repository.DownloadActionTargets(ctx, input, action)
 }
 
+// Control returns only the fields changed by a desktop task command.
+func (s *Service) Control(ctx context.Context, id, action string) (TaskProgress, error) {
+	var task Task
+	var err error
+	switch action {
+	case "pause":
+		task, err = s.Stop(ctx, id, Paused)
+	case "cancel":
+		task, err = s.Stop(ctx, id, Canceled)
+	case "resume", "retry":
+		task, err = s.Resume(ctx, id)
+	default:
+		return TaskProgress{}, errors.New("无效的下载操作")
+	}
+	return task.progress(), err
+}
+
 func (s *Service) Stop(ctx context.Context, id string, state State) (Task, error) {
 	if state != Paused && state != Canceled {
 		return Task{}, ErrConflict

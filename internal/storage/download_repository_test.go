@@ -294,11 +294,11 @@ func TestDownloadPauseResumeAndCancelCleanIO(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("request did not start")
 	}
-	paused, err := s.Stop(context.Background(), task.ID, downloads.Paused)
+	paused, err := s.Control(context.Background(), task.ID, "pause")
 	if err != nil || paused.State != downloads.Paused {
 		t.Fatal("pause failed", err)
 	}
-	if _, err = s.Resume(context.Background(), task.ID); err != nil {
+	if _, err = s.Control(context.Background(), task.ID, "resume"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -320,11 +320,11 @@ func TestDownloadPauseResumeAndCancelCleanIO(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("cancel request did not start")
 	}
-	end, err := s.Stop(context.Background(), canceled.ID, downloads.Canceled)
+	end, err := s.Control(context.Background(), canceled.ID, "cancel")
 	if err != nil || end.State != downloads.Canceled {
 		t.Fatal("cancel failed", err)
 	}
-	if _, err = s.Resume(context.Background(), canceled.ID); !errors.Is(err, downloads.ErrConflict) {
+	if _, err = s.Control(context.Background(), canceled.ID, "retry"); !errors.Is(err, downloads.ErrConflict) {
 		t.Fatal("canceled task resumed")
 	}
 	var parts []string

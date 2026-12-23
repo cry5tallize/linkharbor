@@ -157,6 +157,12 @@ func (s *DownloadService) ListTasks(ctx context.Context, i downloads.ListInput) 
 func (s *DownloadService) QueryHistory(ctx context.Context, i downloads.ListInput) (downloads.Page, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Page, error) { return d.List(ctx, i, true) })
 }
+func (s *DownloadService) Control(ctx context.Context, id, action string) (downloads.TaskProgress, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.TaskProgress, error) {
+		return d.Control(ctx, id, action)
+	})
+}
+
 func (s *DownloadService) Pause(ctx context.Context, id string) (downloads.Task, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Task, error) {
 		return d.Stop(ctx, id, downloads.Paused)
