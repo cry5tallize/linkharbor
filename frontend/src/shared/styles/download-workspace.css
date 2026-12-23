@@ -25,18 +25,22 @@ html[data-theme='dark'] {
   scrollbar-gutter: stable;
   padding-right: 2px;
 }
-.download-task-content::after {
-  content: '';
-  display: block;
-  height: 310px;
-}
-.download-task-content:has(> .download-metrics-float.is-collapsed)::after {
-  height: 80px;
+.download-status-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  flex: none;
+  border-top: 1px solid var(--ws-border);
+  margin-top: 8px;
 }
 .download-metrics-float {
-  position: fixed;
-  right: 24px;
-  bottom: 84px;
+  position: absolute;
+  left: 0;
+  bottom: 8px;
+  max-height: min(420px, 65vh);
+  overflow: auto;
   width: 304px;
   max-width: calc(100vw - 48px);
   z-index: 30;
@@ -239,8 +243,13 @@ html[data-theme='dark'] .download-metrics-float {
   margin: 0;
   white-space: nowrap;
 }
-.download-metrics-float.is-collapsed {
+.download-status-bar .download-metrics-float.is-collapsed {
+  position: static;
+  flex: none;
   width: auto;
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 .download-metrics-expand {
   display: flex;
@@ -273,29 +282,11 @@ html[data-theme='dark'] .download-metrics-float {
   outline-offset: 3px;
 }
 @media (max-width: 900px) {
-  .download-metrics-float {
-    right: 18px;
-    bottom: 84px;
-    width: 280px;
+  .download-status-bar {
+    flex-wrap: wrap;
   }
-}
-@media (max-width: 700px), (max-height: 650px) {
-  .download-task-content::after,
-  .download-task-content:has(> .download-metrics-float.is-collapsed)::after {
-    height: 16px;
-  }
-  .download-metrics-float {
-    position: static;
-    width: 100%;
-    max-width: none;
-    margin-top: 20px;
-    box-shadow: none;
-  }
-  .download-metrics-float.is-collapsed {
-    width: 100%;
-  }
-  .download-metrics-expand {
-    justify-content: space-between;
+  .download-metrics-expand > span:not(.anticon) {
+    display: none;
   }
 }
 .downloads-page .download-controls {
@@ -310,14 +301,12 @@ html[data-theme='dark'] .download-metrics-float {
   justify-content: flex-end;
 }
 .download-pagination {
-  flex-shrink: 0;
+  margin-left: auto;
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 56px;
   padding: 12px 0;
-  margin-top: 12px;
-  border-top: 1px solid var(--ws-border);
   background: var(--app-canvas);
 }
 .download-pagination .ant-pagination {
@@ -661,9 +650,35 @@ html[data-theme='dark'] .download-metrics-float {
 }
 .download-card-progress > small {
   color: var(--transfer-signal);
-  display: block;
-  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
   margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.download-card-progress > small span {
+  color: var(--ws-muted);
+}
+.download-card-summary {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.download-card-summary span {
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+.download-task-grid .download-card-summary span:empty {
+  display: none;
+}
+.download-task-card.task-running {
+  border-color: color-mix(in srgb, var(--transfer-signal) 42%, var(--ws-border));
+}
+.download-task-list .download-card-actions .ant-btn {
+  padding-inline: 5px;
 }
 .download-card-error {
   color: var(--ws-danger);

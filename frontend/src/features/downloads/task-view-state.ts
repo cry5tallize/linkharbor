@@ -17,7 +17,7 @@ export function saveTaskSort(value: string) {
     // The current view still uses the chosen order.
   }
 }
-export const downloadMetricsView = { collapsed: false };
+export const downloadMetricsView: { collapsed?: boolean } = {};
 const contexts = new Map<
   string,
   { selecting: boolean; selected: Map<string, DownloadTask>; layout: TaskLayout; pageSize: number }
@@ -53,5 +53,5 @@ export function saveTaskView(
 export function resetTaskViews() {
   contexts.clear();
   pages.clear();
-  downloadMetricsView.collapsed = false;
+  downloadMetricsView.collapsed = undefined;
 }

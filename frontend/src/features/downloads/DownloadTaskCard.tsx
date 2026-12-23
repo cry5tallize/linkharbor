@@ -7,6 +7,7 @@ import {
   ExclamationCircleOutlined,
   ClockCircleOutlined,
   DownloadOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import { DownloadState, MediaKind, type DownloadTask } from '@/shared/contracts';
 import { NoteCover } from '@/shared/components/NoteCover';
@@ -16,6 +17,12 @@ import { downloadMediaURL } from './api';
 import { LocalVideoCover } from './LocalVideoCover';
 import { useTaskProgress, useTaskSpeed, isFinishedDownload } from './progress-store';
 import { states } from './labels';
+
+function queueLabel(position?: number) {
+  if (position === -1) return '等待同一笔记的任务结束';
+  if (position === 1) return '已到队首，等待空闲下载位';
+  return position ? '前方还有 ' + (position - 1) + ' 个任务' : '正在确认排队位置';
+}
 
 export function DownloadTaskCard({
   task: initialTask,
@@ -36,7 +43,8 @@ export function DownloadTaskCard({
   const speed = useTaskSpeed(task.id);
   const running = task.state === DownloadState.Running;
   const completed = task.state === DownloadState.Succeeded;
-  const finishedAt = task.finished_at_ms || task.started_at_ms || task.created_at_ms;
+  const finishedAt = task.finished_at_ms;
+  const canceled = task.state === DownloadState.Canceled;
   const attention = [
     DownloadState.Failed,
     DownloadState.Partial,
@@ -50,6 +58,30 @@ export function DownloadTaskCard({
     ? Math.min(100, ((done + fraction) / task.planned_items) * 100)
     : 0;
   const preview = initialTask.preview;
+  const saved =
+    preview &&
+    [
+      preview.images && preview.images + ' 张图片',
+      preview.videos && preview.videos + ' 个视频',
+      preview.motions && preview.motions + ' 个实况',
+      preview.texts && preview.texts + ' 份正文',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const fileCount = done + ' / ' + task.planned_items + ' 个文件';
+  const statusDetail = {
+    [DownloadState.Queued]: queueLabel(initialTask.queue_position),
+    [DownloadState.Resolving]: '正在准备下载内容',
+    [DownloadState.WaitingRetry]: '等待自动重试',
+    [DownloadState.Paused]: '恢复后继续下载',
+    [DownloadState.Interrupted]: '可恢复下载',
+    [DownloadState.Failed]: '可重试失败文件',
+    [DownloadState.Partial]: '可重试失败文件',
+    [DownloadState.Succeeded]: saved || '已完成 ' + done + ' 个文件',
+    [DownloadState.Canceled]: done ? '已完成 ' + done + ' 个文件' : '未完成任何文件',
+    [DownloadState.Running]: '',
+    [DownloadState.Unknown]: '等待状态更新',
+  }[task.state];
   const image = preview?.files?.find((file) => file.kind === MediaKind.MediaImage);
   const video = preview?.files?.find((file) =>
     [MediaKind.MediaVideo, MediaKind.MediaMotion].includes(file.kind),
@@ -62,6 +94,8 @@ export function DownloadTaskCard({
     <PauseCircleOutlined />
   ) : running ? (
     <DownloadOutlined />
+  ) : canceled ? (
+    <StopOutlined />
   ) : (
     <ClockCircleOutlined />
   );
@@ -80,7 +114,7 @@ export function DownloadTaskCard({
           {icon}
           {states[task.state]?.label || '未知'}
         </span>
-        {isFinishedDownload(task.state) && (
+        {isFinishedDownload(task.state) && !!finishedAt && (
           <time className="download-card-finished-at" title={formatTime(finishedAt)}>
             {new Date(finishedAt).toLocaleString('zh-CN', {
               month: '2-digit',
@@ -136,7 +170,7 @@ export function DownloadTaskCard({
           <span className="download-card-file-count">
             {task.planned_items} 个文件{preview?.reused ? ' · ' + preview.reused + ' 项复用' : ''}
           </span>
-          {featured && running && (
+          {featured && running && speed > 0 && (
             <strong className="download-card-rate">
               {formatBytes(Math.round(speed))}
               <small>/s</small>
@@ -145,45 +179,49 @@ export function DownloadTaskCard({
         </div>
       </div>
       {attention && (
-        <p className="download-card-error">
+        <p className="download-card-error" title={task.failure?.message}>
           {task.failure?.message ||
             (task.state === DownloadState.Interrupted
-              ? '下载已中断，可继续下载'
-              : task.failed_items + ' 个文件未完成')}
+              ? '上次下载未正常结束'
+              : task.failed_items
+                ? task.failed_items + ' 个文件未完成'
+                : '下载未完成，请查看任务详情')}
         </p>
       )}
       <div className="download-card-progress">
-        <div>
-          <span>
-            {completed
-              ? '已保存 ' + formatBytes(task.completed_bytes)
-              : `${done} / ${task.planned_items} 个文件`}
-          </span>
-          <strong>{task.planned_items ? Math.round(percent) + '%' : '—'}</strong>
-        </div>
-        <Progress
-          percent={percent}
-          showInfo={false}
-          size="small"
-          strokeColor={
-            attention
-              ? 'var(--ws-danger)'
-              : completed
-                ? 'var(--ws-success)'
-                : running
-                  ? 'var(--transfer-signal)'
-                  : 'var(--ws-muted)'
-          }
-        />
-        {running && (
-          <small>
-            {featured
-              ? remaining
-                ? '当前文件约剩 ' +
-                  (remaining < 60 ? remaining + ' 秒' : Math.ceil(remaining / 60) + ' 分钟')
-                : '正在传输'
-              : formatBytes(Math.round(speed)) + '/s'}
-          </small>
+        {running ? (
+          <>
+            <div>
+              <span>{fileCount}</span>
+              <strong>{task.planned_items ? Math.floor(percent) + '%' : '—'}</strong>
+            </div>
+            <Progress
+              percent={percent}
+              showInfo={false}
+              size="small"
+              strokeColor="var(--transfer-signal)"
+            />
+            <small>
+              {speed > 0 ? !featured && formatBytes(Math.round(speed)) + '/s' : '等待速度采样'}
+              {remaining > 0 && (
+                <span>
+                  当前文件约剩{' '}
+                  {remaining < 60 ? remaining + ' 秒' : Math.ceil(remaining / 60) + ' 分钟'}
+                </span>
+              )}
+            </small>
+          </>
+        ) : (
+          <section className="download-card-summary">
+            <strong>{statusDetail}</strong>
+            <span>
+              {completed || canceled
+                ? task.completed_bytes
+                  ? formatBytes(task.completed_bytes)
+                  : ''
+                : fileCount}
+            </span>
+          </section>
         )}
       </div>
       <div className="download-card-footer">
@@ -193,9 +231,9 @@ export function DownloadTaskCard({
           icon={<EyeOutlined />}
           onClick={() => onOpen()}
           aria-label={'查看下载内容：' + (task.title || task.note_id)}
-          title="预览已保存内容"
+          title={attention ? '查看失败原因和文件明细' : '预览已保存内容'}
         >
-          <span className="download-card-preview-label">预览</span>
+          <span className="download-card-preview-label">{attention ? '查看详情' : '预览'}</span>
         </Button>
         <div className="download-card-actions">{actions}</div>
       </div>

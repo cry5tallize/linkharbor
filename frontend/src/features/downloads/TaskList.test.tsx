@@ -151,6 +151,35 @@ beforeEach(() => {
 });
 
 describe('task list commands and filters', () => {
+  it('shows queue position, claim waits and saved media instead of inactive progress bars', async () => {
+    vi.mocked(listDownloadTasks).mockResolvedValue(
+      page([
+        { ...task('队首', DownloadState.Queued), queue_position: 1 },
+        { ...task('等待中', DownloadState.Queued), queue_position: 23 },
+        { ...task('重复笔记', DownloadState.Queued), queue_position: -1 },
+        {
+          ...task('旅行记录', DownloadState.Succeeded),
+          preview: {
+            images: 7,
+            videos: 1,
+            texts: 0,
+            extras: 0,
+            motions: 0,
+            files: [],
+            reused: 0,
+            cover_url: '',
+            active_millis: null,
+          },
+        },
+      ]),
+    );
+    renderTasks();
+    expect(await screen.findByText('前方还有 22 个任务')).toBeInTheDocument();
+    expect(screen.getByText('已到队首，等待空闲下载位')).toBeInTheDocument();
+    expect(screen.getByText('等待同一笔记的任务结束')).toBeInTheDocument();
+    expect(screen.getByText('7 张图片 · 1 个视频')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
   it('filters from metrics and clears only ended records across pages after confirmation', async () => {
     const first = page([task('first', DownloadState.Succeeded)], true, 2);
     first.facets.ended = 2;
@@ -178,6 +207,7 @@ describe('task list commands and filters', () => {
     await within(dialog).findByText(/部分任务未返回结果/);
     fireEvent.click(within(dialog).getByLabelText('关闭', { selector: 'button' }));
     const metrics = await screen.findByLabelText('下载实时指标');
+    fireEvent.click(within(metrics).getByLabelText('展开下载指标'));
     fireEvent.click(within(metrics).getByText('异常'));
     await waitFor(() =>
       expect(listDownloadTasks).toHaveBeenLastCalledWith(
@@ -456,7 +486,9 @@ describe('task list commands and filters', () => {
     await screen.findByLabelText('下载任务分页');
     const content = screen.getByLabelText('下载任务内容');
     const footer = screen.getByLabelText('下载任务分页');
-    expect(content.parentElement).toBe(footer.parentElement);
+    const statusBar = footer.closest('.download-status-bar');
+    expect(content.parentElement).toBe(statusBar?.parentElement);
+    expect(statusBar).toContainElement(screen.getByLabelText('展开下载指标'));
     expect(content.contains(footer)).toBe(false);
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '每页任务数' }));
     fireEvent.click(await screen.findByText('50 条/页'));

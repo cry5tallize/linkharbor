@@ -203,6 +203,11 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 			p.NextAtMS = last.HistoryAtMS
 		}
 	}
+	if input.Page > 0 && !history {
+		if err := populateQueuePositions(ctx, tx, p.Items); err != nil {
+			return p, err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return p, err
 	}
@@ -221,6 +226,39 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	}
 	return p, nil
 }
+
+func populateQueuePositions(ctx context.Context, tx *sql.Tx, tasks []downloads.Task) error {
+	visible := make(map[string]*downloads.Task)
+	var ids []string
+	for i := range tasks {
+		if tasks[i].State == downloads.Queued {
+			visible[tasks[i].ID] = &tasks[i]
+			ids = append(ids, tasks[i].ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, query("downloads/queue_positions"), string(raw))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var position int
+		if err := rows.Scan(&id, &position); err != nil {
+			return err
+		}
+		visible[id].QueuePosition = position
+	}
+	return rows.Err()
+}
+
 func (s *Store) RecordDownloadDuration(ctx context.Context, id string, milliseconds int64) error {
 	_, err := s.writer.ExecContext(ctx, query("downloads/record_duration"), milliseconds, id)
 	return err

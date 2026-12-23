@@ -142,6 +142,21 @@ func TestDownloadSmartOrderBeforePagination(t *testing.T) {
 			if task.ID != want {
 				t.Fatalf("page %d row %d: got %s, want %s", page, i, task.ID, want)
 			}
+			if task.QueuePosition != (page-1)*20+i {
+				t.Fatalf("%s: unexpected queue position %d", task.ID, task.QueuePosition)
+			}
 		}
+	}
+	filter := downloads.ListInput{Limit: 20, Page: 1, Search: "task-198", Sort: "newest"}
+	p, err := s.ListDownloadTasks(ctx, filter, false)
+	if err != nil || len(p.Items) != 1 || p.Items[0].QueuePosition != 199 {
+		t.Fatal("search must preserve global position", p, err)
+	}
+	if _, err := s.writer.ExecContext(ctx, "INSERT INTO note_claims(note_id,task_id,acquired_at_ms) VALUES (?,'task-199',1)", payload.Note.ID); err != nil {
+		t.Fatal(err)
+	}
+	p, err = s.ListDownloadTasks(ctx, filter, false)
+	if err != nil || len(p.Items) != 1 || p.Items[0].QueuePosition != -1 {
+		t.Fatal("claimed notes are not ready", p, err)
 	}
 }

@@ -121,7 +121,7 @@ const commandKinds = [
 ];
 const eligibleFor = (task: DownloadTask, kind: DownloadBatchAction) =>
   kind === DownloadBatchAction.ActionPause
-    ? [DownloadState.Queued, DownloadState.Running].includes(task.state)
+    ? isActiveDownload(task.state)
     : kind === DownloadBatchAction.ActionResume
       ? [DownloadState.Paused, DownloadState.Interrupted].includes(task.state)
       : [DownloadState.Failed, DownloadState.Partial].includes(task.state);
@@ -234,14 +234,14 @@ export function TaskList() {
     setDeleteIDs(ids);
   };
   const [pageSize, setPageSize] = useState(() => taskViewState('downloads').pageSize);
-  const scopeFor = (size: number) =>
+  const scopeFor = (size: number, targetGroup = group, targetState = state) =>
     JSON.stringify([
-      state,
+      targetState,
       noteID,
       settledSearch,
       cutoff,
       batchID,
-      group,
+      targetGroup,
       until,
       authorID,
       size,
@@ -390,6 +390,7 @@ export function TaskList() {
   const rows =
     query.data?.items?.map((task) => ({
       ...overlayProgress(task, progressStore.snapshot().tasks),
+      queue_position: task.queue_position,
       preview: task.preview,
     })) ?? [];
   const matching = rows.filter((task) => {
@@ -434,7 +435,7 @@ export function TaskList() {
   const featuredID = filtered[0]?.state === DownloadState.Running ? filtered[0].id : undefined;
   const renderTask = (task: DownloadTask) => {
     const failed = [DownloadState.Failed, DownloadState.Partial].includes(task.state);
-    const pausable = [DownloadState.Queued, DownloadState.Running].includes(task.state);
+    const pausable = isActiveDownload(task.state);
     const resumable = [DownloadState.Paused, DownloadState.Interrupted].includes(task.state);
     const cancellable = pausable || resumable;
     const busy =
@@ -509,7 +510,9 @@ export function TaskList() {
                   loading={pendingDirectories.has(task.id)}
                   disabled={pendingDirectories.has(task.id)}
                   onClick={() => open.mutate(task.id)}
-                />
+                >
+                  打开目录
+                </Button>
               </Tooltip>
             )}
             <Dropdown
@@ -623,6 +626,14 @@ export function TaskList() {
     update({ group: value === 'all' ? undefined : value, state: undefined });
     const content = pageRoot.current?.querySelector<HTMLElement>('.download-task-content');
     if (content) content.scrollTop = 0;
+  };
+  const emptyTitles = {
+    all: '还没有下载任务',
+    transferring: '当前没有正在下载的任务',
+    waiting: '下载队列已空',
+    paused: '没有暂停的任务',
+    attention: '没有需要处理的异常',
+    ended: '暂无已结束的任务',
   };
   return (
     <div ref={pageRoot} className="page workspace-page calm-page downloads-page">
@@ -1032,16 +1043,18 @@ export function TaskList() {
                   ? '暂无已结束的任务'
                   : extraFilters
                     ? '没有找到匹配的记录'
-                    : tab === 'all'
-                      ? '还没有下载任务'
-                      : '暂无' + tabs[tab] + '任务'
+                    : emptyTitles[tab]
               }
               description={
                 extraFilters
                   ? '换个关键词或清除筛选试试。'
                   : tab === 'all'
                     ? '从笔记库选择你想保存的内容。'
-                    : '可以在全部任务中查看其他记录。'
+                    : tab === 'attention'
+                      ? '失败、部分完成或中断的任务会显示在这里。'
+                      : tab === 'ended'
+                        ? '完成或取消的下载会显示在这里。'
+                        : '可以在全部任务中查看其他记录。'
               }
               action={extraFilters ? '清除筛选' : tab === 'all' ? '前往笔记库' : '查看全部任务'}
               onAction={() =>
@@ -1054,43 +1067,63 @@ export function TaskList() {
             />
           )
         )}
+      </div>
+      <footer className="download-status-bar">
         <DownloadMetrics
           hidden={!!params.get('task') || !!redownload}
           counts={counts}
           filtered={scoped}
           onFilter={switchTab}
         />
-      </div>
-      {!!query.data && query.data.total > 0 && (
-        <nav className="download-pagination" aria-label="下载任务分页">
-          <Pagination
-            current={currentPage}
-            total={query.data.total}
-            pageSize={pageSize}
-            pageSizeOptions={[20, 50, 100]}
-            showSizeChanger={{ 'aria-label': '每页任务数' }}
-            showLessItems
-            responsive
-            disabled={pager.isPending || query.isFetching || query.isPlaceholderData}
-            onChange={changePage}
-            itemRender={(page, type, original) =>
-              type === 'page' ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className="download-page-button"
-                  aria-label={'第 ' + page + ' 页'}
-                  aria-current={page === currentPage ? 'page' : undefined}
-                >
-                  {page}
-                </button>
-              ) : (
-                original
-              )
-            }
-          />
-        </nav>
-      )}
+        {!!query.data && query.data.total > 0 && (
+          <nav className="download-pagination" aria-label="下载任务分页">
+            {currentPage > 1 && !!counts?.transferring && (
+              <Button
+                type="link"
+                disabled={pager.isPending}
+                onClick={() => {
+                  const target = scopeFor(
+                    pageSize,
+                    DownloadGroup.GroupTransferring,
+                    DownloadState.Unknown,
+                  );
+                  rememberTaskPage(target, 1);
+                  setPageChoice({ scope: target, page: 1, fresh: true });
+                  switchTab('transferring');
+                }}
+              >
+                返回下载中
+              </Button>
+            )}
+            <Pagination
+              current={currentPage}
+              total={query.data.total}
+              pageSize={pageSize}
+              pageSizeOptions={[20, 50, 100]}
+              showSizeChanger={{ 'aria-label': '每页任务数' }}
+              showLessItems
+              responsive
+              disabled={pager.isPending || query.isFetching || query.isPlaceholderData}
+              onChange={changePage}
+              itemRender={(page, type, original) =>
+                type === 'page' ? (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className="download-page-button"
+                    aria-label={'第 ' + page + ' 页'}
+                    aria-current={page === currentPage ? 'page' : undefined}
+                  >
+                    {page}
+                  </button>
+                ) : (
+                  original
+                )
+              }
+            />
+          </nav>
+        )}
+      </footer>
       {quick && (
         <QuickActionDialog
           shortcut={quick.shortcut}

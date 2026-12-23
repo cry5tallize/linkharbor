@@ -39,7 +39,7 @@ export function DownloadMetrics({
         ? '实时'
         : '采样已过期';
   const blocked = useWindowNavigationBlocked();
-  const [collapsed, setCollapsed] = useState(downloadMetricsView.collapsed);
+  const [collapsed, setCollapsed] = useState(downloadMetricsView.collapsed ?? !!onFilter);
   const [offset, setOffset] = useState<number | null>(null);
   const contentID = useId();
   const panel = useRef<HTMLElement>(null);
@@ -265,7 +265,10 @@ export function DownloadMetrics({
                     type="button"
                     disabled={!counts}
                     className={key === 'attention' && counts?.attention ? 'needs-attention' : ''}
-                    onClick={() => onFilter(key)}
+                    onClick={() => {
+                      onFilter(key);
+                      toggle();
+                    }}
                   >
                     {label}
                     <strong>{counts?.[key] ?? '—'}</strong>

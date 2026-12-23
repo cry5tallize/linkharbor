@@ -581,6 +581,7 @@ export interface Task {
     "revision": number;
     "preview"?: TaskPreview | null;
     "history_at_ms": number;
+    "queue_position"?: number;
 }
 
 export interface TaskPreview {

@@ -395,6 +395,7 @@ type Task struct {
 	Revision          int64         `json:"revision"`
 	Preview           *TaskPreview  `json:"preview,omitempty"`
 	HistoryAtMS       int64         `json:"history_at_ms"`
+	QueuePosition     int           `json:"queue_position,omitempty"` // 1-based; -1 when the note is claimed.
 }
 type SavedPreviewFile struct {
 	ID   string    `json:"id"`
