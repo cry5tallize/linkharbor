@@ -60,6 +60,15 @@ func (s *Service) ApplyBatch(ctx context.Context, input BatchCommand) (BatchResu
 		s.commands[input.RequestID] = entry
 		s.commandOrder = append(s.commandOrder, input.RequestID)
 	}
+	// Reuse one encoded selection for every shared-file check in this batch.
+	var selectedJSON string
+	if input.DeleteFiles {
+		selected, err := json.Marshal(ids)
+		if err != nil {
+			return out, err
+		}
+		selectedJSON = string(selected)
+	}
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return out, err
@@ -69,7 +78,7 @@ func (s *Service) ApplyBatch(ctx context.Context, input BatchCommand) (BatchResu
 			continue
 		}
 		if input.Action == ActionDelete {
-			counts, err := s.removeRecord(ctx, id, ids, input.DeleteFiles)
+			counts, err := s.removeRecord(ctx, id, selectedJSON, input.DeleteFiles)
 			result := CommandResult{ID: id, State: counts.State, DeletedFiles: counts.DeletedFiles, RetainedFiles: counts.RetainedFiles}
 			if err != nil {
 				result.Error = err.Error()

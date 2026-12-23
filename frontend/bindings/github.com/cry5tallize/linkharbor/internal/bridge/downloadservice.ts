@@ -9,6 +9,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as downloads$0 from "../modules/downloads/models.js";
 
+export function ActionTargets(input: downloads$0.ListInput, action: downloads$0.BatchAction): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1872913436, input, action);
+}
+
 export function ApplyBatch(input: downloads$0.BatchCommand): $CancellablePromise<downloads$0.BatchResult> {
     return $Call.ByID(1598001392, input);
 }

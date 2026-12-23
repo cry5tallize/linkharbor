@@ -13,10 +13,10 @@ type ResultRemover interface {
 	RemoveResult(context.Context, Result) (bool, error)
 }
 type RecordRemover interface {
-	RemoveDownloadRecord(context.Context, string, []string, func(Task, Item, bool) (bool, error)) (RemovalCounts, error)
+	RemoveDownloadRecord(context.Context, string, string, func(Task, Item, bool) (bool, error)) (RemovalCounts, error)
 }
 
-func (s *Service) removeRecord(ctx context.Context, id string, selected []string, deleteFiles bool) (RemovalCounts, error) {
+func (s *Service) removeRecord(ctx context.Context, id, selectedJSON string, deleteFiles bool) (RemovalCounts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.ctx.Err() != nil {
@@ -45,7 +45,7 @@ func (s *Service) removeRecord(ctx context.Context, id string, selected []string
 			return remover.RemoveResult(ctx, item.Result)
 		}
 	}
-	counts, err := repo.RemoveDownloadRecord(ctx, id, selected, cleanup)
+	counts, err := repo.RemoveDownloadRecord(ctx, id, selectedJSON, cleanup)
 	if err == nil && s.hub != nil {
 		s.hub.Remove(id)
 	}

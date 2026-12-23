@@ -12,7 +12,7 @@ import (
 )
 
 // The write transaction prevents a new file claim during inspection and cleanup.
-func (s *Store) RemoveDownloadRecord(ctx context.Context, id string, selected []string, cleanup func(downloads.Task, downloads.Item, bool) (bool, error)) (downloads.RemovalCounts, error) {
+func (s *Store) RemoveDownloadRecord(ctx context.Context, id, selectedJSON string, cleanup func(downloads.Task, downloads.Item, bool) (bool, error)) (downloads.RemovalCounts, error) {
 	out := downloads.RemovalCounts{}
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *Store) RemoveDownloadRecord(ctx context.Context, id string, selected []
 			}
 			var shared, claimed bool
 			rel := strings.ReplaceAll(filepath.Clean(item.Result.RelativePath), "\\", "/")
-			if err = tx.QueryRowContext(ctx, query("downloads/delete_file_shared"), sql.Named("selected", jsonText(selected)), sql.Named("root", outputKey(item.Result.Root)), sql.Named("relative", rel), sql.Named("target", outputKey(filepath.Join(item.Result.Root, item.Result.RelativePath))), sql.Named("task", id)).Scan(&shared, &claimed); err != nil {
+			if err = tx.QueryRowContext(ctx, query("downloads/delete_file_shared"), sql.Named("selected", selectedJSON), sql.Named("root", outputKey(item.Result.Root)), sql.Named("relative", rel), sql.Named("target", outputKey(filepath.Join(item.Result.Root, item.Result.RelativePath))), sql.Named("task", id)).Scan(&shared, &claimed); err != nil {
 				return out, err
 			}
 			if claimed {

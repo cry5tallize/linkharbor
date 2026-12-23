@@ -142,6 +142,33 @@ func (s *Store) FindDownloadRequest(ctx context.Context, id string) (downloads.T
 	}
 	return task, err
 }
+func downloadFilterArgs(input downloads.ListInput) []any {
+	return []any{
+		sql.Named("state", input.State), sql.Named("group", input.Group),
+		sql.Named("note", input.NoteID), sql.Named("author", input.AuthorID),
+		sql.Named("search", input.Search), sql.Named("since", input.SinceMS),
+		sql.Named("until", input.UntilMS), sql.Named("batch", input.BatchID),
+	}
+}
+
+func (s *Store) DownloadActionTargets(ctx context.Context, input downloads.ListInput, action downloads.BatchAction) ([]string, error) {
+	args := append(downloadFilterArgs(input), sql.Named("action", action))
+	rows, err := s.reader.QueryContext(ctx, query("downloads/action_targets"), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput, history bool) (downloads.Page, error) {
 	name := "downloads/list"
 	if history {
@@ -149,7 +176,7 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	} else if input.Group == downloads.GroupFinished && input.Sort == "" {
 		name = "downloads/finished"
 	}
-	args := []any{sql.Named("state", input.State), sql.Named("group", input.Group), sql.Named("note", input.NoteID), sql.Named("author", input.AuthorID), sql.Named("search", input.Search), sql.Named("since", input.SinceMS), sql.Named("until", input.UntilMS), sql.Named("batch", input.BatchID)}
+	args := downloadFilterArgs(input)
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return downloads.Page{}, err

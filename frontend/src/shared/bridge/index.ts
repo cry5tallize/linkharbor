@@ -129,6 +129,11 @@ export const saveDownloadPreset = (input: SaveDownloadPreset) =>
 export const deleteDownloadPreset = (id: string) => withSignal(DownloadService.DeletePreset(id));
 export const createDownloadTask = (input: CreateDownloadTask) =>
   withSignal(DownloadService.CreateTask(input));
+export const downloadActionTargets = (
+  input: DownloadListInput,
+  action: DownloadCommand['action'],
+  signal?: AbortSignal,
+) => withSignal(DownloadService.ActionTargets(input, action), signal);
 export const listDownloadTasks = (input: DownloadListInput, signal?: AbortSignal) =>
   withSignal(DownloadService.ListTasks(input), signal);
 export const queryDownloadHistory = (input: DownloadListInput, signal?: AbortSignal) =>

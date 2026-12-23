@@ -50,7 +50,7 @@ func TestBatchCommandsAreBoundedPartialAndIdempotent(t *testing.T) {
 
 type removalRepository struct{ *commandRepository }
 
-func (r *removalRepository) RemoveDownloadRecord(_ context.Context, id string, _ []string, _ func(Task, Item, bool) (bool, error)) (RemovalCounts, error) {
+func (r *removalRepository) RemoveDownloadRecord(_ context.Context, id string, _ string, _ func(Task, Item, bool) (bool, error)) (RemovalCounts, error) {
 	t, ok := r.tasks[id]
 	if !ok {
 		return RemovalCounts{}, nil

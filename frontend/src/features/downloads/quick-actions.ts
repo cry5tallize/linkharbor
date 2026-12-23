@@ -1,10 +1,5 @@
-import {
-  DownloadBatchAction as Action,
-  DownloadGroup,
-  DownloadState as State,
-  type DownloadListInput,
-} from '@/shared/contracts';
-import { applyDownloadCommand, listDownloadTasks } from './api';
+import { DownloadBatchAction as Action, DownloadState as State } from '@/shared/contracts';
+import { applyDownloadCommand } from './api';
 
 export const shortcuts = [
   {
@@ -33,36 +28,6 @@ export const shortcuts = [
   },
 ];
 export type Shortcut = (typeof shortcuts)[number];
-
-// Freeze the target IDs before confirmation. The chronological cursor stays
-// stable when tasks change state, unlike offsets into the smart order.
-export async function collectTargets(
-  input: DownloadListInput,
-  shortcut: Shortcut,
-  signal: AbortSignal,
-) {
-  const cursor = { ...input, limit: 200, page: 0, sort: '', before_at_ms: 0, before_id: '' };
-  if (!input.state && input.group === DownloadGroup.GroupAll) {
-    cursor.group =
-      shortcut.action === Action.ActionPause
-        ? DownloadGroup.GroupActive
-        : DownloadGroup.GroupAttention;
-    if (shortcut.action === Action.ActionResume) cursor.group = DownloadGroup.GroupOngoing;
-    if (shortcut.action === Action.ActionDelete) cursor.group = DownloadGroup.GroupEnded;
-  }
-  const ids = new Set<string>();
-  for (;;) {
-    const page = await listDownloadTasks(cursor, signal);
-    for (const task of page.items ?? []) {
-      if (shortcut.states.includes(task.state)) ids.add(task.id);
-    }
-    if (!page.has_more) return [...ids];
-    if (!page.next_id || !page.next_at_ms || page.next_id === cursor.before_id)
-      throw new Error('任务列表已变化，请刷新后重试');
-    cursor.before_at_ms = page.next_at_ms;
-    cursor.before_id = page.next_id;
-  }
-}
 
 export async function executeTargets(
   action: Action,

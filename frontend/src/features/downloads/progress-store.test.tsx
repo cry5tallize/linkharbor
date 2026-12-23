@@ -20,6 +20,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('download progress subscriptions and speed', () => {
+  it('shares unchanged maps and keeps replacement and eviction snapshots immutable', () => {
+    const live = task('live', 30, 2);
+    progressStore.merge([live], true);
+    const before = progressStore.snapshot();
+    progressStore.merge([], true);
+    progressStore.merge([live, task('live', 1, 1)], true);
+    expect(progressStore.snapshot()).toBe(before);
+    progressStore.merge([], false);
+    expect(progressStore.snapshot().tasks).toBe(before.tasks);
+    expect(progressStore.snapshot().connected).toBe(false);
+    progressStore.merge([], true, true);
+    expect(progressStore.snapshot().tasks.size).toBe(0);
+    expect(before.tasks.get('live')).toBe(live);
+    progressStore.merge(
+      Array.from({ length: 129 }, (_, i) => ({
+        ...task(String(i), i),
+        state: DownloadState.Succeeded,
+      })),
+    );
+    expect(progressStore.snapshot().tasks.size).toBe(128);
+    expect(progressStore.snapshot().tasks.has('0')).toBe(false);
+  });
   it('updates only the affected task without rerendering the list membership or another row', () => {
     const a = task('a'),
       b = task('b');

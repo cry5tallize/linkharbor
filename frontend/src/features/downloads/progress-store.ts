@@ -145,15 +145,19 @@ export const progressStore = {
     _at?: number,
   ) {
     void _at;
-    const next = new Map(snapshot.tasks);
-    let changed = connected !== snapshot.connected;
+    const previous = snapshot.tasks;
+    const connectionChanged = connected !== snapshot.connected;
+    if (!tasks.length && !replaceActive && !connectionChanged) return;
+    let next = previous;
+    let addedFinished = false;
     let shape = false;
     if (replaceActive) {
       const ids = new Set(tasks.map((t) => t.id));
-      for (const [id, task] of next)
+      for (const [id, task] of previous)
         if (isOngoingDownload(task.state) && !ids.has(id)) {
+          if (next === previous) next = new Map(previous);
           next.delete(id);
-          shape = changed = true;
+          shape = true;
         }
     }
     for (const task of tasks) {
@@ -168,16 +172,23 @@ export const progressStore = {
         old.transferred_bytes === task.transferred_bytes
       )
         continue;
-      if (!old || old.state !== task.state) shape = true;
+      if (!old || old.state !== task.state) {
+        shape = true;
+        if (!isOngoingDownload(task.state)) addedFinished = true;
+      }
+      if (next === previous) next = new Map(previous);
       next.set(task.id, task);
-      changed = true;
     }
-    const finished = [...next.values()]
-      .filter((t) => !isOngoingDownload(t.state))
-      .sort((a, b) => b.updated_at_ms - a.updated_at_ms);
-    for (const task of finished.slice(128)) {
-      next.delete(task.id);
-      rates.delete(task.id);
+    if (next === previous && !connectionChanged) return;
+    if (addedFinished && next.size > 128) {
+      const finished = [...next.values()].filter((t) => !isOngoingDownload(t.state));
+      if (finished.length > 128) {
+        finished.sort((a, b) => b.updated_at_ms - a.updated_at_ms);
+        for (let i = 128; i < finished.length; i++) {
+          next.delete(finished[i].id);
+          rates.delete(finished[i].id);
+        }
+      }
     }
     if (next.size > 4096) {
       const oldest = [...next.values()].sort(
@@ -190,7 +201,6 @@ export const progressStore = {
         rates.delete(task.id);
       }
     }
-    if (!changed) return;
     snapshot = { tasks: next, connected };
     if (shape) structure++;
     if (!connected) {

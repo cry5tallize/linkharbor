@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/cry5tallize/linkharbor/internal/modules/downloads"
@@ -30,6 +31,28 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 		}
 		if _, err := s.writer.ExecContext(ctx, "UPDATE download_tasks SET state=?,created_at_ms=?,started_at_ms=500,finished_at_ms=? WHERE id=?", state, 2000-int(state), finished, id); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		action downloads.BatchAction
+		filter downloads.ListInput
+		want   []string
+	}{
+		{downloads.ActionPause, downloads.ListInput{Page: 2, Limit: 1}, []string{"state-01", "state-02", "state-03", "state-05"}},
+		{downloads.ActionPause, downloads.ListInput{Group: downloads.GroupWaiting}, []string{"state-01", "state-05"}},
+		{downloads.ActionResume, downloads.ListInput{}, []string{"state-04", "state-10"}},
+		{downloads.ActionResume, downloads.ListInput{Group: downloads.GroupAttention}, []string{"state-10"}},
+		{downloads.ActionRetry, downloads.ListInput{Group: downloads.GroupAttention}, []string{"state-07", "state-08"}},
+		{downloads.ActionRetry, downloads.ListInput{Group: downloads.GroupPaused, State: downloads.Failed}, []string{"state-08"}},
+		{downloads.ActionDelete, downloads.ListInput{Group: downloads.GroupFinished}, []string{"state-06", "state-09"}},
+		{downloads.ActionDelete, downloads.ListInput{Search: "UNIFIED state-09", NoteID: payload.Note.ID, SinceMS: 1000, UntilMS: 1001}, []string{"state-09"}},
+		{downloads.ActionDelete, downloads.ListInput{UntilMS: 1000}, nil},
+		{downloads.ActionDelete, downloads.ListInput{BatchID: "other"}, nil},
+		{downloads.ActionPause, downloads.ListInput{AuthorID: "other"}, nil},
+	} {
+		got, err := s.DownloadActionTargets(ctx, tc.filter, tc.action)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Fatalf("targets %+v: got %v, err=%v", tc, got, err)
 		}
 	}
 	for _, tc := range []struct {

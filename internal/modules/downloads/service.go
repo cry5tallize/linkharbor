@@ -21,6 +21,7 @@ type Repository interface {
 	GetDownloadTask(context.Context, string) (Task, error)
 	FindDownloadRequest(context.Context, string) (Task, error)
 	ListDownloadTasks(context.Context, ListInput, bool) (Page, error)
+	DownloadActionTargets(context.Context, ListInput, BatchAction) ([]string, error)
 	ActiveDownloadTasks(context.Context) ([]Task, error)
 	ClaimDownloadTask(context.Context) (Task, error)
 	DownloadItems(context.Context, string) ([]Item, error)
@@ -560,11 +561,26 @@ func (s *Service) List(ctx context.Context, input ListInput, history bool) (Page
 	if input.Limit == 0 {
 		input.Limit = 50
 	}
-	if input.Limit < 1 || input.Limit > 200 || input.Page < 0 || input.Page > 1000000 || (input.Page > 0 && (input.BeforeAtMS != 0 || input.BeforeID != "")) || input.BeforeAtMS < 0 || input.SinceMS < 0 || input.UntilMS < 0 || (input.UntilMS > 0 && input.UntilMS <= input.SinceMS) || input.Group < GroupAll || input.Group > GroupEnded || (input.Sort != "" && (history || input.Page == 0 || (input.Sort != "smart" && input.Sort != "newest" && input.Sort != "oldest"))) || len(input.Search) > 512 || len(input.BatchID) > 128 || (input.BeforeAtMS == 0) != (input.BeforeID == "") || input.State < 0 || input.State > Interrupted {
+	if !validFilters(input) || input.Limit < 1 || input.Limit > 200 || input.Page < 0 || input.Page > 1000000 || (input.Page > 0 && (input.BeforeAtMS != 0 || input.BeforeID != "")) || input.BeforeAtMS < 0 || (input.Sort != "" && (history || input.Page == 0 || (input.Sort != "smart" && input.Sort != "newest" && input.Sort != "oldest"))) || (input.BeforeAtMS == 0) != (input.BeforeID == "") {
 		return Page{}, errors.New("无效的下载查询参数")
 	}
 	return s.repository.ListDownloadTasks(ctx, input, history)
 }
+
+func validFilters(input ListInput) bool {
+	return input.SinceMS >= 0 && input.UntilMS >= 0 && (input.UntilMS == 0 || input.UntilMS > input.SinceMS) &&
+		input.Group >= GroupAll && input.Group <= GroupEnded && input.State >= 0 && input.State <= Interrupted &&
+		len(input.Search) <= 512 && len(input.BatchID) <= 128
+}
+
+// ActionTargets snapshots all eligible IDs across pages before confirmation.
+func (s *Service) ActionTargets(ctx context.Context, input ListInput, action BatchAction) ([]string, error) {
+	if !validFilters(input) || action < ActionPause || action > ActionDelete {
+		return nil, errors.New("无效的批量任务筛选条件")
+	}
+	return s.repository.DownloadActionTargets(ctx, input, action)
+}
+
 func (s *Service) Stop(ctx context.Context, id string, state State) (Task, error) {
 	if state != Paused && state != Canceled {
 		return Task{}, ErrConflict

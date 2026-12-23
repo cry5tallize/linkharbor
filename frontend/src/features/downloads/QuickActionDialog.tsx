@@ -2,7 +2,8 @@ import { App, Alert } from 'antd';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { DownloadBatchAction, type DownloadListInput } from '@/shared/contracts';
 import { AppModal } from '@/shared/components/AppModal';
-import { collectTargets, executeTargets, type Shortcut } from './quick-actions';
+import { executeTargets, type Shortcut } from './quick-actions';
+import { downloadActionTargets } from './api';
 import { states } from './labels';
 
 export function QuickActionDialog({
@@ -24,7 +25,7 @@ export function QuickActionDialog({
   const clearing = shortcut.action === DownloadBatchAction.ActionDelete;
   const targets = useQuery({
     queryKey: ['download-action-targets', input, shortcut.action],
-    queryFn: ({ signal }) => collectTargets(input, shortcut, signal),
+    queryFn: ({ signal }) => downloadActionTargets(input, shortcut.action, signal),
     gcTime: 0,
     staleTime: Infinity,
     retry: false,

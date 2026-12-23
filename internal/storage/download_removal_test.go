@@ -75,7 +75,7 @@ func TestRemoveDownloadRecordModesAndSharedFiles(t *testing.T) {
 					return e.RemoveResult(ctx, i.Result)
 				}
 			}
-			out, err := s.RemoveDownloadRecord(ctx, "first", []string{"first"}, cleanup)
+			out, err := s.RemoveDownloadRecord(ctx, "first", jsonText([]string{"first"}), cleanup)
 			if mode == "changed" {
 				if err == nil {
 					t.Fatal("changed file removed")

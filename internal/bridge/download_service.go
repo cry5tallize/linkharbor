@@ -127,6 +127,12 @@ func (s *DownloadService) OpenFile(ctx context.Context, taskID, itemID string) e
 func (s *DownloadService) ListTaskItems(ctx context.Context, id string) ([]downloads.Item, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]downloads.Item, error) { return d.Items(ctx, id) })
 }
+func (s *DownloadService) ActionTargets(ctx context.Context, input downloads.ListInput, action downloads.BatchAction) ([]string, error) {
+	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) ([]string, error) {
+		return d.ActionTargets(ctx, input, action)
+	})
+}
+
 func (s *DownloadService) ListTasks(ctx context.Context, i downloads.ListInput) (downloads.Page, error) {
 	return withDownloads(ctx, s.backend, func(ctx context.Context, d *downloads.Service) (downloads.Page, error) { return d.List(ctx, i, false) })
 }

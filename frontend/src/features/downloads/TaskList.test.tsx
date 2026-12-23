@@ -14,6 +14,7 @@ import {
 import { TaskList } from './TaskList';
 import {
   listDownloadTasks,
+  downloadActionTargets,
   resumeDownload,
   openDownloadDirectory,
   applyDownloadCommand,
@@ -25,6 +26,7 @@ import { executeTargets } from './quick-actions';
 
 vi.mock('./api', () => ({
   listDownloadTasks: vi.fn(),
+  downloadActionTargets: vi.fn(),
   pauseDownload: vi.fn(),
   resumeDownload: vi.fn(),
   cancelDownload: vi.fn(),
@@ -146,6 +148,7 @@ beforeEach(() => {
   progressStore.reset();
   progressStore.merge([], true);
   vi.mocked(listDownloadTasks).mockReset();
+  vi.mocked(downloadActionTargets).mockReset();
   vi.mocked(applyDownloadCommand).mockReset();
   vi.mocked(listDownloadTasks).mockResolvedValue(page([]));
 });
@@ -183,16 +186,21 @@ describe('task list commands and filters', () => {
   it('filters from metrics and clears only ended records across pages after confirmation', async () => {
     const first = page([task('first', DownloadState.Succeeded)], true, 2);
     first.facets.ended = 2;
-    const last = page([task('last', DownloadState.Canceled)]);
-    vi.mocked(listDownloadTasks).mockImplementation(async (input) =>
-      input.before_id ? last : first,
-    );
+    vi.mocked(listDownloadTasks).mockResolvedValue(first);
+    vi.mocked(downloadActionTargets).mockResolvedValue(['first', 'last']);
     vi.mocked(applyDownloadCommand).mockResolvedValue({ items: [] });
     renderTasks('/downloads?group=ended&q=旅行');
     fireEvent.click(await screen.findByText('清除已结束记录'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/搜索“旅行”/)).toBeInTheDocument();
     const confirm = await within(dialog).findByText('清除 2 条');
+    expect(listDownloadTasks).toHaveBeenCalledTimes(1);
+    expect(downloadActionTargets).toHaveBeenCalledTimes(1);
+    expect(downloadActionTargets).toHaveBeenCalledWith(
+      expect.objectContaining({ group: 9, search: '旅行' }),
+      DownloadBatchAction.ActionDelete,
+      expect.any(AbortSignal),
+    );
     expect(applyDownloadCommand).not.toHaveBeenCalled();
     fireEvent.click(confirm);
     await waitFor(() =>
@@ -241,6 +249,7 @@ describe('task list commands and filters', () => {
     ]);
     result.facets.attention = 2;
     result.facets.ongoing = 1;
+    vi.mocked(downloadActionTargets).mockResolvedValue(['failed']);
     vi.mocked(listDownloadTasks).mockResolvedValue(result);
     vi.mocked(applyDownloadCommand).mockResolvedValue({
       items: [{ id: 'failed', state: DownloadState.Queued, error: '' }],
