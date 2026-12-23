@@ -3,6 +3,7 @@ package downloads
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -49,6 +50,40 @@ func TestBatchCommandsAreBoundedPartialAndIdempotent(t *testing.T) {
 }
 
 type removalRepository struct{ *commandRepository }
+
+type batchRemovalRepository struct {
+	*commandRepository
+	ids []string
+}
+
+func (r *batchRemovalRepository) RemoveDownloadRecords(_ context.Context, ids []string) ([]CommandResult, error) {
+	r.calls++
+	r.ids = slices.Clone(ids)
+	results := make([]CommandResult, len(ids))
+	for i, id := range ids {
+		results[i] = CommandResult{ID: id, State: Succeeded}
+	}
+	return results, nil
+}
+
+func TestBatchRemovalEmitsOneReplayableDelta(t *testing.T) {
+	ctx := context.Background()
+	r := &batchRemovalRepository{commandRepository: &commandRepository{}}
+	h := &Hub{run: "run", pending: map[string]TaskProgress{}, metrics: newMetricSampler()}
+	s := &Service{ctx: ctx, repository: r, active: map[string]*activeTask{"active": {}}, hub: h}
+	cmd := BatchCommand{RequestID: "remove", Action: ActionDelete, TaskIDs: []string{"a", "active", "b", "a"}}
+	for i := 0; i < 2; i++ {
+		out, err := s.ApplyBatch(ctx, cmd)
+		if err != nil || len(out.Items) != 3 || out.Items[1].Error == "" || r.calls != 1 || !slices.Equal(r.ids, []string{"a", "b"}) {
+			t.Fatal(out, err, r.calls, r.ids)
+		}
+		h.flush()
+	}
+	replay := h.Since(ChangesInput{RunID: "run"})
+	if replay.NeedsResync || len(replay.Batches) != 1 || !slices.Equal(replay.Batches[0].Removed, r.ids) {
+		t.Fatal(replay)
+	}
+}
 
 func (r *removalRepository) RemoveDownloadRecord(_ context.Context, id string, _ string, _ func(Task, Item, bool) (bool, error)) (RemovalCounts, error) {
 	t, ok := r.tasks[id]

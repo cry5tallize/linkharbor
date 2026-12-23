@@ -168,6 +168,7 @@ export interface EventBatch {
     "emitted_at_ms": number;
     "needs_resync": boolean;
     "changes": TaskProgress[] | null;
+    "removed"?: string[] | null;
 }
 
 export interface ExecutionConfig {

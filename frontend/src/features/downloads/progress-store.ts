@@ -1,8 +1,48 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { DownloadProgress, DownloadMetricsSnapshot } from '@/shared/contracts';
 import { DownloadState } from '@/shared/contracts';
 
-const listeners = new Set<() => void>();
+type Listener = () => void;
+function channel() {
+  const listeners = new Set<Listener>();
+  return {
+    subscribe(listener: Listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notify: () => listeners.forEach((listener) => listener()),
+  };
+}
+
+function keyedChannel() {
+  const groups = new Map<string, Set<Listener>>();
+  return {
+    subscribe(id: string, listener: Listener) {
+      const group = groups.get(id) ?? new Set<Listener>();
+      groups.set(id, group);
+      group.add(listener);
+      return () => {
+        group.delete(listener);
+        if (!group.size) groups.delete(id);
+      };
+    },
+    notify(id: string) {
+      groups.get(id)?.forEach((listener) => listener());
+    },
+    reset() {
+      for (const group of groups.values()) group.forEach((listener) => listener());
+    },
+  };
+}
+
+const snapshots = channel();
+const membership = channel();
+const connection = channel();
+const samples = channel();
+const rows = keyedChannel();
+const speeds = keyedChannel();
 let snapshot = { tasks: new Map<string, DownloadProgress>(), connected: false };
 let structure = 0;
 const emptyMetrics = () => ({
@@ -22,7 +62,10 @@ let rates = new Map<string, number>();
 let metricsRevision = -1;
 let freshnessTimer: ReturnType<typeof setTimeout> | undefined;
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
-const notify = () => listeners.forEach((listener) => listener());
+function notifyRates(previous: Map<string, number>) {
+  for (const [id, speed] of previous) if (rates.get(id) !== speed) speeds.notify(id);
+  for (const id of rates.keys()) if (!previous.has(id)) speeds.notify(id);
+}
 export const isActiveDownload = (state: DownloadState) =>
   [
     DownloadState.Queued,
@@ -57,12 +100,10 @@ export const progressStore = {
   structure: () => structure,
   metrics: () => metrics,
   speed: (id: string) => (snapshot.connected && metrics.fresh ? rates.get(id) || 0 : 0),
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+  subscribe: snapshots.subscribe,
+  subscribeStructure: membership.subscribe,
+  subscribeTask: rows.subscribe,
+  subscribeSpeed: speeds.subscribe,
   reset() {
     releaseTimers();
     snapshot = { tasks: new Map(), connected: false };
@@ -70,7 +111,12 @@ export const progressStore = {
     metrics = emptyMetrics();
     metricsRevision = -1;
     structure++;
-    notify();
+    snapshots.notify();
+    membership.notify();
+    connection.notify();
+    samples.notify();
+    rows.reset();
+    speeds.reset();
   },
   release() {
     this.reset();
@@ -95,7 +141,12 @@ export const progressStore = {
       fresh: value.expires_at_ms > now,
       limited: value.limited,
     };
-    rates = new Map((value.rates || []).slice(0, 4096).map((r) => [r.id, r.speed]));
+    const previousRates = rates;
+    rates = new Map();
+    for (const rate of value.rates ?? []) {
+      if (rates.size >= 4096) break;
+      rates.set(rate.id, rate.speed);
+    }
     if (!metrics.fresh) {
       metrics.speed = 0;
       rates.clear();
@@ -103,9 +154,11 @@ export const progressStore = {
       freshnessTimer = setTimeout(
         () => {
           freshnessTimer = undefined;
-          rates.clear();
+          const expired = rates;
+          rates = new Map();
           metrics = { ...metrics, speed: 0, fresh: false };
-          notify();
+          notifyRates(expired);
+          samples.notify();
         },
         Math.min(value.running > 0 ? 3000 : 60000, Math.max(0, value.expires_at_ms - now)),
       );
@@ -122,21 +175,30 @@ export const progressStore = {
       historyTimer = indices.length
         ? setTimeout(prune, Math.max(1, indices[0].time + 60000 - at))
         : undefined;
-      notify();
+      samples.notify();
     };
     if (history.length)
       historyTimer = setTimeout(prune, Math.max(1, history[0].at_ms + 60000 - now));
-    notify();
+    notifyRates(previousRates);
+    samples.notify();
   },
   remove(ids: string[]) {
-    const next = new Map(snapshot.tasks);
+    let next = snapshot.tasks;
     for (const id of ids) {
+      if (!next.has(id) && !rates.has(id)) continue;
+      if (next === snapshot.tasks) next = new Map(next);
       next.delete(id);
       rates.delete(id);
     }
+    if (next === snapshot.tasks) return;
     snapshot = { ...snapshot, tasks: next };
     structure++;
-    notify();
+    membership.notify();
+    snapshots.notify();
+    for (const id of ids) {
+      rows.notify(id);
+      speeds.notify(id);
+    }
   },
   merge(
     tasks: DownloadProgress[],
@@ -149,6 +211,7 @@ export const progressStore = {
     const connectionChanged = connected !== snapshot.connected;
     if (!tasks.length && !replaceActive && !connectionChanged) return;
     let next = previous;
+    let evicted: string[] | undefined;
     let addedFinished = false;
     let shape = false;
     if (replaceActive) {
@@ -157,6 +220,7 @@ export const progressStore = {
         if (isOngoingDownload(task.state) && !ids.has(id)) {
           if (next === previous) next = new Map(previous);
           next.delete(id);
+          (evicted ??= []).push(id);
           shape = true;
         }
     }
@@ -186,6 +250,7 @@ export const progressStore = {
         finished.sort((a, b) => b.updated_at_ms - a.updated_at_ms);
         for (let i = 128; i < finished.length; i++) {
           next.delete(finished[i].id);
+          (evicted ??= []).push(finished[i].id);
           rates.delete(finished[i].id);
         }
       }
@@ -198,36 +263,54 @@ export const progressStore = {
       );
       for (const task of oldest.slice(4096)) {
         next.delete(task.id);
+        (evicted ??= []).push(task.id);
         rates.delete(task.id);
       }
     }
     snapshot = { tasks: next, connected };
-    if (shape) structure++;
+    if (shape || evicted) structure++;
     if (!connected) {
       clearTimeout(freshnessTimer);
       rates.clear();
       metrics = { ...metrics, speed: 0, fresh: false };
     }
-    notify();
+    if (connectionChanged) {
+      connection.notify();
+      speeds.reset();
+    }
+    if (!connected) samples.notify();
+    if (shape || evicted) membership.notify();
+    snapshots.notify();
+    for (const task of tasks)
+      if (next.get(task.id) === task && previous.get(task.id) !== task) rows.notify(task.id);
+    if (evicted)
+      for (const id of evicted) {
+        rows.notify(id);
+        speeds.notify(id);
+      }
   },
 };
 export const useDownloadProgress = () =>
   useSyncExternalStore(progressStore.subscribe, progressStore.snapshot);
 export const useDownloadConnection = () =>
-  useSyncExternalStore(progressStore.subscribe, () => progressStore.snapshot().connected);
+  useSyncExternalStore(connection.subscribe, () => progressStore.snapshot().connected);
 export const useDownloadStructure = () =>
-  useSyncExternalStore(progressStore.subscribe, progressStore.structure);
+  useSyncExternalStore(membership.subscribe, progressStore.structure);
 export const useDownloadMetrics = () =>
-  useSyncExternalStore(progressStore.subscribe, progressStore.metrics);
+  useSyncExternalStore(samples.subscribe, progressStore.metrics);
 export const useTaskSpeed = (id: string) =>
-  useSyncExternalStore(progressStore.subscribe, () => progressStore.speed(id));
+  useSyncExternalStore(
+    useCallback((listener: Listener) => speeds.subscribe(id, listener), [id]),
+    () => progressStore.speed(id),
+  );
 function mergeProgress<T extends DownloadProgress>(task: T, current?: DownloadProgress): T {
   if (!current || current === task || !newer(current, task)) return task;
   return { ...task, ...current };
 }
 export const useTaskProgress = <T extends DownloadProgress>(task: T) => {
-  const current = useSyncExternalStore(progressStore.subscribe, () =>
-    progressStore.snapshot().tasks.get(task.id),
+  const current = useSyncExternalStore(
+    useCallback((listener: Listener) => rows.subscribe(task.id, listener), [task.id]),
+    () => progressStore.snapshot().tasks.get(task.id),
   );
   return mergeProgress(task, current);
 };

@@ -8,7 +8,7 @@ import {
 } from '@/shared/contracts';
 import { getDownloadActive, getDownloadChanges, subscribeDownloads } from './api';
 import { overlayProgress, progressStore } from './progress-store';
-import { cancelDownloadRefresh, scheduleDownloadRefresh } from './refresh';
+import { cancelDownloadRefresh, forgetDownloads, scheduleDownloadRefresh } from './refresh';
 
 // Mounted once at application root. Routes consume the store, never SDK events.
 export function DownloadEventSync() {
@@ -58,6 +58,7 @@ export function DownloadEventSync() {
       }
       if (batch.sequence !== sequence + 1) return false;
       mergeChanges(batch.changes ?? []);
+      if (batch.removed?.length) forgetDownloads(client, batch.removed);
       progressStore.setMetrics(batch.metrics);
       sequence = batch.sequence;
       return true;

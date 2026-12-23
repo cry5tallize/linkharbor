@@ -70,7 +70,7 @@ import { TaskDrawer } from './TaskDrawer';
 import { CreateDownloadDrawer } from './CreateDrawer';
 import { AppModal } from '@/shared/components/AppModal';
 import { DownloadMetrics } from './DownloadMetrics';
-import { scheduleDownloadRefresh } from './refresh';
+import { forgetDownloads, scheduleDownloadRefresh } from './refresh';
 import { QuickActionDialog } from './QuickActionDialog';
 import { shortcuts, type Shortcut } from './quick-actions';
 import { DownloadTaskCard } from './DownloadTaskCard';
@@ -207,13 +207,13 @@ export function TaskList() {
   const [deleteIDs, setDeleteIDs] = useState<string[]>([]);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const forgetRecords = (deleted: string[]) => {
-    progressStore.remove(deleted);
-    setSelectedIDs((old) => new Map([...old].filter(([id]) => !deleted.includes(id))));
-    for (const id of deleted) {
-      client.removeQueries({ queryKey: ['download-task', id] });
-      client.removeQueries({ queryKey: ['download-items', id] });
-      client.removeQueries({ queryKey: ['download-preview-result', id] });
-    }
+    forgetDownloads(client, deleted);
+    setSelectedIDs((old) => {
+      if (!old.size) return old;
+      const next = new Map(old);
+      for (const id of deleted) next.delete(id);
+      return next;
+    });
     if (deleted.includes(params.get('task') || '')) update({ task: undefined, file: undefined });
   };
   const remove = useMutation({
@@ -227,10 +227,7 @@ export function TaskList() {
     onSuccess: (result) => {
       const deleted = (result.items || []).filter((item) => !item.error).map((item) => item.id);
       forgetRecords(deleted);
-      void client.invalidateQueries({ queryKey: ['downloads'] });
-      void client.invalidateQueries({ queryKey: ['workspace'] });
-      void client.invalidateQueries({ queryKey: ['notes'] });
-      void client.invalidateQueries({ queryKey: ['library'] });
+      if (!deleted.length) refresh();
       const kept = (result.items || []).reduce((n, item) => n + (item.retained_files || 0), 0);
       if (deleted.length)
         void message.success(
@@ -1164,13 +1161,7 @@ export function TaskList() {
           onSuccess={(ids) => {
             if (quick.shortcut.action === DownloadBatchAction.ActionDelete) forgetRecords(ids);
           }}
-          onRefresh={() => {
-            refresh();
-            if (quick.shortcut.action === DownloadBatchAction.ActionDelete) {
-              void client.invalidateQueries({ queryKey: ['notes'] });
-              void client.invalidateQueries({ queryKey: ['library'] });
-            }
-          }}
+          onRefresh={refresh}
         />
       )}
       <AppModal

@@ -18,6 +18,7 @@ type EventBatch struct {
 	EmittedAtMS   int64          `json:"emitted_at_ms"`
 	NeedsResync   bool           `json:"needs_resync"`
 	Changes       []TaskProgress `json:"changes"`
+	Removed       []string       `json:"removed,omitempty"`
 }
 type ActiveSnapshot struct {
 	Metrics  *Metrics       `json:"metrics,omitempty"`
@@ -48,6 +49,7 @@ type Hub struct {
 	run          string
 	sequence     int64
 	pending      map[string]TaskProgress
+	removed      []string
 	ring         []EventBatch
 	overflow     bool
 	emit         func(EventBatch)
@@ -96,17 +98,23 @@ func (h *Hub) Publish(t Task, immediate bool) {
 		}
 	}
 }
-func (h *Hub) Remove(id string) {
+func (h *Hub) RemoveMany(ids []string) {
 	h.mu.Lock()
-	if h.closed {
+	if h.closed || len(ids) == 0 {
 		h.mu.Unlock()
 		return
 	}
-	delete(h.metrics.tasks, id)
+	for _, id := range ids {
+		delete(h.metrics.tasks, id)
+		delete(h.pending, id)
+	}
+	if len(h.removed)+len(ids) > 256 {
+		h.overflow = true
+	} else {
+		h.removed = append(h.removed, ids...)
+	}
 	h.metrics.sample(time.Now())
 	h.metricsDirty = true
-	delete(h.pending, id)
-	h.overflow = true
 	h.mu.Unlock()
 	select {
 	case h.wake <- struct{}{}:
@@ -139,12 +147,13 @@ func (h *Hub) loop() {
 }
 func (h *Hub) flush() {
 	h.mu.Lock()
-	if len(h.pending) == 0 && !h.overflow && !h.metricsDirty {
+	if len(h.pending) == 0 && len(h.removed) == 0 && !h.overflow && !h.metricsDirty {
 		h.mu.Unlock()
 		return
 	}
 	h.sequence++
 	b := EventBatch{SchemaVersion: 2, RunID: h.run, Sequence: h.sequence, EmittedAtMS: time.Now().UnixMilli(), NeedsResync: h.overflow, Changes: make([]TaskProgress, 0, len(h.pending))}
+	b.Removed, h.removed = h.removed, nil
 	if h.metricsDirty {
 		current := h.metrics.snapshot()
 		b.Metrics = &current
@@ -214,6 +223,7 @@ func (h *Hub) Close() {
 		defer h.mu.Unlock()
 		h.closed = true
 		h.pending = nil
+		h.removed = nil
 		h.ring = nil
 		h.metrics = newMetricSampler()
 		h.metricsDirty = false

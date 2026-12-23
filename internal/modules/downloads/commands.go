@@ -60,6 +60,31 @@ func (s *Service) ApplyBatch(ctx context.Context, input BatchCommand) (BatchResu
 		s.commands[input.RequestID] = entry
 		s.commandOrder = append(s.commandOrder, input.RequestID)
 	}
+	if input.Action == ActionDelete {
+		var pending []string
+		for _, id := range ids {
+			if _, cached := entry.results[id]; !cached {
+				pending = append(pending, id)
+			}
+		}
+		// Include committed file cleanups even if a later item is canceled.
+		defer func() {
+			deleted := pending[:0]
+			for _, id := range pending {
+				if result, ok := entry.results[id]; ok && result.Error == "" && result.State != Unknown {
+					deleted = append(deleted, id)
+				}
+			}
+			if len(deleted) > 0 && s.hub != nil {
+				s.hub.RemoveMany(deleted)
+			}
+		}()
+		if repo, ok := s.repository.(batchRecordRemover); ok && !input.DeleteFiles && len(pending) > 0 {
+			if err := s.removeRecords(ctx, repo, pending, entry.results); err != nil {
+				return out, err
+			}
+		}
+	}
 	// Reuse one encoded selection for every shared-file check in this batch.
 	var selectedJSON string
 	if input.DeleteFiles {

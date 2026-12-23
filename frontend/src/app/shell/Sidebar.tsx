@@ -14,23 +14,20 @@ import {
 import { NavLink, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import icon from '@/assets/icon.webp';
-import { AccountStatus, DownloadState } from '@/shared/contracts';
+import { AccountStatus } from '@/shared/contracts';
 import { listAccounts } from '@/features/accounts/api';
-import { progressStore } from '@/features/downloads/progress-store';
+import { isActiveDownload, progressStore } from '@/features/downloads/progress-store';
 import { UserAvatar } from '@/shared/components/UserAvatar';
 import { useBootstrap } from '../bootstrap-context';
 import { preloadRoute } from '../route-preload';
 import { pageTarget } from '../navigation-state';
 
-const downloadCount = () =>
-  [...progressStore.snapshot().tasks.values()].filter((task) =>
-    [
-      DownloadState.Queued,
-      DownloadState.Resolving,
-      DownloadState.Running,
-      DownloadState.WaitingRetry,
-    ].includes(task.state),
-  ).length;
+const downloadCount = () => {
+  let count = 0;
+  for (const task of progressStore.snapshot().tasks.values())
+    if (isActiveDownload(task.state)) count++;
+  return count;
+};
 const sections = [
   [
     { path: '/', label: '工作空间', icon: <AppstoreOutlined /> },
@@ -47,7 +44,11 @@ const sections = [
 export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const location = useLocation();
   const bootstrap = useBootstrap();
-  const activeDownloads = useSyncExternalStore(progressStore.subscribe, downloadCount, () => 0);
+  const activeDownloads = useSyncExternalStore(
+    progressStore.subscribeStructure,
+    downloadCount,
+    () => 0,
+  );
   const accounts = useQuery({
     queryKey: ['accounts'],
     queryFn: ({ signal }) => listAccounts(signal),

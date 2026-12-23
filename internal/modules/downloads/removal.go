@@ -16,6 +16,40 @@ type RecordRemover interface {
 	RemoveDownloadRecord(context.Context, string, string, func(Task, Item, bool) (bool, error)) (RemovalCounts, error)
 }
 
+type batchRecordRemover interface {
+	RemoveDownloadRecords(context.Context, []string) ([]CommandResult, error)
+}
+
+func (s *Service) removeRecords(ctx context.Context, repo batchRecordRemover, ids []string, results map[string]CommandResult) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing || s.ctx.Err() != nil {
+		return ErrClosing
+	}
+	pending := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, cached := results[id]; cached {
+			continue
+		}
+		if _, active := s.active[id]; active {
+			results[id] = CommandResult{ID: id, Error: "任务尚未停止，请稍后删除"}
+			continue
+		}
+		pending = append(pending, id)
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	committed, err := repo.RemoveDownloadRecords(ctx, pending)
+	if err != nil {
+		return err
+	}
+	for _, result := range committed {
+		results[result.ID] = result
+	}
+	return nil
+}
+
 func (s *Service) removeRecord(ctx context.Context, id, selectedJSON string, deleteFiles bool) (RemovalCounts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -45,9 +79,5 @@ func (s *Service) removeRecord(ctx context.Context, id, selectedJSON string, del
 			return remover.RemoveResult(ctx, item.Result)
 		}
 	}
-	counts, err := repo.RemoveDownloadRecord(ctx, id, selectedJSON, cleanup)
-	if err == nil && s.hub != nil {
-		s.hub.Remove(id)
-	}
-	return counts, err
+	return repo.RemoveDownloadRecord(ctx, id, selectedJSON, cleanup)
 }

@@ -167,4 +167,11 @@ it('recovers a dropped batch without replaying the resync marker over the new sn
   });
   expect(getDownloadActive).toHaveBeenCalledTimes(2);
   expect(progressStore.snapshot().tasks.get('a')?.current_bytes).toBe(200);
+  client.setQueryData(['download-task', 'a'], task);
+  client.setQueryData(['download-task', 'other'], { id: 'other' });
+  act(() => emit({ ...marker, sequence: 6, needs_resync: false, removed: ['a'] }));
+  expect(progressStore.snapshot().tasks.has('a')).toBe(false);
+  await waitFor(() => expect(client.getQueryData(['download-task', 'a'])).toBeUndefined());
+  expect(client.getQueryData(['download-task', 'other'])).toBeDefined();
+  expect(getDownloadActive).toHaveBeenCalledTimes(2);
 });

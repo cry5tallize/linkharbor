@@ -20,6 +20,53 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('download progress subscriptions and speed', () => {
+  it('notifies only the changed ID and channel, including expiry and removal', () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    progressStore.merge([task('a'), task('b')], true);
+    const row = vi.fn(),
+      other = vi.fn(),
+      rate = vi.fn(),
+      structure = vi.fn();
+    const off = [
+      progressStore.subscribeTask('a', row),
+      progressStore.subscribeTask('b', other),
+      progressStore.subscribeSpeed('a', rate),
+      progressStore.subscribeStructure(structure),
+    ];
+    try {
+      progressStore.merge([task('a', 100)]);
+      expect(row).toHaveBeenCalledTimes(1);
+      expect(other).not.toHaveBeenCalled();
+      expect(rate).not.toHaveBeenCalled();
+      expect(structure).not.toHaveBeenCalled();
+      progressStore.setMetrics({
+        revision: 1,
+        sampled_at_ms: now,
+        expires_at_ms: now + 3000,
+        window_ms: 60000,
+        running: 1,
+        queued: 0,
+        paused: 0,
+        limited: false,
+        transferred: 100,
+        rates: [{ id: 'a', speed: 100 }],
+        speed: 100,
+        history: [],
+      });
+      expect(rate).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(3000);
+      expect(rate).toHaveBeenCalledTimes(2);
+      expect(row).toHaveBeenCalledTimes(1);
+      progressStore.remove(['a']);
+      progressStore.remove(['a']);
+      expect(structure).toHaveBeenCalledTimes(1);
+      expect(row).toHaveBeenCalledTimes(2);
+      expect(other).not.toHaveBeenCalled();
+    } finally {
+      off.forEach((unsubscribe) => unsubscribe());
+    }
+  });
   it('shares unchanged maps and keeps replacement and eviction snapshots immutable', () => {
     const live = task('live', 30, 2);
     progressStore.merge([live], true);
