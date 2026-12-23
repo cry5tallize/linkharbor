@@ -280,6 +280,9 @@ export enum ItemState {
 };
 
 export interface ListFacets {
+    "transferring": number;
+    "waiting": number;
+    "ended": number;
     "all": number;
     "pending": number;
     "active": number;
@@ -302,9 +305,13 @@ export enum ListGroup {
     GroupAttention = 4,
     GroupOngoing = 5,
     GroupFinished = 6,
+    GroupTransferring = 7,
+    GroupWaiting = 8,
+    GroupEnded = 9,
 };
 
 export interface ListInput {
+    "sort"?: string;
     "limit": number;
     "page"?: number;
     "before_at_ms": number;

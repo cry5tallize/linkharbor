@@ -79,6 +79,9 @@ import {
 
 const groupNames: Record<string, DownloadGroup> = {
   all: DownloadGroup.GroupAll,
+  transferring: DownloadGroup.GroupTransferring,
+  waiting: DownloadGroup.GroupWaiting,
+  ended: DownloadGroup.GroupEnded,
   pending: DownloadGroup.GroupPending,
   active: DownloadGroup.GroupActive,
   paused: DownloadGroup.GroupPaused,
@@ -89,9 +92,24 @@ const groupNames: Record<string, DownloadGroup> = {
 const groupLabels: Record<string, string> = {
   pending: '待处理',
   active: '正在传输',
-  paused: '暂停',
-  attention: '需处理',
+  ongoing: '未结束',
+  finished: '历史记录',
 };
+const tabs = {
+  all: '全部',
+  transferring: '下载中',
+  waiting: '排队中',
+  paused: '已暂停',
+  attention: '异常',
+  ended: '已结束',
+} as const;
+function stateTab(state: DownloadState) {
+  if (state === DownloadState.Running || state === DownloadState.Resolving) return 'transferring';
+  if (state === DownloadState.Queued || state === DownloadState.WaitingRetry) return 'waiting';
+  if (state === DownloadState.Paused) return 'paused';
+  if (state === DownloadState.Succeeded || state === DownloadState.Canceled) return 'ended';
+  return 'attention';
+}
 const commandKinds = [
   DownloadBatchAction.ActionPause,
   DownloadBatchAction.ActionResume,
@@ -131,20 +149,13 @@ export function TaskList() {
   ) as DownloadState;
   const groupName = params.get('group') || 'all';
   const group = groupNames[groupName] ?? DownloadGroup.GroupAll;
-  const tab =
-    state !== DownloadState.Unknown
-      ? isFinishedDownload(state)
-        ? 'finished'
-        : 'ongoing'
-      : group === DownloadGroup.GroupFinished
-        ? 'finished'
-        : [
-              DownloadGroup.GroupOngoing,
-              DownloadGroup.GroupActive,
-              DownloadGroup.GroupPaused,
-            ].includes(group)
-          ? 'ongoing'
-          : 'all';
+  const tab = state
+    ? stateTab(state)
+    : Object.prototype.hasOwnProperty.call(tabs, groupName)
+      ? (groupName as keyof typeof tabs)
+      : 'all';
+  const [menuID, setMenuID] = useState<string>();
+  const [sort, setSort] = useState('smart');
   const [selecting, setSelecting] = useState(() => taskViewState('downloads').selecting);
   const [selectedIDs, setSelectedIDs] = useState(
     () => new Map(taskViewState('downloads').selected),
@@ -216,7 +227,18 @@ export function TaskList() {
   };
   const [pageSize, setPageSize] = useState(() => taskViewState('downloads').pageSize);
   const scopeFor = (size: number) =>
-    JSON.stringify([state, noteID, settledSearch, cutoff, batchID, group, until, authorID, size]);
+    JSON.stringify([
+      state,
+      noteID,
+      settledSearch,
+      cutoff,
+      batchID,
+      group,
+      until,
+      authorID,
+      size,
+      sort,
+    ]);
   const scope = scopeFor(pageSize);
   const [pageChoice, setPageChoice] = useState<{ scope: string; page: number; fresh?: boolean }>(
     () => ({ scope, page: taskPage(scope) }),
@@ -228,6 +250,7 @@ export function TaskList() {
     activeScope.current = scope;
   }, [scope]);
   const input: DownloadListInput = {
+    sort,
     limit: pageSize,
     page: currentPage,
     before_at_ms: 0,
@@ -361,10 +384,12 @@ export function TaskList() {
       ...overlayProgress(task, progressStore.snapshot().tasks),
       preview: task.preview,
     })) ?? [];
-  const filtered = rows.filter((task) => {
+  const matching = rows.filter((task) => {
     if (query.isPlaceholderData) return true;
     if (state !== DownloadState.Unknown) return task.state === state;
     if (group === DownloadGroup.GroupAll) return true;
+    if (Object.prototype.hasOwnProperty.call(tabs, groupName))
+      return stateTab(task.state) === groupName;
     if (group === DownloadGroup.GroupFinished) return isFinishedDownload(task.state);
     if (group === DownloadGroup.GroupOngoing) return isOngoingDownload(task.state);
     if (group === DownloadGroup.GroupActive) return isActiveDownload(task.state);
@@ -378,12 +403,27 @@ export function TaskList() {
       ? attention
       : attention || isActiveDownload(task.state) || task.state === DownloadState.Paused;
   });
+  // Keep visible targets stable during an interaction, but always use live task data.
+  const [locked, setLocked] = useState<{ key: string; ranks: Map<string, number> }>();
+  const lockKey = scope + ':' + currentPage;
+  const hold = selecting || matching.some((task) => task.id === menuID);
+  if (hold && !query.isPlaceholderData && matching.length && locked?.key !== lockKey) {
+    setLocked({ key: lockKey, ranks: new Map(matching.map((task, i) => [task.id, i])) });
+  } else if (!hold && locked) setLocked(undefined);
+  const filtered =
+    hold && locked?.key === lockKey
+      ? matching.sort(
+          (a, b) =>
+            (locked.ranks.get(a.id) ?? locked.ranks.size) -
+            (locked.ranks.get(b.id) ?? locked.ranks.size),
+        )
+      : matching;
   const selectable = filtered.filter((task) => !pendingActions.has(task.id));
   const selectedVisible = selectable.filter((task) => selectedIDs.has(task.id)).length;
   const hiddenSelection = [...selectedIDs.keys()].filter(
     (id) => !filtered.some((task) => task.id === id),
   ).length;
-  const featuredID = filtered.find((task) => task.state === DownloadState.Running)?.id;
+  const featuredID = filtered[0]?.state === DownloadState.Running ? filtered[0].id : undefined;
   const renderTask = (task: DownloadTask) => {
     const failed = [DownloadState.Failed, DownloadState.Partial].includes(task.state);
     const pausable = [DownloadState.Queued, DownloadState.Running].includes(task.state);
@@ -465,6 +505,7 @@ export function TaskList() {
               </Tooltip>
             )}
             <Dropdown
+              onOpenChange={(open) => setMenuID(open ? task.id : undefined)}
               trigger={['click']}
               menu={{
                 items: [
@@ -527,19 +568,16 @@ export function TaskList() {
       />
     );
   };
-  const legacyGroup =
-    group !== DownloadGroup.GroupAll &&
-    group !== DownloadGroup.GroupOngoing &&
-    group !== DownloadGroup.GroupFinished;
-  const extraFilters =
+  const legacyGroup = Object.prototype.hasOwnProperty.call(groupLabels, groupName);
+  const hasFilters =
     state !== DownloadState.Unknown ||
     !!noteID ||
     !!search ||
     !!batchID ||
     !!authorID ||
     !!cutoff ||
-    !!until ||
-    legacyGroup;
+    !!until;
+  const extraFilters = hasFilters || legacyGroup;
   const clearFilters = () =>
     update({
       state: undefined,
@@ -717,32 +755,39 @@ export function TaskList() {
             onChange={(value) =>
               update({ group: value === 'all' ? undefined : value, state: undefined })
             }
-            items={[
-              {
-                key: 'all',
-                label: (
-                  <>全部{counts && <span className="download-tab-count">{counts.all}</span>}</>
-                ),
-              },
-              {
-                key: 'ongoing',
-                label: (
-                  <>
-                    下载中{counts && <span className="download-tab-count">{counts.ongoing}</span>}
-                  </>
-                ),
-              },
-              {
-                key: 'finished',
-                label: (
-                  <>
-                    已完成{counts && <span className="download-tab-count">{counts.finished}</span>}
-                  </>
-                ),
-              },
-            ]}
+            tabBarGutter={18}
+            items={(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => ({
+              key,
+              label: (
+                <>
+                  {tabs[key]}
+                  {counts && (
+                    <span
+                      className="download-tab-count"
+                      style={
+                        key === 'attention' && counts.attention
+                          ? { color: 'var(--ws-danger)' }
+                          : undefined
+                      }
+                    >
+                      {counts[key]}
+                    </span>
+                  )}
+                </>
+              ),
+            }))}
           />
           <div className="calm-toolbar-tools">
+            <Select
+              aria-label="任务排序"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'smart', label: '智能排序' },
+                { value: 'newest', label: '最新添加' },
+                { value: 'oldest', label: '最早添加' },
+              ]}
+            />
             <Input
               className="calm-search"
               prefix={<SearchOutlined />}
@@ -765,9 +810,7 @@ export function TaskList() {
                       onChange={(value) =>
                         update({
                           state: value ? String(value) : undefined,
-                          ...(value
-                            ? { group: isFinishedDownload(value) ? 'finished' : 'ongoing' }
-                            : {}),
+                          ...(value ? { group: stateTab(value) } : {}),
                         })
                       }
                       options={[
@@ -929,23 +972,20 @@ export function TaskList() {
           <WorkspaceSkeleton />
         ) : filtered.length ? (
           <div className={'download-task-' + layout + (selecting ? ' is-selecting' : '')}>
-            {[
-              ...filtered.filter((task) => task.id === featuredID),
-              ...filtered.filter((task) => task.id !== featuredID),
-            ].map(renderTask)}
+            {filtered.map(renderTask)}
           </div>
         ) : (
           !query.isError && (
             <WorkspaceEmpty
               icon={<DownloadOutlined />}
               title={
-                extraFilters
-                  ? '没有找到匹配的记录'
-                  : tab === 'ongoing'
-                    ? '暂无下载中的任务'
-                    : tab === 'finished'
-                      ? '暂无已结束的任务'
-                      : '还没有下载任务'
+                groupName === 'finished' && !hasFilters
+                  ? '暂无已结束的任务'
+                  : extraFilters
+                    ? '没有找到匹配的记录'
+                    : tab === 'all'
+                      ? '还没有下载任务'
+                      : '暂无' + tabs[tab] + '任务'
               }
               description={
                 extraFilters

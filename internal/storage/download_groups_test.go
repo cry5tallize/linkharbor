@@ -32,6 +32,27 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, tc := range []struct {
+		sort  string
+		group downloads.ListGroup
+		page  int
+		total int64
+		first string
+	}{
+		{"smart", 0, 1, 10, "state-03"},
+		{"smart", 0, 2, 10, "state-05"},
+		{"smart", downloads.GroupTransferring, 1, 2, "state-03"},
+		{"smart", downloads.GroupWaiting, 1, 2, "state-05"},
+		{"smart", downloads.GroupAttention, 1, 3, ""},
+		{"smart", downloads.GroupEnded, 1, 2, "state-06"},
+		{"oldest", 0, 1, 10, "state-10"},
+		{"newest", 0, 1, 10, "state-01"},
+	} {
+		p, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 2, Page: tc.page, Sort: tc.sort, Group: tc.group}, false)
+		if err != nil || p.Total != tc.total || len(p.Items) != 2 || (tc.first != "" && p.Items[0].ID != tc.first) || p.Facets.Transferring != 2 || p.Facets.Waiting != 2 || p.Facets.Ended != 2 {
+			t.Fatalf("%+v: total=%d facets=%+v err=%v", tc, p.Total, p.Facets, err)
+		}
+	}
 	ongoing, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 50, Group: downloads.GroupOngoing}, false)
 	if err != nil || ongoing.Total != 6 || len(ongoing.Items) != 6 || ongoing.Facets.Finished != 4 || ongoing.Facets.Ongoing != 6 {
 		t.Fatal(ongoing, err)
@@ -86,5 +107,41 @@ func TestDownloadUnifiedGroupsAndFinishedCursor(t *testing.T) {
 	retried, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 50, Group: downloads.GroupFinished}, false)
 	if err != nil || retried.Total != 3 || retried.Facets.Ongoing != 7 {
 		t.Fatal(retried, err)
+	}
+}
+
+func TestDownloadSmartOrderBeforePagination(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	payload := notePayloads(t)[0]
+	snapshot := notes.NewSnapshot(payload)
+	if err := s.SaveNoteSnapshot(ctx, "", snapshot, payload); err != nil {
+		t.Fatal(err)
+	}
+	plan := downloads.Plan{
+		NoteID: payload.Note.ID, SnapshotID: snapshot.Snapshot.ID, Config: downloads.Defaults(t.TempDir()),
+		Items: []downloads.PlannedItem{{Sequence: 1, Kind: downloads.MediaText}},
+	}
+	for i := 0; i < 200; i++ {
+		id := fmt.Sprintf("task-%03d", i)
+		plan.Title, plan.RelativeDirectory, plan.Hash = id, id, id
+		if err := s.CreateDownloadTask(ctx, id, id, plan); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.writer.ExecContext(ctx, "UPDATE download_tasks SET state=?, created_at_ms=1 WHERE id='task-199'", downloads.Running); err != nil {
+		t.Fatal(err)
+	}
+	for page := 1; page <= 10; page++ {
+		p, err := s.ListDownloadTasks(ctx, downloads.ListInput{Limit: 20, Page: page, Sort: "smart"}, false)
+		if err != nil || p.Total != 200 || len(p.Items) != 20 {
+			t.Fatalf("page %d: total=%d err=%v", page, p.Total, err)
+		}
+		for i, task := range p.Items {
+			want := fmt.Sprintf("task-%03d", ((page-1)*20+i+199)%200)
+			if task.ID != want {
+				t.Fatalf("page %d row %d: got %s, want %s", page, i, task.ID, want)
+			}
+		}
 	}
 }

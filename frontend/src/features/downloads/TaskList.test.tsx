@@ -80,6 +80,9 @@ const page = (items: DownloadTask[], has_more = false, total = items.length) => 
     active: 0,
     paused: 0,
     attention: 0,
+    transferring: 0,
+    waiting: 0,
+    ended: 0,
     ongoing: 0,
     finished: 0,
   },
@@ -99,8 +102,9 @@ it('confirms batch record deletion and only removes files when checked', async (
     ],
   });
   renderTasks();
-  await screen.findByRole('button', { name: 'done-a' });
-  fireEvent.click(screen.getByRole('button', { name: '批量操作下载任务' }));
+  const record = await screen.findByLabelText('下载任务：done-a');
+  expect(within(record).getByRole('button', { name: 'done-a' })).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('批量操作下载任务'));
   fireEvent.click(screen.getByLabelText('选择本页任务'));
   fireEvent.click(screen.getByRole('button', { name: /删除 2 条记录/ }));
   const dialog = await screen.findByRole('dialog');
@@ -154,12 +158,15 @@ describe('task list commands and filters', () => {
         active: 5,
         paused: 3,
         attention: 2,
+        transferring: 0,
+        waiting: 0,
+        ended: 0,
         ongoing: 8,
         finished: 12,
       },
     });
     const view = renderTasks('/downloads?q=旅行&state=3');
-    await screen.findByRole('button', { name: '旅行任务' });
+    await screen.findByLabelText('下载任务：旅行任务');
     expect(
       view.container.querySelector('.task-content-toolbar .download-metrics-float'),
     ).not.toBeInTheDocument();
@@ -179,7 +186,7 @@ describe('task list commands and filters', () => {
     view.unmount();
     const restored = renderTasks();
     expect(screen.getByRole('radio', { name: '网格视图' })).toBeChecked();
-    await screen.findByRole('button', { name: '旅行任务' });
+    await screen.findByLabelText('下载任务：旅行任务');
     fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
     expect(restored.container.querySelector('.download-task-list')).toBeInTheDocument();
     expect(screen.getByLabelText('选择下载任务：旅行任务')).toBeChecked();
@@ -249,6 +256,7 @@ describe('task list commands and filters', () => {
         {
           limit: 20,
           page: 2,
+          sort: 'smart',
           before_at_ms: 0,
           before_id: '',
           state: DownloadState.Paused,
@@ -366,7 +374,7 @@ describe('task list commands and filters', () => {
   it('does not let a pending page request overwrite a newly selected tab', async () => {
     let complete!: (result: ReturnType<typeof page>) => void;
     vi.mocked(listDownloadTasks).mockImplementation(async (input) => {
-      if (input.group === 6) return page([task('已结束任务', DownloadState.Succeeded)]);
+      if (input.group === 9) return page([task('已结束任务', DownloadState.Succeeded)]);
       if (input.page === 2)
         return new Promise((resolve) => {
           complete = resolve;
@@ -376,7 +384,7 @@ describe('task list commands and filters', () => {
     renderTasks();
     await screen.findByLabelText('下载任务分页');
     fireEvent.click(pageButton(2));
-    fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name: /已完成/ }));
+    fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name: /已结束/ }));
     await screen.findByText('已结束任务', { selector: '.download-card-title' });
     await act(async () => {
       complete(page([task('旧请求任务', DownloadState.Paused)], false, 40));
@@ -447,9 +455,10 @@ describe('task list commands and filters', () => {
     expect(
       screen.queryByText('仍在暂停', { selector: '.download-card-title' }),
     ).not.toBeInTheDocument();
-    expect(
-      within(screen.getByRole('tablist')).getByRole('tab', { name: /已完成/ }),
-    ).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('tablist')).getByRole('tab', { name: /全部/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     fireEvent.click(screen.getByLabelText('打开笔记目录：今天完成'));
     await waitFor(() =>
       expect(vi.mocked(openDownloadDirectory).mock.calls[0]?.[0]).toBe('今天完成'),
@@ -476,28 +485,28 @@ describe('task list commands and filters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '打开笔记目录：完成的笔记' }));
     expect(await screen.findByText('无法打开下载目录：路径不存在')).toBeInTheDocument();
   });
-  it('switches among exactly three tabs using server groups and retains search', async () => {
+  it('switches among six status tabs using server groups and retains search', async () => {
     vi.mocked(listDownloadTasks).mockResolvedValue(
       page([task('可恢复中断', DownloadState.Interrupted)]),
     );
     renderTasks('/downloads?q=旅行');
     await screen.findByText('可恢复中断', { selector: '.download-card-title' });
     const tabs = within(screen.getByRole('tablist'));
-    expect(tabs.getAllByRole('tab')).toHaveLength(3);
-    fireEvent.click(tabs.getByRole('tab', { name: /下载中/ }));
+    expect(tabs.getAllByRole('tab')).toHaveLength(6);
+    fireEvent.click(tabs.getByRole('tab', { name: /异常/ }));
     await waitFor(() =>
       expect(listDownloadTasks).toHaveBeenLastCalledWith(
-        expect.objectContaining({ group: 5, search: '旅行' }),
+        expect.objectContaining({ sort: 'smart', group: 4, search: '旅行' }),
         expect.any(AbortSignal),
       ),
     );
     expect(
       screen.getByText('可恢复中断', { selector: '.download-card-title' }),
     ).toBeInTheDocument();
-    fireEvent.click(tabs.getByRole('tab', { name: /已完成/ }));
+    fireEvent.click(tabs.getByRole('tab', { name: /已结束/ }));
     await waitFor(() =>
       expect(listDownloadTasks).toHaveBeenLastCalledWith(
-        expect.objectContaining({ group: 6, search: '旅行' }),
+        expect.objectContaining({ group: 9, search: '旅行' }),
         expect.any(AbortSignal),
       ),
     );

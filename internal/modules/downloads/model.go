@@ -13,13 +13,16 @@ type State int8
 type ListGroup int8
 
 const (
-	GroupAll       ListGroup = 0
-	GroupPending   ListGroup = 1
-	GroupActive    ListGroup = 2
-	GroupPaused    ListGroup = 3
-	GroupAttention ListGroup = 4
-	GroupOngoing   ListGroup = 5
-	GroupFinished  ListGroup = 6
+	GroupAll          ListGroup = 0
+	GroupPending      ListGroup = 1
+	GroupActive       ListGroup = 2
+	GroupPaused       ListGroup = 3
+	GroupAttention    ListGroup = 4
+	GroupOngoing      ListGroup = 5
+	GroupFinished     ListGroup = 6
+	GroupTransferring ListGroup = 7
+	GroupWaiting      ListGroup = 8
+	GroupEnded        ListGroup = 9
 )
 
 type BatchAction int8
@@ -458,6 +461,7 @@ type Attempt struct {
 	Error         string
 }
 type ListInput struct {
+	Sort       string    `json:"sort,omitempty"`
 	Limit      int       `json:"limit"`
 	Page       int       `json:"page,omitempty"`
 	BeforeAtMS int64     `json:"before_at_ms"`
@@ -480,13 +484,16 @@ type Page struct {
 	Facets   ListFacets `json:"facets"`
 }
 type ListFacets struct {
-	All       int64 `json:"all"`
-	Pending   int64 `json:"pending"`
-	Active    int64 `json:"active"`
-	Paused    int64 `json:"paused"`
-	Attention int64 `json:"attention"`
-	Ongoing   int64 `json:"ongoing"`
-	Finished  int64 `json:"finished"`
+	Transferring int64 `json:"transferring"`
+	Waiting      int64 `json:"waiting"`
+	Ended        int64 `json:"ended"`
+	All          int64 `json:"all"`
+	Pending      int64 `json:"pending"`
+	Active       int64 `json:"active"`
+	Paused       int64 `json:"paused"`
+	Attention    int64 `json:"attention"`
+	Ongoing      int64 `json:"ongoing"`
+	Finished     int64 `json:"finished"`
 }
 
 // Executor owns HTTP and filesystem handles; the service owns DB transitions.

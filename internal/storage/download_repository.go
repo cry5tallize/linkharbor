@@ -146,7 +146,7 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	name := "downloads/list"
 	if history {
 		name = "downloads/history"
-	} else if input.Group == downloads.GroupFinished {
+	} else if input.Group == downloads.GroupFinished && input.Sort == "" {
 		name = "downloads/finished"
 	}
 	args := []any{sql.Named("state", input.State), sql.Named("group", input.Group), sql.Named("note", input.NoteID), sql.Named("author", input.AuthorID), sql.Named("search", input.Search), sql.Named("since", input.SinceMS), sql.Named("until", input.UntilMS), sql.Named("batch", input.BatchID)}
@@ -156,12 +156,15 @@ func (s *Store) ListDownloadTasks(ctx context.Context, input downloads.ListInput
 	}
 	defer tx.Rollback()
 	p := downloads.Page{Items: []downloads.Task{}}
-	if err = tx.QueryRowContext(ctx, query("downloads/counts"), append(args, sql.Named("history", history))...).Scan(&p.Facets.All, &p.Facets.Pending, &p.Facets.Active, &p.Facets.Paused, &p.Facets.Attention, &p.Facets.Ongoing, &p.Facets.Finished, &p.Total); err != nil {
+	if err = tx.QueryRowContext(ctx, query("downloads/counts"), append(args, sql.Named("history", history))...).Scan(&p.Facets.Transferring, &p.Facets.Waiting, &p.Facets.Ended, &p.Facets.All, &p.Facets.Pending, &p.Facets.Active, &p.Facets.Paused, &p.Facets.Attention, &p.Facets.Ongoing, &p.Facets.Finished, &p.Total); err != nil {
 		return p, err
 	}
 	var offset int64
 	if input.Page > 0 {
 		offset = int64(input.Page-1) * int64(input.Limit)
+	}
+	if name == "downloads/list" {
+		args = append(args, sql.Named("sort", input.Sort))
 	}
 	rows, err := tx.QueryContext(ctx, query(name), append(args, sql.Named("at", input.BeforeAtMS), sql.Named("cursor", input.BeforeID), sql.Named("limit", input.Limit+1), sql.Named("offset", offset))...)
 	if err != nil {
