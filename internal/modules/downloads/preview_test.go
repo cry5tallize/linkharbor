@@ -21,6 +21,62 @@ func (r previewRepository) GetRawSnapshot(context.Context, string) (string, erro
 	return `{"secret":"private-raw"}`, nil
 }
 
+func TestPlanEncodingBudgetAndIdentity(t *testing.T) {
+	d := syntheticMedia()
+	d.Note.Title = "测试 <&> \"quoted\""
+	c := Defaults(t.TempDir())
+	c.Media.Raw = true
+	p, err := BuildPlan(d, c, []byte(`{"raw":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := json.Marshal(p)
+	if err != nil || p.encodedBytes != len(full) {
+		t.Fatal("plan byte count changed", p.encodedBytes, len(full), err)
+	}
+	unsigned := p
+	unsigned.Hash = ""
+	raw, err := json.Marshal(unsigned)
+	if err != nil || digest(raw) != p.Hash {
+		t.Fatal("canonical hash changed", err)
+	}
+	for _, value := range []any{summarizePlan(p), ConfiguredPreview{Plan: summarizePlan(p), Hash: p.Hash}} {
+		body, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		atLimit := maxPreviewBytes - len(body)
+		if n, err := previewSize(atLimit, value); err != nil || n != maxPreviewBytes {
+			t.Fatal(n, err)
+		}
+		if _, err := previewSize(atLimit+1, value); err == nil {
+			t.Fatal("oversized preview accepted")
+		}
+	}
+}
+
+func BenchmarkPreviewBudget(b *testing.B) {
+	p, err := BuildPlan(syntheticMedia(), Defaults(b.TempDir()), nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	v := summarizePlan(p)
+	b.Run("marshal", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			if _, err := json.Marshal(v); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("counter", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			if _, err := previewSize(0, v); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 func TestPreviewOmitsSignedURLsAndInlineBodies(t *testing.T) {
 	d := syntheticMedia()
 	d.Note.Description = "private-body"

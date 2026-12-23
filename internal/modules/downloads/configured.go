@@ -39,7 +39,7 @@ func (s *Service) PreviewConfiguredPlans(ctx context.Context, input ConfiguredIn
 	if err := validEntries(input); err != nil {
 		return nil, err
 	}
-	out := []ConfiguredPreview{}
+	out := make([]ConfiguredPreview, 0, len(input.Entries))
 	size := 0
 	for _, entry := range input.Entries {
 		if err := ctx.Err(); err != nil {

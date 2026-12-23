@@ -44,14 +44,15 @@ func (s *Service) PreviewPlans(ctx context.Context, input BatchPlanInput) ([]Pla
 	if len(input.SnapshotIDs) > 1 && hasCustomSelection(input.Config) {
 		return nil, errors.New("自定义候选仅用于单条笔记")
 	}
-	out := []PlanPreview{}
+	out := make([]PlanPreview, 0, len(input.SnapshotIDs))
 	seen := map[string]bool{}
 	previewBytes := 0
 	for _, id := range input.SnapshotIDs {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		plan, err := s.BuildPlan(ctx, PlanInput{SnapshotID: id, Config: input.Config})
+		// Ordinary previews never expose or verify a hash. Configured previews do.
+		plan, err := s.buildPlan(ctx, PlanInput{SnapshotID: id, Config: input.Config}, false)
 		if err != nil && !errors.Is(err, ErrNoContent) {
 			return nil, err
 		}
@@ -91,7 +92,7 @@ func planEntries(ids []string, config Config) []ConfiguredEntry {
 // Confirmed plans reject duplicates and require the hash the user reviewed.
 // Ordinary batches keep their existing first-note-wins deduplication policy.
 func (s *Service) preparePlans(ctx context.Context, entries []ConfiguredEntry, confirmed bool) ([]Plan, error) {
-	plans := []Plan{}
+	plans := make([]Plan, 0, len(entries))
 	seen := map[string]bool{}
 	bytes := 0
 	for _, entry := range entries {
@@ -115,11 +116,7 @@ func (s *Service) preparePlans(ctx context.Context, entries []ConfiguredEntry, c
 			continue
 		}
 		seen[p.NoteID] = true
-		body, err := json.Marshal(p)
-		if err != nil {
-			return nil, err
-		}
-		bytes += len(body)
+		bytes += p.encodedBytes
 		for _, item := range p.Items {
 			bytes += len(item.Inline)
 		}
@@ -132,7 +129,7 @@ func (s *Service) preparePlans(ctx context.Context, entries []ConfiguredEntry, c
 }
 
 func summarizePlan(plan Plan) PlanPreview {
-	out := PlanPreview{SnapshotID: plan.SnapshotID, NoteID: plan.NoteID, Title: plan.Title, Directory: plan.RelativeDirectory, Files: []PreviewFile{}, Warnings: append([]string{}, plan.Warnings...)}
+	out := PlanPreview{SnapshotID: plan.SnapshotID, NoteID: plan.NoteID, Title: plan.Title, Directory: plan.RelativeDirectory, Files: make([]PreviewFile, 0, len(plan.Items)), Warnings: append([]string{}, plan.Warnings...)}
 	for _, item := range plan.Items {
 		out.Files = append(out.Files, PreviewFile{item.Sequence, item.Kind, item.Representation, item.ExpectedBytes, item.RelativePath})
 		if item.ExpectedBytes != nil {
@@ -144,12 +141,20 @@ func summarizePlan(plan Plan) PlanPreview {
 	return out
 }
 
+type byteCounter int
+
+func (n *byteCounter) Write(b []byte) (int, error) {
+	*n += byteCounter(len(b))
+	return len(b), nil
+}
+
 func previewSize(current int, value any) (int, error) {
-	encoded, err := json.Marshal(value)
-	if err != nil {
+	var size byteCounter
+	if err := json.NewEncoder(&size).Encode(value); err != nil {
 		return 0, fmt.Errorf("无法生成预览：%w", err)
 	}
-	current += len(encoded)
+	// Encoder appends a newline; keep the existing compact JSON budget.
+	current += int(size) - 1
 	if current > maxPreviewBytes {
 		return 0, errors.New("预览明细超过 8 MiB，请减少导出规格或分批选择")
 	}

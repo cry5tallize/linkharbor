@@ -151,6 +151,10 @@ func extension(format string, urls []string, fallback string) string {
 	return fallback
 }
 func BuildPlan(detail notes.Detail, c Config, raw []byte) (Plan, error) {
+	return buildPlan(detail, c, raw, true)
+}
+
+func buildPlan(detail notes.Detail, c Config, raw []byte, fingerprint bool) (Plan, error) {
 	for _, index := range c.Selection.Images.ExcludedIndices {
 		valid := false
 		for _, image := range detail.Note.Images {
@@ -318,8 +322,15 @@ func BuildPlan(detail notes.Detail, c Config, raw []byte) (Plan, error) {
 	if len(p.Items) == 0 {
 		return p, ErrNoContent
 	}
-	canonical, _ := json.Marshal(p)
-	p.Hash = digest(canonical)
+	if fingerprint {
+		canonical, err := json.Marshal(p)
+		if err != nil {
+			return Plan{}, err
+		}
+		p.Hash = digest(canonical)
+		// The canonical JSON already contains "hash":""; hex needs no escaping.
+		p.encodedBytes = len(canonical) + len(p.Hash)
+	}
 	return p, nil
 }
 

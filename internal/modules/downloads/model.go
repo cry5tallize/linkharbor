@@ -318,6 +318,7 @@ type PlannedItem struct {
 	CandidateID    string             `json:"candidate_id,omitempty"`
 }
 type Plan struct {
+	encodedBytes      int           // JSON size after assigning Hash, excluding inline bodies.
 	NoteID            string        `json:"note_id"`
 	SnapshotID        string        `json:"snapshot_id"`
 	Title             string        `json:"title"`

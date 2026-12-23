@@ -137,6 +137,10 @@ func NewService(parent context.Context, r Repository, e Executor, max int, emit 
 	return s, nil
 }
 func (s *Service) BuildPlan(ctx context.Context, input PlanInput) (Plan, error) {
+	return s.buildPlan(ctx, input, true)
+}
+
+func (s *Service) buildPlan(ctx context.Context, input PlanInput, fingerprint bool) (Plan, error) {
 	if input.Config.Output.Directory == "" && s.resolveOutputDirectory != nil {
 		directory, err := s.resolveOutputDirectory(ctx)
 		if err != nil {
@@ -156,7 +160,7 @@ func (s *Service) BuildPlan(ctx context.Context, input PlanInput) (Plan, error) 
 		}
 		raw = []byte(v)
 	}
-	return BuildPlan(d, input.Config, raw)
+	return buildPlan(d, input.Config, raw, fingerprint)
 }
 func (s *Service) CreateTask(ctx context.Context, input CreateTask) (Task, error) {
 	input.RequestID = strings.TrimSpace(input.RequestID)
